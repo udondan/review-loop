@@ -261,7 +261,7 @@ async fn gives_up_after_failed_polls() {
         err.starts_with("5 polls in a row failed: GitHub refused to read octo/repo#7"),
         "{err}"
     );
-    assert_eq!(text.lines().count(), 4, "{text}");
+    assert_eq!(text.lines().count(), 5, "{text}");
     assert!(text.lines().all(|l| l.starts_with("ERROR ")), "{text}");
 }
 
@@ -309,19 +309,24 @@ async fn reports_what_it_would_do() {
         "codex",
         "--request",
         "--dry-run",
+        "--interval",
+        "1",
         "--timeout",
-        "0",
+        "2",
     ];
     let (result, text) = setup.run_out(&args).await;
     assert!(result.unwrap_err().is::<NotReady>());
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines[0], format!("HEAD {HEAD}"));
-    assert!(
-        lines[1].starts_with("WARNING the language model failed"),
-        "{text}"
-    );
+    // The model is asked again on the next poll, which reports nothing new.
+    for i in [1, 6] {
+        assert!(
+            lines[i].starts_with("WARNING the language model failed"),
+            "{text}"
+        );
+    }
     assert_eq!(
-        lines[2..].join("\n") + "\n",
+        lines[2..6].join("\n") + "\n" + lines[7] + "\n",
         format!(
             "WOULD_REPEAT 31 src/lib.rs:31 same as 100: Not a bug.\n\
              FINDING 32 src/lib.rs:32 {}\n\

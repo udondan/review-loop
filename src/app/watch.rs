@@ -89,7 +89,10 @@ pub enum End {
 #[derive(Debug, Default)]
 struct Seen {
     head: Option<String>,
+    /// The findings checked for good.
     findings: BTreeSet<String>,
+    /// The findings reported.
+    reported: BTreeSet<String>,
     /// The bots asked for a review of the head.
     requested: BTreeSet<String>,
     bots: BTreeMap<String, (bool, Progress, u32)>,
@@ -119,12 +122,12 @@ pub async fn watch<F: Forge, L: LlmBackend>(
             Ok(None) => errors = 0,
             Err(err) => {
                 errors += 1;
-                if errors >= MAX_ERRORS {
-                    return Err(err.context(format!("{errors} polls in a row failed")));
-                }
                 emit(&Event::Error {
                     message: format!("{err:#}"),
                 })?;
+                if errors >= MAX_ERRORS {
+                    return Err(err.context(format!("{errors} polls in a row failed")));
+                }
             }
         }
         if expired() {
@@ -163,6 +166,8 @@ async fn poll<F: Forge, L: LlmBackend>(
         })?;
         seen.head = Some(pull.head);
         seen.requested.clear();
+        // The checks of the old head say nothing about the new one.
+        seen.checks.clear();
     }
     findings(ctx, llm, options.dry_run, seen, emit).await?;
     if options.request {
@@ -175,6 +180,9 @@ async fn poll<F: Forge, L: LlmBackend>(
             emit(&Event::Bot(bot))?;
         }
     }
+    // A thread resolved and opened again is reported again.
+    let open: BTreeSet<u64> = readiness.open_threads.iter().map(|t| t.id).collect();
+    seen.threads.retain(|id| open.contains(id));
     for thread in readiness.open_threads {
         // The threads of bots are findings.
         if thread.bot.is_none() && seen.threads.insert(thread.id) {
@@ -198,11 +206,18 @@ async fn findings<F: Forge, L: LlmBackend>(
     emit: &mut dyn FnMut(&Event) -> Result<()>,
 ) -> Result<()> {
     let report = check_new(ctx, llm, &seen.findings, dry_run).await?;
+    let failed = report.warning.is_some();
     if let Some(message) = report.warning {
         emit(&Event::Warning { message })?;
     }
     for checked in report.checked {
-        seen.findings.insert(checked.id.clone());
+        // Without the model, a new finding is checked again next time.
+        if !failed || checked.same_as.is_some() {
+            seen.findings.insert(checked.id.clone());
+        }
+        if !seen.reported.insert(checked.id.clone()) {
+            continue;
+        }
         let event = match (&checked.same_as, dry_run) {
             (None, _) => Event::Finding(checked),
             (Some(_), false) => Event::Repeat(checked),
