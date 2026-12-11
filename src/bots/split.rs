@@ -39,7 +39,8 @@ pub struct Split {
     pub place: Place,
     /// The comments the rule applies to. Default: every comment of the bot.
     pub when: Option<Condition>,
-    /// Remove the `>` of quoted lines before the body is searched.
+    /// Remove the `>` of quoted lines before items are searched; a section
+    /// is found in the body as it is, so it can end with the quote.
     #[serde(default)]
     pub unquote: bool,
     pub section: Option<Groups>,
@@ -98,13 +99,6 @@ impl Split {
         if self.when.as_ref().is_some_and(|w| !w.matches(body)) {
             return Vec::new();
         }
-        let unquoted;
-        let body = if self.unquote {
-            unquoted = QUOTE.replace_all(body, "");
-            &*unquoted
-        } else {
-            body
-        };
         let Some(section) = &self.section else {
             return self.items(body, None);
         };
@@ -119,6 +113,13 @@ impl Split {
     }
 
     fn items(&self, text: &str, path: Option<&str>) -> Vec<Part> {
+        let unquoted;
+        let text = if self.unquote {
+            unquoted = QUOTE.replace_all(text, "");
+            &*unquoted
+        } else {
+            text
+        };
         self.item
             .0
             .captures_iter(text)
@@ -217,7 +218,19 @@ mod tests {
             "in = \"reviews\"\nunquote = true\nitem = '(?m)^`(?P<path>[^`]+)` (?P<text>.+)$'",
         );
         assert_eq!(
-            rule.parts("> `a/\u{200b}b.rs` Quoted.")[0],
+            rule.parts("> `a/\u{200b}b.rs` Quoted.\n> `c.rs` Too.")[1],
+            Part {
+                path: Some("c.rs".into()),
+                line: None,
+                text: "Too.".into(),
+            }
+        );
+        let rule = split(
+            "in = \"reviews\"\nunquote = true\nsection = '(?:^|\\n)(?P<body>(?:>[^\\n]*\\n?)+)'\n\
+             item = '(?m)^`(?P<path>[^`]+)` (?P<text>.+)$'",
+        );
+        assert_eq!(
+            rule.parts("> `a/\u{200b}b.rs` Quoted.\nOutside.\n`c.rs` Not quoted.")[0],
             Part {
                 path: Some("a/b.rs".into()),
                 line: None,

@@ -366,14 +366,14 @@ async fn to_check<F: Forge>(
         .filter(|t| !t.resolved && t.comments.first().is_some_and(|c| bot(c).is_some()))
         .map(Finding::Thread)
         .collect();
-    for comment in &comments {
+    for comment in comments.iter().filter(|c| {
+        bot(c).is_some_and(|(_, spec)| spec.classify_issue_comment(&c.body) == CommentKind::Finding)
+    }) {
         let split = parts(bots, comment, Place::IssueComments);
-        if !split.is_empty() {
-            findings.extend(split);
-        } else if bot(comment).is_some_and(|(_, spec)| {
-            spec.classify_issue_comment(&comment.body) == CommentKind::Finding
-        }) {
+        if split.is_empty() {
             findings.push(Finding::Comment(comment.clone()));
+        } else {
+            findings.extend(split);
         }
     }
     for review in &reviews {

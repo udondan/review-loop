@@ -166,6 +166,11 @@ async fn start(llm: &str) -> (MockServer, Setup) {
                  - `src/b.rs` — Totally new.\n"
             ),
             review(21, codex, "Nothing to split."),
+            review(
+                24,
+                "user-1",
+                "**Additional findings**\n- `src/e.rs` — From a person.\n"
+            ),
             json!({ "id": 22, "user": null, "body": "Pending.", "html_url": review_url(22),
                     "submitted_at": null, "commit_id": null }),
             json!({ "id": 23, "user": { "login": "claude[bot]" }, "html_url": review_url(23),

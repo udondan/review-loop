@@ -26,11 +26,12 @@ when = { body_regex = "<!-- coderabbit-collapsed-overflow" }
 section = '(?s)<summary>(?P<path>[^<>\n]+?)(?:-\d+-\d+)?: \d+</summary><blockquote>(?P<body>.*?)</blockquote></details>'
 item = '(?s)`(?P<line>\d+)(?:-\d+)?`: [^\n]*\n\s*(?:<picture>[^\n]*?\*\*Unverified finding\*\*[^\n]*\n[^\n]*\n\s*)?(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
 
-# Comments outside the diff, in a quoted block of the review body.
+# Comments outside the diff, in a quoted block of the review body; the
+# section is the whole block.
 [[split]]
 in = "reviews"
 unquote = true
-section = '(?s)Outside diff range comments \(\d+\)\*\*(?P<body>.*?)</blockquote></details>'
+section = 'Outside diff range comments \(\d+\)\*\*\n(?P<body>(?:>[^\n]*(?:\n|\z))*)'
 item = '(?s)`(?P<path>[^`:\n]+):(?P<line>\d+)(?:-\d+)?`\n[^\n]*\n(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
 
 # Findings of the review body as a list.
