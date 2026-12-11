@@ -91,8 +91,8 @@ key by key:
    Linux, `~/Library/Application Support/review-loop` on macOS), or the file
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
-   set `bots` and `replies`, so a repository can't choose the command that
-   prints your token.
+   set `bots` and `replies`, and not `request` of a bot, so a repository
+   can't choose the command that prints your token or what `request` writes.
 
 ```toml
 [forge.github]

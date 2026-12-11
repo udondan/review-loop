@@ -4,9 +4,9 @@
 //! 2. the user configuration (`config.toml` in the platform's configuration
 //!    directory, or the file given with `--config`),
 //! 3. the repository configuration `.github/review-loop.toml` of the
-//!    repository the command runs in. It may only set `bots` and `replies`:
-//!    a cloned repository must not decide which commands `rlp` runs or where
-//!    it writes.
+//!    repository the command runs in. It may only set `bots` and `replies`,
+//!    and not how bots are asked for a review: a cloned repository must not
+//!    decide which commands `rlp` runs or what and where it writes.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -114,12 +114,28 @@ impl Config {
                     REPO_KEYS.join(" and ")
                 );
             }
+            if let Some(bot) = asks(&repo) {
+                bail!(
+                    "{}: `bots.{}.request` can't be set in a repository: it decides what \
+                     rlp writes to the pull request",
+                    path.display(),
+                    bot.escape_debug()
+                );
+            }
             merge(&mut table, repo);
         }
         Value::Table(table)
             .try_into()
             .context("invalid configuration")
     }
+}
+
+/// The first bot whose `request` the configuration sets.
+fn asks(config: &Table) -> Option<&str> {
+    let bots = config.get("bots").and_then(Value::as_table)?;
+    bots.iter()
+        .find(|(_, bot)| bot.as_table().is_some_and(|b| b.contains_key("request")))
+        .map(|(name, _)| name.as_str())
 }
 
 fn builtin() -> Table {
@@ -289,6 +305,25 @@ mod tests {
         write(dir.path(), REPO_FILE, "\"a\\u001bb\" = 1");
         let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("`a\\u{1b}b`"), "{err:#}");
+        // Bots that are no tables are refused as invalid, not as requests.
+        for text in ["bots = 1", "bots.x = 1"] {
+            write(dir.path(), REPO_FILE, text);
+            let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+            assert!(
+                format!("{err:#}").contains("invalid configuration"),
+                "{err:#}"
+            );
+        }
+        write(
+            dir.path(),
+            REPO_FILE,
+            "bots.codex.request = { mode = \"label\", label = \"automerge\" }",
+        );
+        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("`bots.codex.request` can't be set in a repository"),
+            "{err:#}"
+        );
         write(dir.path(), REPO_FILE, "bots.codex.enabled = false");
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
         assert!(!config.bots["codex"].enabled);
