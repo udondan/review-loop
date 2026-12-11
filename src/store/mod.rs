@@ -66,7 +66,7 @@ pub fn default_dir() -> Result<PathBuf> {
     let dirs = ProjectDirs::from("", "", "review-loop").context("can't find the home directory")?;
     Ok(dirs
         .state_dir()
-        .unwrap_or_else(|| dirs.data_local_dir())
+        .unwrap_or(dirs.data_local_dir())
         .to_path_buf())
 }
 
@@ -136,8 +136,8 @@ pub fn find<'a>(entries: &'a [Entry], id: &str) -> Option<&'a Entry> {
     entries.iter().rev().find(|e| e.id == id)
 }
 
-/// The first finding that `entry` repeats, following `same_as`. `None` if the
-/// chain is broken or runs in a circle.
+/// The first finding that `entry` repeats, following `same_as` through the
+/// rejections. `None` if the chain is broken or runs in a circle.
 pub fn root<'a>(entries: &'a [Entry], entry: &'a Entry) -> Option<&'a Entry> {
     let mut seen = HashSet::new();
     let mut current = entry;
@@ -145,7 +145,10 @@ pub fn root<'a>(entries: &'a [Entry], entry: &'a Entry) -> Option<&'a Entry> {
         if !seen.insert(current.id.as_str()) {
             return None;
         }
-        current = find(entries, next)?;
+        current = entries
+            .iter()
+            .rev()
+            .find(|e| e.id == *next && e.kind == Kind::Rejected)?;
     }
     Some(current)
 }
@@ -243,6 +246,19 @@ mod tests {
         assert_eq!(root(&entries, &entries[0]).unwrap().id, "1");
         assert!(root(&entries, &entries[3]).is_none());
         assert!(root(&entries, &entries[5]).is_none());
+    }
+
+    #[test]
+    fn a_later_fix_keeps_the_rejection_as_root() {
+        let entries = vec![
+            entry("1", None),
+            entry("2", Some("1")),
+            Entry {
+                kind: Kind::Fixed,
+                ..entry("1", None)
+            },
+        ];
+        assert_eq!(root(&entries, &entries[1]).unwrap().kind, Kind::Rejected);
     }
 
     #[test]

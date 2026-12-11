@@ -62,6 +62,7 @@ fn fill(store: &Store) {
         source: Source::IssueComment,
         path: None,
         line: None,
+        reason: Some("Cleared\n  on restart.".into()),
         ..entry("21", Kind::Rejected, None)
     };
     let file_only = Entry {
@@ -91,7 +92,7 @@ fn lists_entries_as_text() {
     fill(&setup.store());
     setup
         .rlp(setup.dir.path())
-        .args(["list", "https://github.com/octo/repo/pull/7"])
+        .args(["list", "https://github.com/Octo/Repo/pull/7"])
         .assert()
         .success()
         .stdout(

@@ -15,7 +15,12 @@ pub struct PrRef {
 
 impl PrRef {
     fn new(owner: &str, repo: &str, number: &str) -> Result<Self> {
-        let valid = |part: &str| !part.is_empty() && !part.contains(['/', '#', ' ']);
+        let valid = |part: &str| {
+            !matches!(part, "" | "." | "..")
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        };
         if !valid(owner) || !valid(repo) {
             bail!("invalid repository {owner}/{repo}");
         }
@@ -32,8 +37,9 @@ impl PrRef {
     }
 
     /// The file name stem under which the store keeps this pull request.
+    /// GitHub names ignore case, so the key is in lower case.
     pub fn store_key(&self) -> String {
-        format!("{}__{}__{}", self.owner, self.repo, self.number)
+        format!("{}__{}__{}", self.owner, self.repo, self.number).to_lowercase()
     }
 }
 
@@ -96,6 +102,10 @@ mod tests {
         }
         assert_eq!(expected.to_string(), "octo/hello.rs#42");
         assert_eq!(expected.store_key(), "octo__hello.rs__42");
+        assert_eq!(
+            pr("Octo/Hello.rs#42").unwrap().store_key(),
+            "octo__hello.rs__42"
+        );
     }
 
     #[test]
@@ -108,6 +118,10 @@ mod tests {
             "octo/a/b#1",
             "octo/repo#0",
             "octo/repo#x",
+            "octo/..#1",
+            "octo/.#1",
+            "octo/a\\b#1",
+            "octo/a b#1",
             "https://github.com/octo/repo/issues/1",
             "https://github.com/octo",
         ] {

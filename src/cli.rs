@@ -119,7 +119,10 @@ fn describe(entries: &[Entry], entry: &Entry) -> String {
         (Some(path), None) => path.clone(),
         (None, _) => "-".to_owned(),
     };
-    let reason = |e: &Entry| e.reason.clone().unwrap_or_default();
+    let reason = |e: &Entry| {
+        let text = e.reason.as_deref().unwrap_or_default();
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
     let head = format!("{} {location}", entry.id);
     match (entry.kind, &entry.same_as) {
         (Kind::Fixed, _) => {
