@@ -28,7 +28,7 @@
     ".": {
       "component": "review-loop",
       "package-name": "review-loop",
-      "release-as": "0.1.0",
+      "initial-version": "0.1.0",
       "exclude-paths": ["tests"]
     }
   }
