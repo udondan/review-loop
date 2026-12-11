@@ -1,0 +1,474 @@
+[
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFVm",
+    "isResolved": true,
+    "path": "packages/vicinal/src/hooks/observer.rs",
+    "line": null,
+    "originalLine": 116,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485001,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "If `finished(self, ...)` panics and the observer's `Drop` also panics, unwinding destroys `self` and Rust aborts before the outer `catch_unwind` can contain either failure. This breaks the promised isolation of observer-method and destructor panics. Invoke `finished` through a mutable reference, then dispose of the observer in a separate panic boundary.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485001",
+          "createdAt": "2026-12-03T21:05:34Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796446926,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking]\n\n# Contain observer callback and destructor panics separately\n\n`TaskObserver::finished` consumes the observer, and `PoolRuntime::run_observer_finished` invokes it through `contain_hook_panic`. The public `TaskObserver` contract promises that a panic from `finished` or from dropping the observer is caught, logged, and discarded.\n\nThe current ownership shape does not contain the combination of a callback panic and a destructor panic.\n\n**Reproducible reasoning**:\n\n1. `TaskObserver::finished(self, ...)` moves the observer into the callback frame.\n2. `PoolRuntime::run_observer_finished` places that consuming call inside the `contain_hook_panic` closure.\n3. If `finished` panics, Rust drops its consumed `self` while unwinding out of the callback.\n4. If the observer's user-defined `Drop` implementation panics during that unwinding, Rust begins a second panic before the outer catch can observe the first one and aborts the process.\n5. This means either panic alone can be contained, but the documented case where both occur is not contained.\n\n**Consequence**:\n\nA task-observer implementation can terminate the process while a terminal task callback is unwinding, even though the public API promises that observer panics are logged and discarded without poisoning the pool.\n\n**Recommended action**:\n\nKeep the observer owned outside the callback panic boundary, for example by changing the terminal callback to borrow it. Catch a callback panic in one boundary, then dispose of the still-owned observer in a separate panic boundary and report either panic through the existing hook-panic path.\n\nAdd focused regression coverage for an observer whose `finished` callback panics and whose `Drop` also panics. Verify that both failures are contained and do not terminate the process.\n\n**Impacted locations**:\n\n- `packages/vicinal/src/hooks/observer.rs:116`\n- `packages/vicinal/src/pool_runtime.rs:200-207`\n\nℹ️ Replies are not monitored. To discuss the comment, reach out via Teams.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796446926",
+          "createdAt": "2026-12-04T06:48:03Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636475,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Confirmed: if `TaskObserver::finished(self, ...)` unwinds and the observer's `Drop` also panics, unwinding `self` aborts the process. Safely eliminating that double-panic abort requires a public API change (such as changing `finished` to `&mut self` or narrowing the documented containment guarantee), so this thread is left unresolved pending operator approval.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636475",
+          "createdAt": "2026-12-04T07:12:01Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796807967,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Declined per operator decision: accepting process abort on a double panic (when both `finished` and `Drop` panic) is intentional and aligns with our panic-handling guidelines (\"do not avoid double panic\"). Leaving `TaskObserver::finished(self, ...)` by value as designed.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796807967",
+          "createdAt": "2026-12-04T07:31:32Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4813519914,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking]\n\n# Limit observer panic containment to unwinds that reach Vicinal\n\nThe public `TaskObserver` documentation promises that any panic from `finished` or from dropping the observer is caught, logged, and discarded without poisoning the pool.\n\nThat guarantee also appears in the `hooks` module summary and in the hook design tenets. It currently reads as unconditional, including the case where an observer panics in `finished` and then panics again from its destructor while the first panic is unwinding.\n\n**Reproducible reasoning**:\n\n1. `TaskObserver::finished` takes `self` by value.\n2. `InlineTaskObserver::finished` moves `self.observer` into the callback passed to `contain_hook_panic`.\n3. If `TaskObserver::finished` panics, Rust drops that owned observer while unwinding out of the callback.\n4. If the observer's destructor also panics during that unwind, Rust encounters a second panic before the surrounding `catch_unwind` can recover the first one and aborts the process.\n5. The existing discussion explicitly keeps `finished` by value and accepts that process abort, so runtime behavior is intentional. The remaining defect is that the written containment promise still states that both method and destructor panics are always caught.\n\n**Consequence**:\n\nCallers may rely on the public and design documentation to assume that a faulty task observer cannot terminate the application. That assumption does not hold for the explicitly accepted double-panic case.\n\n**Recommended action**:\n\nKeep `TaskObserver::finished(self, ...)` and the runtime behavior unchanged.\n\nRevise the contract to promise containment for unwind panics that reach Vicinal's `catch_unwind` boundary, and explicitly note that Rust's ordinary abort-on-double-panic behavior still applies. Apply the same qualification to the `hooks` module summary and the hook design tenet so all surviving descriptions agree.\n\n**References**:\n\n- [Rust std catch_unwind notes](https://doc.rust-lang.org/std/panic/fn.catch_unwind.html#notes)\n- [Existing discussion accepting double-panic abort while retaining finished by value](https://github.com/folo-rs/folo/pull/1025#discussion_r4796807967)\n\n**Impacted locations**:\n\n- `packages/vicinal/src/hooks/observer.rs:48-52`\n- `packages/vicinal/src/hooks/mod.rs:3-6`\n- `packages/vicinal/docs/design/hooks.md:11-13`\n\nℹ️ Replies are not monitored. To discuss the comment, reach out via Teams.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4813519914",
+          "createdAt": "2026-12-05T21:49:50Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4813634122,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking]\n\nThe hook documentation now limits containment to unwinds that reach Vicinal and acknowledges ordinary double-panic behavior. The user confirmed that naturally occurring double panics should not be avoided.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4813634122",
+          "createdAt": "2026-12-05T22:14:20Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFWU",
+    "isResolved": true,
+    "path": "packages/vicinal/src/hooks/registry.rs",
+    "line": null,
+    "originalLine": 109,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485081,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "If shutdown releases the registry during a callback, an invocation panic can drop the last captured `Arc` while unwinding; a panicking capture destructor then aborts the process. A factory destructor panic after a successful invocation also drops the returned observer without `finished()`. Keep the `Arc` outside the invocation boundary and dispose of it in a separate boundary; same issue at lines 274–277 and 300–303.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485081",
+          "createdAt": "2026-12-03T21:05:34Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636462,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: `PoolHooks` now drops the cloned callback `Arc` in its own `contain_hook_panic` boundary after the callback invocation returns, keeping returned `TaskObserver` boxes outside the factory `Arc` drop boundary, with a regression test covering panicking hook destructors.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636462",
+          "createdAt": "2026-12-04T07:12:01Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFW7",
+    "isResolved": true,
+    "path": "packages/vicinal/src/worker_groups.rs",
+    "line": null,
+    "originalLine": 90,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485144,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "On the first lazy `WorkersPerSystem` submission, a `GroupAdded` hook that submits to the same pool re-enters the unfinished route's `OnceLock::get_or_init` and deadlocks. Releasing the groups mutex does not release that initialization gate (`built_in_worker_policy.rs:256–273`). Defer notification until routing initialization has published the route, using a mechanism available to custom policies too.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485144",
+          "createdAt": "2026-12-03T21:05:35Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636474,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: lazy built-in policies now register groups with `WorkerGroups::add_without_notify` inside `OnceLock::get_or_init`, then call `notify_group_added` and start workers after the route is published, preserving `GroupAdded` before `WorkerReady` without deadlocking reentrant submissions (covered by a new integration test).\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636474",
+          "createdAt": "2026-12-04T07:12:01Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFXa",
+    "isResolved": true,
+    "path": "packages/vicinal/src/hooks/observer.rs",
+    "line": null,
+    "originalLine": 109,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485201,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "Because `TaskObserver: Send`, state retained between `started()` and `finished()` cannot include a worker-local `!Send` guard such as `tracing::span::EnteredSpan`. Creating the guard locally in `started()` instead drops it before the task body runs, preventing normal tracing-span bracketing despite both methods running on the same worker. Return separate worker-local state from `started()` and pass it to terminal cleanup without requiring that state to be `Send`.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485201",
+          "createdAt": "2026-12-03T21:05:35Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636483,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Confirmed: because `TaskObserver: Send` and `started(&mut self, ...)` returns `()`, an observer cannot retain a `!Send` worker-local guard such as `tracing::span::EnteredSpan` across the task body. Resolving this requires either a public API change (e.g., an associated worker-local guard type returned from `started` and passed to `finished`) or narrowing the documented contract, so this thread is left unresolved pending operator approval.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636483",
+          "createdAt": "2026-12-04T07:12:01Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796860936,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Added a GAT `type Guard<'a> where Self: 'a;` associated type to `TaskObserver` in 6cfec2b3a58c8f32d84ef056d048893afc12e8eb so `started(&mut self, worker) -> Self::Guard<'_>` can return a `!Send` guard (including borrowing guards like `tracing::span::Entered<'_>`) held on the worker thread's stack across task execution and dropped before `finished()`, with panic containment and zero extra heap allocation.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796860936",
+          "createdAt": "2026-12-04T07:38:16Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFX5",
+    "isResolved": true,
+    "path": "packages/vicinal/src/hooks/registry.rs",
+    "line": null,
+    "originalLine": 224,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485248,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "Shutdown can erase an `Admitted` notification for an accepted task: a submitter can pause after enqueueing while shutdown delivers `Finished` or `Cancelled` and clears this mask. When submission resumes, `notify_task_admitted()` silently skips the event, permanently unbalancing admission and terminal telemetry in both spawn paths. Preserve pending admission notifications across hook release without holding pool locks during callbacks.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485248",
+          "createdAt": "2026-12-03T21:05:35Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636759,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: `Scheduler` now retains the `Admitted` `Arc<TaskHook>` before calling `enqueue_result` and invokes it via `notify_task_admitted_with` when admitted, so concurrent shutdown cannot drop the `Admitted` callback in between.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636759",
+          "createdAt": "2026-12-04T07:12:03Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFYT",
+    "isResolved": true,
+    "path": "packages/vicinal/src/pool_inner/inner.rs",
+    "line": null,
+    "originalLine": 180,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485302,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "`release_thread_init()` can poison the pool if an initializer capture's destructor panics, but these calls announce `PoolStopped` and remove the lifecycle hook first. That first infrastructure failure therefore never delivers `PoolPoisoned` to the registered callback. Release the initializer before the final stopped notification and hook release so cleanup failures remain observable.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485302",
+          "createdAt": "2026-12-03T21:05:36Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636479,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: `PoolInner::shutdown_and_wait_for_workers` now calls `release_thread_init()` before `notify_pool_stopped()` and `release_hooks()`, so a panicking initializer destructor emits `PoolPoisoned` before `PoolStopped` (covered by a new integration test).\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636479",
+          "createdAt": "2026-12-04T07:12:01Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFYx",
+    "isResolved": true,
+    "path": "packages/vicinal/src/pool_inner/inner.rs",
+    "line": 247,
+    "originalLine": 207,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485357,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "When binding succeeds but a reserved worker panics in `thread_init`, `PoolInner::new` calls `runtime_build_error()` without visiting this helper. A retained `WorkerGroup` or `WorkerGroups` then keeps hook captures alive after `build()` returns an error. Move hook release into `runtime_build_error()`, after initializer cleanup, so every construction-error path releases callbacks through containment.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485357",
+          "createdAt": "2026-12-03T21:05:36Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636458,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: moved `runtime.release_hooks()` into `runtime_build_error()` after `runtime.release_thread_init()`, ensuring hooks are released on all failed-build paths (covered by a new integration test).\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636458",
+          "createdAt": "2026-12-04T07:12:01Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_ZFZX",
+    "isResolved": true,
+    "path": "packages/vicinal/src/task.rs",
+    "line": null,
+    "originalLine": 328,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4791485412,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "Taking the body before clock and metric preparation removes its cancellation protection if preparation panics. The joined sender can then disappear without a result, and a panicking capture can cause a second panic during unwinding. Keep the body in its owning wrapper until preparation succeeds, as `TaskWrapper::call` does.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4791485412",
+          "createdAt": "2026-12-03T21:05:36Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636718,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: `ObservedTask::call` now keeps `body` intact across clock and scheduling-delay metric preparation so a panic before execution falls through to `PinnedDrop` cancellation, matching `TaskWrapper::call`.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636718",
+          "createdAt": "2026-12-04T07:12:02Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_kYuk",
+    "isResolved": true,
+    "path": "packages/vicinal/tests/vicinal_hooks.rs",
+    "line": null,
+    "originalLine": 510,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4796439841,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking]\n\n# Assert the complete task hook delivery sequence outside the callback\n\n`task_hook_respects_event_filter_and_none_clears_hook` registers a hook for `TaskEvents::FINISHED`. The filter contract excludes all other event kinds, but the test asserts the event kind inside the callback before incrementing its counter. The hook registry catches callback panics, so an assertion there does not reliably fail the test.\n\n**Reproducible reasoning**:\n\n1. `PoolHooks::notify_task` invokes task callbacks through `contain_hook_panic`.\n2. If a filtering regression delivers an excluded event, the assertion panics before the callback increments its counter, and the registry contains that panic.\n3. The expected `Finished` event can still increment the counter once. The test sees the expected count even though the hook received an extra event.\n\n**Consequence**:\n\nA filtering regression can pass this test while subscribers receive events outside their requested mask.\n\n**Recommended action**:\n\nUse the existing synchronized test fixture to record the kind of every event delivered to the callback, without asserting inside it. Once the task has been joined and hook delivery has ended, assert outside the callback that the recorded sequence contains exactly one event, `Finished`.\n\nKeep the separate `NONE` case unchanged; it verifies that a hook with no selected events receives no callback.\n\n**References**:\n\n- [Task hook filtering contract](packages/vicinal/docs/design/hooks.md#task-events)\n- [Task callback panic containment](packages/vicinal/src/hooks/registry.rs#L273-L277)\n\n**Impacted locations**:\n\n- `packages/vicinal/tests/vicinal_hooks.rs:508-510`\n- `packages/vicinal/tests/vicinal_hooks.rs:508-516`\n- `packages/vicinal/tests/vicinal_hooks.rs:509-510`\n- `packages/vicinal/src/hooks/registry.rs:257-275`\n- `packages/vicinal/src/hooks/registry.rs:273-277`\n- `packages/vicinal/src/hooks/registry.rs:326-341`\n\nℹ️ Replies are not monitored. To discuss the comment, reach out via Teams.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796439841",
+          "createdAt": "2026-12-04T06:47:07Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636733,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: `task_hook_respects_event_filter_and_none_clears_hook` now records all delivered task events into a shared vector and asserts the exact sequence outside the callback.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636733",
+          "createdAt": "2026-12-04T07:12:02Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_kYwR",
+    "isResolved": true,
+    "path": "packages/vicinal/docs/implementation/hooks.md",
+    "line": null,
+    "originalLine": 17,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4796440018,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking]\n\n# Describe task-hook fast paths by the wrappers they use today\n\nThe zero-overhead fast-path section compares the task-submission branches with the word `unmodified`. It says that the default branch takes the `VicinalTask` / `VicinalTaskAndForget` path and that admission-only notifications still use the “unmodified task wrapper.”\n\nThe current implementation makes this distinction by selecting `wrap_task` or `wrap_task_and_forget` when no `ObservedTask` wrapper is needed. That same non-observer branch handles admission-only notifications; worker-side events or an observer select `ObservedTask`.\n\n**Reproducible reasoning**:\n\n1. The scheduler selects `wrap_task` for joined tasks and `wrap_task_and_forget` for fire-and-forget tasks when it needs no worker-side event or observer wrapper.\n2. The admission-only configuration is not part of that wrapper condition, so it uses the same `wrap_task` or `wrap_task_and_forget` branch and emits `TaskEvent::Admitted` after successful admission.\n3. The document describes those current branches as “unmodified,” although “unmodified” does not name either current wrapper and implies an unspecified earlier implementation.\n4. The neighboring explanation already names `ObservedTask` and states when it is required, so the two cases can be distinguished entirely in terms of the current wrapper choices.\n\n**Consequence**:\n\nReaders must infer what “unmodified” means and may misread the admission-only path as an alternate or legacy implementation. That makes the fast-path description less self-contained and less reliable for maintaining the scheduler against the documented design.\n\n**Recommended action**:\n\nReplace the historical qualifiers with current architecture terms. State that the default and admission-only paths use `wrap_task` or `wrap_task_and_forget` without an `ObservedTask`, and reserve `ObservedTask` for worker-side events or an active task observer. Keep the existing zero-allocation and wrapper-overhead claims unchanged.\n\n**Impacted locations**:\n\n- `packages/vicinal/docs/implementation/hooks.md:10-17`\n\nℹ️ Replies are not monitored. To discuss the comment, reach out via Teams.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796440018",
+          "createdAt": "2026-12-04T06:47:08Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636836,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: updated `docs/implementation/hooks.md` to describe the actual `TaskWrapper` vs `ObservedTask` fast paths accurately.\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636836",
+          "createdAt": "2026-12-04T07:12:03Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOMq7fJM6_kYxV",
+    "isResolved": true,
+    "path": "packages/vicinal/tests/vicinal_hooks.rs",
+    "line": null,
+    "originalLine": 647,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4796440146,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking]\n\n# Split terminal observer outcomes into independent tests\n\nThe `task_observer_reports_panicked_cancelled_and_not_admitted` test covers three independent observer terminal outcomes in one function:\n\n- a task body that panics on an eager pool;\n- a task cancelled before admission when an idle pool is dropped; and\n- shutdown coordination while the observer factory is still running, before admission.\n\nEach scenario constructs its own pool and asserts a different result. They share only the recording observer and a log that the test clears between cases.\n\n**Reproducible reasoning**:\n\n1. The three scenarios at lines 660-738 do not build on state established by an earlier scenario; each creates its own pool and drives a separate terminal outcome.\n2. The scenarios currently execute sequentially inside one test, so an early assertion failure, panic, or hang prevents the later scenarios from providing their own test result.\n3. The numbered comments describe the scenario boundaries, but the test runner still exposes only the combined test name. In particular, a maintainer cannot select the coordinated shutdown-before-admission scenario independently by name.\n4. Keeping the scenario setup and assertions intact while giving each outcome its own test would preserve the behavioral coverage and improve failure isolation and discoverability.\n\n**Consequence**:\n\nA failure in one terminal-observer scenario can hide whether the other scenarios still pass. The combined test name also makes it harder to run or diagnose the shutdown-before-admission case without executing unrelated scenarios.\n\n**Recommended action**:\n\nSplit the three scenarios into separate, descriptively named tests. Give each test a fresh log and extract a small shared recording-observer helper for the common setup. Keep the existing synchronization and assertions unchanged; no production-code change is needed.\n\n**References**:\n\n- packages/vicinal/docs/design/hooks.md, “Stateful per-task observers”\n\n**Impacted locations**:\n\n- `packages/vicinal/tests/vicinal_hooks.rs:646-738`\n\nℹ️ Replies are not monitored. To discuss the comment, reach out via Teams.",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796440146",
+          "createdAt": "2026-12-04T06:47:09Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        },
+        {
+          "databaseId": 4796636771,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "[Copilot speaking] Fixed in 63fcd0036d835940ec89a4c73ab0c1dbb540cbfe: split the combined observer test into three independent tests (`task_observer_reports_panicked_outcome`, `task_observer_reports_cancelled_outcome`, and `task_observer_reports_not_admitted_outcome`).\n\n<sub>Auto-replied by the [GitHub Copilot app](https://gh.io/app)</sub>",
+          "url": "https://github.com/folo-rs/folo/pull/1025#discussion_r4796636771",
+          "createdAt": "2026-12-04T07:12:03Z",
+          "originalCommit": {
+            "oid": "3fd560538af31e9d0a01a929035fb5706af709fe"
+          }
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "id": 5737383313,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "type": "Bot"
+    },
+    "body": "Copilot was unable to review this pull request because the user who requested the review has insufficient remaining quota. Try requesting a review at a lower effort level.",
+    "state": "COMMENTED",
+    "commit_id": "d961ace9e7dc0dd9e349f94cd131d50c2fe71984",
+    "html_url": "https://github.com/udondan/boarding-gate/pull/50#pullrequestreview-5737383313",
+    "submitted_at": "2026-11-02T13:38:00Z"
+  }
+]

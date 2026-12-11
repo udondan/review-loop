@@ -1,0 +1,38 @@
+[
+  {
+    "id": 6298563233,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "Hey - I've found 3 issues\n\n### Sourcery assessment\n\n**Approval pending.** 2 findings to address first.\n\nBlocking findings: `crates/fritz-core/src/change/update.rs:113`, `crates/fritz-core/tests/update.rs:356`\n\n***\n\n<details>\n<summary>Sourcery is free for open source - if you like our reviews please consider sharing them ✨</summary>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dtwitter%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dmastodon%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A//sourcery.ai/%3Futm_source%3Dlinkedin%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Facebook](https://www.facebook.com/sharer/sharer.php?u=https%3A//sourcery.ai/%3Futm_source%3Dfacebook%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n\n</details>\n\n<!--\n<agent_instructions>\nSourcery reviewed this pull request. Handle the review as follows:\n1. Triage every unresolved Sourcery review comment on this pull request: fix the issue, or reply to the comment with the reason you are not fixing it.\n2. Sourcery re-reviews the first 5 pushes to this pull request automatically; 5 automatic re-reviews remain. After each push, wait for the `Sourcery review` check again and read its summary. When a review raises nothing new to fix, you are done.\n</agent_instructions>\n-->",
+    "state": "COMMENTED",
+    "commit_id": "238d2ff25030aceab08b3e77d232f66c9c69251b",
+    "html_url": "https://github.com/udondan/fritz/pull/241#pullrequestreview-6298563233",
+    "submitted_at": "2026-12-11T12:25:39Z"
+  },
+  {
+    "id": 6298573995,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "Hey - I've found 4 issues\n\n### Sourcery assessment\n\n**Approval pending.** 3 findings to address first.\n\nBlocking findings: `crates/fritz-core/src/change/update/wait.rs:138`, `crates/fritz-core/src/change/update.rs:113`, `crates/fritz-core/src/change/update.rs:113`\n\n***\n\n<details>\n<summary>Sourcery is free for open source - if you like our reviews please consider sharing them ✨</summary>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dtwitter%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dmastodon%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A//sourcery.ai/%3Futm_source%3Dlinkedin%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Facebook](https://www.facebook.com/sharer/sharer.php?u=https%3A//sourcery.ai/%3Futm_source%3Dfacebook%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n\n</details>\n\n<!--\n<agent_instructions>\nSourcery reviewed this pull request. Handle the review as follows:\n1. Triage every unresolved Sourcery review comment on this pull request: fix the issue, or reply to the comment with the reason you are not fixing it.\n2. Sourcery re-reviews the first 5 pushes to this pull request automatically; 5 automatic re-reviews remain. After each push, wait for the `Sourcery review` check again and read its summary. When a review raises nothing new to fix, you are done.\n</agent_instructions>\n-->",
+    "state": "COMMENTED",
+    "commit_id": "238d2ff25030aceab08b3e77d232f66c9c69251b",
+    "html_url": "https://github.com/udondan/fritz/pull/241#pullrequestreview-6298573995",
+    "submitted_at": "2026-12-11T12:26:26Z"
+  },
+  {
+    "id": 6298774275,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "Hey - I've found 3 issues\n\n### Sourcery assessment\n\n**Approval pending.** 3 findings to address first.\n\nBlocking findings: `crates/fritz-core/src/change/update/wait.rs:139`, `crates/fritz-core/src/change/update/wait.rs:323`, `crates/fritz-core/tests/update.rs:357`\n\n***\n\n<details>\n<summary>Sourcery is free for open source - if you like our reviews please consider sharing them ✨</summary>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dtwitter%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dmastodon%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A//sourcery.ai/%3Futm_source%3Dlinkedin%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Facebook](https://www.facebook.com/sharer/sharer.php?u=https%3A//sourcery.ai/%3Futm_source%3Dfacebook%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n\n</details>\n\n<!--\n<agent_instructions>\nSourcery reviewed this pull request. Handle the review as follows:\n1. Triage every unresolved Sourcery review comment on this pull request: fix the issue, or reply to the comment with the reason you are not fixing it.\n2. Sourcery re-reviews the first 5 pushes to this pull request automatically; 5 automatic re-reviews remain. After each push, wait for the `Sourcery review` check again and read its summary. When a review raises nothing new to fix, you are done.\n</agent_instructions>\n-->",
+    "state": "COMMENTED",
+    "commit_id": "85634915efad38178bc7b5ac70823dc8bc7af627",
+    "html_url": "https://github.com/udondan/fritz/pull/241#pullrequestreview-6298774275",
+    "submitted_at": "2026-12-11T12:40:30Z"
+  }
+]

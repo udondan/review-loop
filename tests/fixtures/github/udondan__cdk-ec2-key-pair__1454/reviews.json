@@ -1,0 +1,86 @@
+[
+  {
+    "id": 4504487997,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request removes the unused dependencies `node-forge`, `@types/node-forge`, and `regenerator-runtime` from `package.json` and `package-lock.json`. There are no review comments, and I have no feedback to provide.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "fd36b8665ac48a07918ea6391b90af7bf210dfd1",
+    "html_url": "https://github.com/udondan/cdk-ec2-key-pair/pull/1454#pullrequestreview-4504487997",
+    "submitted_at": "2026-06-16T08:19:13Z"
+  },
+  {
+    "id": 4504498061,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request removes unused dependencies from package.json and package-lock.json, specifically @types/node-forge, node-forge, and regenerator-runtime. There are no review comments, and I have no additional feedback to provide.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "212a58c0d5ee6f423da6fbc678eddacc410da59e",
+    "html_url": "https://github.com/udondan/cdk-ec2-key-pair/pull/1454#pullrequestreview-4504498061",
+    "submitted_at": "2026-06-16T08:20:31Z"
+  },
+  {
+    "id": 4504547938,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request removes unused dependencies and their associated type definitions from package.json and package-lock.json, specifically node-forge, @types/node-forge, and regenerator-runtime. I have no feedback to provide.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "4c7d287c09cab781bd282dfde252a12e396d8bea",
+    "html_url": "https://github.com/udondan/cdk-ec2-key-pair/pull/1454#pullrequestreview-4504547938",
+    "submitted_at": "2026-06-16T08:26:44Z"
+  },
+  {
+    "id": 4504563139,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request removes the `node-forge`, `@types/node-forge`, and `regenerator-runtime` dependencies from `package.json` and `package-lock.json`. No review comments were provided, and there is no additional feedback to address.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "4c7d287c09cab781bd282dfde252a12e396d8bea",
+    "html_url": "https://github.com/udondan/cdk-ec2-key-pair/pull/1454#pullrequestreview-4504563139",
+    "submitted_at": "2026-06-16T08:29:01Z"
+  },
+  {
+    "id": 4504575277,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request cleans up the project dependencies by removing node-forge, @types/node-forge, and regenerator-runtime from package.json and package-lock.json. I have no feedback to provide.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "4c7d287c09cab781bd282dfde252a12e396d8bea",
+    "html_url": "https://github.com/udondan/cdk-ec2-key-pair/pull/1454#pullrequestreview-4504575277",
+    "submitted_at": "2026-06-16T08:30:53Z"
+  },
+  {
+    "id": 4504586639,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request removes the unused dependencies node-forge, @types/node-forge, and regenerator-runtime from both package.json and package-lock.json. As there are no review comments, I have no feedback to provide.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "4c7d287c09cab781bd282dfde252a12e396d8bea",
+    "html_url": "https://github.com/udondan/cdk-ec2-key-pair/pull/1454#pullrequestreview-4504586639",
+    "submitted_at": "2026-06-16T08:32:44Z"
+  },
+  {
+    "id": 4504599998,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request removes the unused dependencies node-forge, @types/node-forge, and regenerator-runtime from package.json and package-lock.json. There are no review comments, and I have no feedback to provide.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "4c7d287c09cab781bd282dfde252a12e396d8bea",
+    "html_url": "https://github.com/udondan/cdk-ec2-key-pair/pull/1454#pullrequestreview-4504599998",
+    "submitted_at": "2026-06-16T08:34:48Z"
+  }
+]

@@ -1,0 +1,206 @@
+[
+  {
+    "id": 6247474165,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `5249ebcc9e`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6247474165",
+    "submitted_at": "2026-12-08T19:03:13Z"
+  },
+  {
+    "id": 6247519716,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "Findings marked 🟡 are optional suggestions and need no follow-up push.\n\n**Additional findings** (outside the current diff — GitHub can't attach inline comments there):\n\n- 🟡 `.github/workflows/build.yml` — After merging, `tempo-request` releases will ship without the agent skill, and nothing will flag it. `SKILL.md` is deleted, so the `[ -f \"SKILL.md\" ]` guard quietly drops the `--skill` manifest fields. The R2 upload of the skill is skipped too. Fix: add a `SKILL.md` for the new command set. If dropping the skill is intended, remove the guarded steps and say so in the changelog, so a missing skill fails loudly instead of disappearing from the release.\n\n  <details><summary>Why this was flagged</summary>\n\n  The PR deletes SKILL.md, and nothing in the tree replaces it: a grep for 'skill' in src, README.md, AGENTS.md and .changelog finds no matches. In build.yml:416, `if [ \"$PACKAGE\" = \"tempo-request\" ] && [ -f \"SKILL.md\" ]` is now false. `tempo-sign sign` therefore builds the tempo-request manifest without `--skill`, `--skill-sha256` or `--skill-file`. The upload at build.yml:587 is skipped for the same reason. On the base, every tempo-request release published a signed SKILL.md (the CHANGELOG shows repeated SKILL.md updates shipped 'with each tempo-request release'). The `tempo` launcher and agents that install or refresh the skill get no skill for the new version. The guard was written for an optional file, so CI passes and no error is raised. Neither the PR description nor .changelog/tempo-id-rewrite.md mentions dropping the skill.\n\n  **Verification:** Trigger: any tempo-request release built from this tree. The diff deletes `SKILL.md`, and nothing in the tree recreates it. The release steps in .github/workflows/build.yml are unchanged and still guard on `[ -f \"SKILL.md\" ]` at line 416 and at line 587. With the file gone, both branches are skipped without any message. The base shipped one with every release.\n\n  </details>\n\n<!-- bhfs:0efec9cd03e69bfb0d0c428beb394607c4429e9efff0d1b0 -->\n\n<!-- bhrv:ebccefd71aa19df1 -->",
+    "state": "COMMENTED",
+    "commit_id": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6247519716",
+    "submitted_at": "2026-12-08T19:05:44Z"
+  },
+  {
+    "id": 6249476292,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `bb4233cc17`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "bb4233cc17935d9ea7820690643e919900009afd",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6249476292",
+    "submitted_at": "2026-12-08T21:02:35Z"
+  },
+  {
+    "id": 6249567380,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "1 optional suggestion (a nit or a note on pre-existing code) was found and not posted.\n\n**Still open from earlier reviews** (2):\n- _Unresolved: 1 minor or pre-existing, 1 blocking on lines changed since (possibly already fixed)._\n\n_If you have decided not to act on one of these findings, resolve its thread (a reply alone leaves it open) and the next review stops counting it. To review this commit again now, use Re-run on its \"Claude Code Review\" check._\n\n<!-- bughunter:open-items:v1 count=2\nr4846158937 normal 154 src/commands/wallet/login/index.ts\nr4846158955 nit 75 src/internal/Receive.ts\n-->\n\n<!-- bhfs:449db22f2b207014f6fb6bba53538f081665d21b7afddf29 -->\n\n<!-- bhrv:9e15d435f48f8811 -->",
+    "state": "COMMENTED",
+    "commit_id": "bb4233cc17935d9ea7820690643e919900009afd",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6249567380",
+    "submitted_at": "2026-12-08T21:08:56Z"
+  },
+  {
+    "id": 6250313077,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `ba24da04b7`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "ba24da04b7db10f63f111f100d5989549d1bc775",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6250313077",
+    "submitted_at": "2026-12-08T22:02:15Z"
+  },
+  {
+    "id": 6250334757,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "**Code review found no new issues**\n\nNo new issues were found in this update; 9 findings from earlier reviews are still open above.\n\n1 optional suggestion (a nit or a note on pre-existing code) was found and not posted.\n\n**Still open from earlier reviews** (9):\n- 🔴 [`.github/workflows/build.yml:268`](#discussion_r4847759299) — `Releases are blocked because every verify job fails, and publish (needs: [parse-tag, build, verify, signer]) waits on a…`\n- 🔴 [`src/internal/Lock.ts:28`](#discussion_r4847759286) — `Two runs waiting on a lock left by a dead process can both enter it, so the session and idempotency locks stop excludin…`\n- 🔴 [`src/internal/Lock.ts:55`](#discussion_r4847759362) — `In a container where the CLI always runs with the same PID (for example PID 1 with a persistent ~/.tempo), one killed r…`\n- 🔴 [`src/internal/Transfer.ts:206`](#discussion_r4847759312) — `Users with a provider RPC URL that carries an API key will see that key in tx status errors whenever the node fails. Th…`\n- 🔴 [`src/internal/Transfer.ts:442`](#discussion_r4847759341) — `MCP clients that run two send calls with --idempotency-key at once see the whole server hang for 10 s, and then one cal…`\n- 🔴 [`src/internal/request/Offers.ts:76`](#discussion_r4847759321) — `A service that offers the same payment on several chains can make the CLI pay a challenge other than the one it checked…`\n- 🔴 [`src/internal/request/Output.ts:119`](#discussion_r4847759351) — `With --sse-json, an event can split into two JSON lines when the server uses CRLF line endings and a chunk boundary fal…`\n- 🔴 [`src/internal/request/Run.ts:246`](#discussion_r4847759262) — `After a -L redirect, the paid retry re-sends the original request. A cross-origin payment then leaks the headers and bo…`\n- _Also unresolved: 1 minor or pre-existing._\n\n_If you have decided not to act on one of these findings, resolve its thread (a reply alone leaves it open) and the next review stops counting it. To review this commit again now, use Re-run on its \"Claude Code Review\" check._\n\n<!-- bughunter:open-items:v1 count=9\nr4847759299 normal 268 .github/workflows/build.yml\nr4847759286 normal 28 src/internal/Lock.ts\nr4847759362 normal 55 src/internal/Lock.ts\nr4847759312 normal 206 src/internal/Transfer.ts\nr4847759341 normal 442 src/internal/Transfer.ts\nr4847759321 normal 76 src/internal/request/Offers.ts\nr4847759351 normal 119 src/internal/request/Output.ts\nr4847759262 normal 246 src/internal/request/Run.ts\nr4846158955 nit 75 src/internal/Receive.ts\n-->\n\n<!-- bhfs:48d5f56fc46d29505d2d4928bb302688a2bb52da2493156e -->\n\n<!-- bhrv:fc16f53e9be1dbb8 -->",
+    "state": "COMMENTED",
+    "commit_id": "ba24da04b7db10f63f111f100d5989549d1bc775",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6250334757",
+    "submitted_at": "2026-12-08T22:03:55Z"
+  },
+  {
+    "id": 6250372877,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "**Code review found no new issues**\n\nNo new issues were found in this update; 9 findings from earlier reviews are still open above.\n\n**Still open from earlier reviews** (9):\n- 🔴 [`.github/workflows/build.yml:268`](#discussion_r4847759299) — `Releases are blocked because every verify job fails, and publish (needs: [parse-tag, build, verify, signer]) waits on a…`\n- 🔴 [`src/internal/Lock.ts:28`](#discussion_r4847759286) — `Two runs waiting on a lock left by a dead process can both enter it, so the session and idempotency locks stop excludin…`\n- 🔴 [`src/internal/Lock.ts:55`](#discussion_r4847759362) — `In a container where the CLI always runs with the same PID (for example PID 1 with a persistent ~/.tempo), one killed r…`\n- 🔴 [`src/internal/Transfer.ts:206`](#discussion_r4847759312) — `Users with a provider RPC URL that carries an API key will see that key in tx status errors whenever the node fails. Th…`\n- 🔴 [`src/internal/Transfer.ts:442`](#discussion_r4847759341) — `MCP clients that run two send calls with --idempotency-key at once see the whole server hang for 10 s, and then one cal…`\n- 🔴 [`src/internal/request/Offers.ts:76`](#discussion_r4847759321) — `A service that offers the same payment on several chains can make the CLI pay a challenge other than the one it checked…`\n- 🔴 [`src/internal/request/Output.ts:119`](#discussion_r4847759351) — `With --sse-json, an event can split into two JSON lines when the server uses CRLF line endings and a chunk boundary fal…`\n- 🔴 [`src/internal/request/Run.ts:246`](#discussion_r4847759262) — `After a -L redirect, the paid retry re-sends the original request. A cross-origin payment then leaks the headers and bo…`\n- _Also unresolved: 1 minor or pre-existing._\n\n_If you have decided not to act on one of these findings, resolve its thread (a reply alone leaves it open) and the next review stops counting it. To review this commit again now, use Re-run on its \"Claude Code Review\" check._\n\n<!-- bughunter:open-items:v1 count=9\nr4847759299 normal 268 .github/workflows/build.yml\nr4847759286 normal 28 src/internal/Lock.ts\nr4847759362 normal 55 src/internal/Lock.ts\nr4847759312 normal 206 src/internal/Transfer.ts\nr4847759341 normal 442 src/internal/Transfer.ts\nr4847759321 normal 76 src/internal/request/Offers.ts\nr4847759351 normal 119 src/internal/request/Output.ts\nr4847759262 normal 246 src/internal/request/Run.ts\nr4846158955 nit 75 src/internal/Receive.ts\n-->\n\n<!-- bhfs:dbb6ea0f02a6fda90167cdef7a3046dfdadcff38aedc254a -->\n\n<!-- bhrv:334da75f6a080216 -->",
+    "state": "COMMENTED",
+    "commit_id": "ed69c957c1bb829ae1d16198d8b94e6ff11096ad",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6250372877",
+    "submitted_at": "2026-12-08T22:06:40Z"
+  },
+  {
+    "id": 6252177183,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `0ab4a77ef7`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "0ab4a77ef7e54c89f8ff3c9745a117c6113e8d7d",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6252177183",
+    "submitted_at": "2026-12-09T00:43:51Z"
+  },
+  {
+    "id": 6252262405,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "**Still open from earlier reviews** (9):\n- 🔴 [`.github/workflows/build.yml:268`](#discussion_r4847759299) — `Releases are blocked because every verify job fails, and publish (needs: [parse-tag, build, verify, signer]) waits on a…`\n- 🔴 [`src/internal/Lock.ts:28`](#discussion_r4847759286) — `Two runs waiting on a lock left by a dead process can both enter it, so the session and idempotency locks stop excludin…`\n- 🔴 [`src/internal/Lock.ts:55`](#discussion_r4847759362) — `In a container where the CLI always runs with the same PID (for example PID 1 with a persistent ~/.tempo), one killed r…`\n- 🔴 [`src/internal/Transfer.ts:206`](#discussion_r4847759312) — `Users with a provider RPC URL that carries an API key will see that key in tx status errors whenever the node fails. Th…`\n- 🔴 [`src/internal/Transfer.ts:442`](#discussion_r4847759341) — `MCP clients that run two send calls with --idempotency-key at once see the whole server hang for 10 s, and then one cal…`\n- 🔴 [`src/internal/request/Offers.ts:71`](#discussion_r4847759321) — `A service that offers the same payment on several chains can make the CLI pay a challenge other than the one it checked…`\n- 🔴 [`src/internal/request/Output.ts:119`](#discussion_r4847759351) — `With --sse-json, an event can split into two JSON lines when the server uses CRLF line endings and a chunk boundary fal…`\n- 🔴 [`src/internal/request/Run.ts:280`](#discussion_r4847759262) — `After a -L redirect, the paid retry re-sends the original request. A cross-origin payment then leaks the headers and bo…`\n- _Also unresolved: 1 minor or pre-existing._\n\n_If you have decided not to act on one of these findings, resolve its thread (a reply alone leaves it open) and the next review stops counting it. To review this commit again now, use Re-run on its \"Claude Code Review\" check._\n\n<!-- bughunter:open-items:v1 count=9\nr4847759299 normal 268 .github/workflows/build.yml\nr4847759286 normal 28 src/internal/Lock.ts\nr4847759362 normal 55 src/internal/Lock.ts\nr4847759312 normal 206 src/internal/Transfer.ts\nr4847759341 normal 442 src/internal/Transfer.ts\nr4847759321 normal 71 src/internal/request/Offers.ts\nr4847759351 normal 119 src/internal/request/Output.ts\nr4847759262 normal 280 src/internal/request/Run.ts\nr4846158955 nit 75 src/internal/Receive.ts\n-->\n\n<!-- bhfs:2fbdebb64a96014ebfd77ff1e5b6ee900664137cf3ac4b03 -->\n\n<!-- bhrv:5cb7d3b0eff9fb46 -->",
+    "state": "COMMENTED",
+    "commit_id": "0ab4a77ef7e54c89f8ff3c9745a117c6113e8d7d",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6252262405",
+    "submitted_at": "2026-12-09T00:52:37Z"
+  },
+  {
+    "id": 6253607673,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `fd2b29b8c7`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "fd2b29b8c7a4a757c420fbd9edfd8107f147bf56",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6253607673",
+    "submitted_at": "2026-12-09T03:22:19Z"
+  },
+  {
+    "id": 6253627857,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "3 optional suggestions (nits or notes on pre-existing code) were found and not posted.\n\n**Still open from earlier reviews** (8):\n- 🔴 [`.github/workflows/build.yml:268`](#discussion_r4847759299) — `Releases are blocked because every verify job fails, and publish (needs: [parse-tag, build, verify, signer]) waits on a…`\n- 🔴 [`src/internal/Lock.ts:28`](#discussion_r4847759286) — `Two runs waiting on a lock left by a dead process can both enter it, so the session and idempotency locks stop excludin…`\n- 🔴 [`src/internal/Lock.ts:55`](#discussion_r4847759362) — `In a container where the CLI always runs with the same PID (for example PID 1 with a persistent ~/.tempo), one killed r…`\n- 🔴 [`src/internal/Transfer.ts:206`](#discussion_r4847759312) — `Users with a provider RPC URL that carries an API key will see that key in tx status errors whenever the node fails. Th…`\n- 🔴 [`src/internal/Transfer.ts:442`](#discussion_r4847759341) — `MCP clients that run two send calls with --idempotency-key at once see the whole server hang for 10 s, and then one cal…`\n- 🔴 [`src/internal/request/Offers.ts:71`](#discussion_r4847759321) — `A service that offers the same payment on several chains can make the CLI pay a challenge other than the one it checked…`\n- 🔴 [`src/internal/request/Output.ts:119`](#discussion_r4847759351) — `With --sse-json, an event can split into two JSON lines when the server uses CRLF line endings and a chunk boundary fal…`\n- 🔴 [`src/internal/request/Run.ts:280`](#discussion_r4847759262) — `After a -L redirect, the paid retry re-sends the original request. A cross-origin payment then leaks the headers and bo…`\n\n_If you have decided not to act on one of these findings, resolve its thread (a reply alone leaves it open) and the next review stops counting it. To review this commit again now, use Re-run on its \"Claude Code Review\" check._\n\n<!-- bughunter:open-items:v1 count=8\nr4847759299 normal 268 .github/workflows/build.yml\nr4847759286 normal 28 src/internal/Lock.ts\nr4847759362 normal 55 src/internal/Lock.ts\nr4847759312 normal 206 src/internal/Transfer.ts\nr4847759341 normal 442 src/internal/Transfer.ts\nr4847759321 normal 71 src/internal/request/Offers.ts\nr4847759351 normal 119 src/internal/request/Output.ts\nr4847759262 normal 280 src/internal/request/Run.ts\n-->\n\n<!-- bhfs:26de5f4b841df82deef1f027401fe7b643a7082b192b5e2d -->\n\n<!-- bhrv:df32023f1fd295db -->",
+    "state": "COMMENTED",
+    "commit_id": "fd2b29b8c7a4a757c420fbd9edfd8107f147bf56",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6253627857",
+    "submitted_at": "2026-12-09T03:24:53Z"
+  },
+  {
+    "id": 6253801225,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `f2cc7601a9`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "f2cc7601a9c90f001df6a2772f0d89297543f628",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6253801225",
+    "submitted_at": "2026-12-09T03:46:57Z"
+  },
+  {
+    "id": 6253846775,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "1 optional suggestion (a nit or a note on pre-existing code) was found and not posted.\n\n<!-- bhfs:64d2d97975a9e0a0b18700e36e5be2457928e5d1e512adaf -->\n\n<!-- bhrv:cbbe0c63a66410f5 -->",
+    "state": "COMMENTED",
+    "commit_id": "f2cc7601a9c90f001df6a2772f0d89297543f628",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6253846775",
+    "submitted_at": "2026-12-09T03:52:53Z"
+  },
+  {
+    "id": 6253947496,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `10c30c9d02`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "10c30c9d023351c17b42c8b9bd7370a33357ea95",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6253947496",
+    "submitted_at": "2026-12-09T04:05:57Z"
+  },
+  {
+    "id": 6254013344,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `763021f2e4`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "763021f2e417f1cfeb1cf088af8239e7015028d0",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6254013344",
+    "submitted_at": "2026-12-09T04:13:43Z"
+  },
+  {
+    "id": 6254143745,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "1 optional suggestion (a nit or a note on pre-existing code) was found and not posted.\n\n<!-- bhfs:9d3046d852add5f6ec66d50862fbd267b40812c57fbad637 -->\n\n<!-- bhrv:e4356fc01c25dd09 -->",
+    "state": "COMMENTED",
+    "commit_id": "580f3f21b1c92f74c6139a451e50a251d0871bac",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6254143745",
+    "submitted_at": "2026-12-09T04:30:08Z"
+  },
+  {
+    "id": 6269342208,
+    "user": {
+      "login": "tempo-voight-kampff[bot]",
+      "type": "Bot"
+    },
+    "body": "Approving on behalf of @user-1, who approved this pull request (head `255eea4dbfc0`) with a `+1` comment via Voight-Kampff.\n\nGitHub branch protection considers pull request reviews, not `+1` comments. Voight-Kampff is recording this approval on the reviewer's behalf so branch protection requirements are met.",
+    "state": "APPROVED",
+    "commit_id": "255eea4dbfc0470062f925d2223681da0eaa92e7",
+    "html_url": "https://github.com/tempoxyz/wallet-cli/pull/364#pullrequestreview-6269342208",
+    "submitted_at": "2026-12-09T21:13:12Z"
+  }
+]

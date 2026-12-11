@@ -1,0 +1,305 @@
+[
+  {
+    "id": "PRRT_kwDOVA_xtc68POCN",
+    "isResolved": true,
+    "path": "server/memory/app/use_guidance.py",
+    "line": 60,
+    "originalLine": 57,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704473182,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Source freshness never reports unchanged\n\n**High Severity**\n\n<!-- DESCRIPTION START -->\n`guidance_source_states` only ever returns `changed` or `unknown`. Absence of a source-changed marker is treated as `unknown`, and `required_evidence_unknown` then fires before `follow_if_applicable`. Human-attested extracted or derived claims therefore cannot receive `follow_if_applicable` even when their source is current.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: 7cfde185-283e-41a1-85b7-c2ba11b8a7db -->\n\n<!-- LOCATIONS START\nserver/memory/app/use_guidance.py#L43-L57\nserver/memory/domain/use_guidance.py#L151-L161\nLOCATIONS END -->\n<details>\n<summary>Additional Locations (1)</summary>\n\n- [`server/memory/domain/use_guidance.py#L151-L161`](https://github.com/ClickHouse/loom/blob/1a7cac683c0c141d1efdbcda6dd37af214dab81b/server/memory/domain/use_guidance.py#L151-L161)\n\n</details>\n\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjhmOWZiNzFlLTQzMjUtNDFiNi1iYTA0LWZhYmJiMjY4YjQ4NCIsImVuY3J5cHRpb25LZXkiOiJWdW5MNDZLSzFLV0g4MmZKX3UzZjBrXzN5OGRLLVM4R1ppaWdPRUwyTXl3IiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjhmOWZiNzFlLTQzMjUtNDFiNi1iYTA0LWZhYmJiMjY4YjQ4NCIsImVuY3J5cHRpb25LZXkiOiJWdW5MNDZLSzFLV0g4MmZKX3UzZjBrXzN5OGRLLVM4R1ppaWdPRUwyTXl3IiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiIxYTdjYWM2ODNjMGMxNDFkMWVmZGJjZGE2ZGQzN2FmMjE0ZGFiODFiIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 1a7cac683c0c141d1efdbcda6dd37af214dab81b. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704473182",
+          "createdAt": "2026-11-26T06:04:13Z",
+          "originalCommit": {
+            "oid": "1a7cac683c0c141d1efdbcda6dd37af214dab81b"
+          }
+        },
+        {
+          "databaseId": 4704679151,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "I’m leaving source freshness as `unknown` in this PR. Loom records the citation, so it can check whether the source is still readable. To report `unchanged`, it would also need to record which revision the claim came from and compare it with the current revision.",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704679151",
+          "createdAt": "2026-11-26T06:32:56Z",
+          "originalCommit": {
+            "oid": "1a7cac683c0c141d1efdbcda6dd37af214dab81b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68POCT",
+    "isResolved": true,
+    "path": "server/memory/app/search/output.py",
+    "line": 117,
+    "originalLine": 105,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704473189,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Parked total uses tail when withheld\n\n**Medium Severity**\n\n<!-- DESCRIPTION START -->\nParked `candidates_total` switches formula when any row is withheld. A zero withheld count keeps the original total; a non-zero count uses `len(parked_rows) - withheld`. `parked_rows` is only the unserved tail, so namespace or scope revocation makes page two report a much smaller total than page one.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: e1f0c680-6ec7-4dec-8968-b38b8969449f -->\n\n<!-- LOCATIONS START\nserver/memory/app/search/output.py#L92-L105\nLOCATIONS END -->\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmJmOTU4YzdmLWMyZjctNGNjMC1hMWQ1LTg4NjVjNjc4MTJiMyIsImVuY3J5cHRpb25LZXkiOiI4X3FwbHp2dEJKX3ROaXc0bjhBWGdWdFFfYnc4VGhHT1BLWnZGN1R0bENvIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmJmOTU4YzdmLWMyZjctNGNjMC1hMWQ1LTg4NjVjNjc4MTJiMyIsImVuY3J5cHRpb25LZXkiOiI4X3FwbHp2dEJKX3ROaXc0bjhBWGdWdFFfYnc4VGhHT1BLWnZGN1R0bENvIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiIxYTdjYWM2ODNjMGMxNDFkMWVmZGJjZGE2ZGQzN2FmMjE0ZGFiODFiIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 1a7cac683c0c141d1efdbcda6dd37af214dab81b. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704473189",
+          "createdAt": "2026-11-26T06:04:13Z",
+          "originalCommit": {
+            "oid": "1a7cac683c0c141d1efdbcda6dd37af214dab81b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68POCY",
+    "isResolved": true,
+    "path": "server/memory/app/search/guidance.py",
+    "line": 238,
+    "originalLine": 139,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704473200,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Shared hits drop review evidence\n\n**Medium Severity**\n\n<!-- DESCRIPTION START -->\nWhen a shared search hit still matches the current shared head, evidence is replaced with `{\"status\": \"active\"}`. Attestation, source class, and review-requirement fields from the served revision are discarded, so shared hits always project `review: unknown` and cannot reach `follow_if_applicable`.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: a3619c72-cbf8-44b4-9ae3-ecaf368dc899 -->\n\n<!-- LOCATIONS START\nserver/memory/app/search/guidance.py#L123-L139\nLOCATIONS END -->\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjFmMDEwZjcyLTBiNDgtNDE1My05OGFmLWI5OGM5ODEwM2ZjOSIsImVuY3J5cHRpb25LZXkiOiJKdEtuUDFxRll2V0NqdWxUQldGQWpVaDJPT1pMSnA2Y3AyYTlISnAwQ09ZIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjFmMDEwZjcyLTBiNDgtNDE1My05OGFmLWI5OGM5ODEwM2ZjOSIsImVuY3J5cHRpb25LZXkiOiJKdEtuUDFxRll2V0NqdWxUQldGQWpVaDJPT1pMSnA2Y3AyYTlISnAwQ09ZIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiIxYTdjYWM2ODNjMGMxNDFkMWVmZGJjZGE2ZGQzN2FmMjE0ZGFiODFiIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 1a7cac683c0c141d1efdbcda6dd37af214dab81b. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704473200",
+          "createdAt": "2026-11-26T06:04:13Z",
+          "originalCommit": {
+            "oid": "1a7cac683c0c141d1efdbcda6dd37af214dab81b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68POCb",
+    "isResolved": true,
+    "path": "server/memory/app/use_guidance.py",
+    "line": 32,
+    "originalLine": 30,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704473205,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Changed source requires a section fragment\n\n**Medium Severity**\n\n<!-- DESCRIPTION START -->\n`_changed_document` returns no reference unless `source_resource_id` contains exactly one `#`. A `knowledge:` citation for a whole document (no section) never counts as a changed source, so `recheck_source` and the `(source changed)` note stay off even when the change tag is set and the document is readable.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: 84c2a1db-1c17-41f5-98d5-817b4dd62810 -->\n\n<!-- LOCATIONS START\nserver/memory/app/use_guidance.py#L18-L30\nLOCATIONS END -->\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmRiNDQwMTM5LTFiYWEtNDA2NS05YjFlLTUxMmUwNGFjMDhkMiIsImVuY3J5cHRpb25LZXkiOiJuWXh3dVdfc0MyQ0lBc0RmVzUtbEVCVDRrdjhLV3Q4SHJZR1dmUVdUUTFVIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmRiNDQwMTM5LTFiYWEtNDA2NS05YjFlLTUxMmUwNGFjMDhkMiIsImVuY3J5cHRpb25LZXkiOiJuWXh3dVdfc0MyQ0lBc0RmVzUtbEVCVDRrdjhLV3Q4SHJZR1dmUVdUUTFVIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiIxYTdjYWM2ODNjMGMxNDFkMWVmZGJjZGE2ZGQzN2FmMjE0ZGFiODFiIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 1a7cac683c0c141d1efdbcda6dd37af214dab81b. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704473205",
+          "createdAt": "2026-11-26T06:04:13Z",
+          "originalCommit": {
+            "oid": "1a7cac683c0c141d1efdbcda6dd37af214dab81b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68POCe",
+    "isResolved": true,
+    "path": "server/memory/app/stack.py",
+    "line": 70,
+    "originalLine": 70,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704473210,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Stack ignores procedure lifecycle status\n\n**Medium Severity**\n\n<!-- DESCRIPTION START -->\n`recall_guidance_for_rows` sets `procedure_status` to `unknown` for every `procedural` row unless the caller passes statuses. Pinned and recent stack entries therefore never see `quarantined` or `candidate`, so a quarantined pinned procedure gets `validate_lead` instead of `inspect_only`.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: e4e2a8d7-79f9-4a21-91f0-79331f44397a -->\n\n<!-- LOCATIONS START\nserver/memory/app/stack.py#L49-L70\nserver/memory/app/for_file.py#L771-L780\nLOCATIONS END -->\n<details>\n<summary>Additional Locations (1)</summary>\n\n- [`server/memory/app/for_file.py#L771-L780`](https://github.com/ClickHouse/loom/blob/1a7cac683c0c141d1efdbcda6dd37af214dab81b/server/memory/app/for_file.py#L771-L780)\n\n</details>\n\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmU3Nzg5ZWJmLWNmYWMtNDg3ZS05ZWY3LTMzNDFjMzExMGZjYiIsImVuY3J5cHRpb25LZXkiOiIyY01TUnZLeWpGdHIyajNVeFhjaV91bVJZNUhwTmt1c1VjRkt2bEhhcllBIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmU3Nzg5ZWJmLWNmYWMtNDg3ZS05ZWY3LTMzNDFjMzExMGZjYiIsImVuY3J5cHRpb25LZXkiOiIyY01TUnZLeWpGdHIyajNVeFhjaV91bVJZNUhwTmt1c1VjRkt2bEhhcllBIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiIxYTdjYWM2ODNjMGMxNDFkMWVmZGJjZGE2ZGQzN2FmMjE0ZGFiODFiIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 1a7cac683c0c141d1efdbcda6dd37af214dab81b. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704473210",
+          "createdAt": "2026-11-26T06:04:13Z",
+          "originalCommit": {
+            "oid": "1a7cac683c0c141d1efdbcda6dd37af214dab81b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68Pvn1",
+    "isResolved": true,
+    "path": "server/memory/app/search/guidance.py",
+    "line": null,
+    "originalLine": 235,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704697278,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "P1 — A historical search with `as_of` and paging drops a parked fact after the fact has been edited, because `_memory_evidence` only authorizes the live version. The same fact is eligible on the first page. Keep the replay cut’s eligibility on continuation while rechecking current access and erasure. Extend the replay paging test to put a since-edited historical result on page two and assert it is still returned.",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704697278",
+          "createdAt": "2026-11-26T06:35:33Z",
+          "originalCommit": {
+            "oid": "c38e7b2856114ed3227e8dd27af30cbb467c0649"
+          }
+        },
+        {
+          "databaseId": 4706118970,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in `cd4749bc`. If the live row changes after page one, the `as_of` continuation can still return the original text. It rechecks access and expiry and skips redacted revisions.\n\nI added a regression test that verifies page two returns the original text without picking up the live row’s attestation. It passed locally and hasn’t been pushed yet.",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4706118970",
+          "createdAt": "2026-11-26T09:16:32Z",
+          "originalCommit": {
+            "oid": "c38e7b2856114ed3227e8dd27af30cbb467c0649"
+          }
+        },
+        {
+          "databaseId": 4706455188,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in cd4749bc. If the live row changes after page one, the as_of continuation can still return the original text. It checks current access and TTL and skips redacted revisions. The page-two regression is in 89afa781 and passed locally. That commit also preserves identity-less hits under the same read scope and uses the stored digest when mirroring a TTL touch. Live ClickHouse validation is still pending. @user-2 could you take another look?",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4706455188",
+          "createdAt": "2026-11-26T09:45:38Z",
+          "originalCommit": {
+            "oid": "c38e7b2856114ed3227e8dd27af30cbb467c0649"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68Pvn3",
+    "isResolved": true,
+    "path": "server/memory/app/search/guidance.py",
+    "line": null,
+    "originalLine": 112,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704697283,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "P1 — Guidance can lose a current attestation after `memory.touch`. The authoritative row advances by at least two versions, while the embedding expiry mirror advances by one and leaves the same body. Search returns `review: unknown` while file recall sees the attestation, and an ordinary parked hit can disappear. Prove that the served content matches the authoritative revision before attaching its review, and extend the search/file parity test with a TTL touch.",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704697283",
+          "createdAt": "2026-11-26T06:35:33Z",
+          "originalCommit": {
+            "oid": "c38e7b2856114ed3227e8dd27af30cbb467c0649"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68Pvn7",
+    "isResolved": true,
+    "path": "server/memory/app/code_link_reads.py",
+    "line": null,
+    "originalLine": 154,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4704697287,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "P1 — Ordinary recall can fail when the self-service code registry has yet to load. `code_namespace_for` can raise `RegistryUnread` before the optional-link error handler, so a file recall or memory stack with a readable fact fails. Leave code freshness unknown when the registry is unavailable and cover the initial registry-read failure.",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4704697287",
+          "createdAt": "2026-11-26T06:35:33Z",
+          "originalCommit": {
+            "oid": "c38e7b2856114ed3227e8dd27af30cbb467c0649"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68Qs7X",
+    "isResolved": true,
+    "path": "server/memory/app/search/guidance.py",
+    "line": null,
+    "originalLine": 247,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4705105189,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Replay lookup wipes authorized historical hits\n\n**High Severity**\n\n<!-- DESCRIPTION START -->\nParked `as_of` continuation replaces `_memory_evidence` with `_replay_evidence`. A timeout or failure in `find_history_target` becomes empty evidence, so the page drops facts whose live revision already matched, not only edited ones. Continuation can go empty under the 0.2s parked-page budget.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: e30d3ecd-29c1-46f6-9c37-48e0b9a5b70b -->\n\n<!-- LOCATIONS START\nserver/memory/app/search/guidance.py#L239-L247\nLOCATIONS END -->\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmY4MjFhMjdlLTI1ZWItNDBhNi1hNmI2LTlhZDlhMWUyNDgxYSIsImVuY3J5cHRpb25LZXkiOiJOdVF0S2FldnZjUHZUZ216Ull1clNUWklkTXpoM2VqZ3dEMXlJZXdXV2RjIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmY4MjFhMjdlLTI1ZWItNDBhNi1hNmI2LTlhZDlhMWUyNDgxYSIsImVuY3J5cHRpb25LZXkiOiJOdVF0S2FldnZjUHZUZ216Ull1clNUWklkTXpoM2VqZ3dEMXlJZXdXV2RjIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiJiOTdhOGIyMWNkZmQyNDdjNWNiYzczNWI2MTJiNjMyOGUxZGU0OWM0IiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit b97a8b21cdfd247c5cbc735b612b6328e1de49c4. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4705105189",
+          "createdAt": "2026-11-26T07:31:05Z",
+          "originalCommit": {
+            "oid": "b97a8b21cdfd247c5cbc735b612b6328e1de49c4"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68Qs7e",
+    "isResolved": true,
+    "path": "server/memory/app/search/guidance.py",
+    "line": 141,
+    "originalLine": 113,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4705105202,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Live redaction hides historical replay hits\n\n**Medium Severity**\n\n<!-- DESCRIPTION START -->\n`_memory_evidence` still denies a parked historical hit when the live head has `redacted_at` set, before `_replay_evidence` can inspect that version. Redacting the current revision therefore drops an earlier unredacted `as_of` result on continuation.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: 6fa8a4c0-168d-46ca-87ab-3ed6a7bc7ce4 -->\n\n<!-- LOCATIONS START\nserver/memory/app/search/guidance.py#L103-L113\nserver/memory/app/search/guidance.py#L131-L153\nLOCATIONS END -->\n<details>\n<summary>Additional Locations (1)</summary>\n\n- [`server/memory/app/search/guidance.py#L131-L153`](https://github.com/ClickHouse/loom/blob/b97a8b21cdfd247c5cbc735b612b6328e1de49c4/server/memory/app/search/guidance.py#L131-L153)\n\n</details>\n\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjQ4ZDZlNTA4LWRmMzgtNGFmOS1iMjRkLTg5ZjE5Yjg5MWYxYyIsImVuY3J5cHRpb25LZXkiOiJxR1JEUzFOakctb1VTY0k1Rm5kVXRiOFlaaFEwZFNuVHd5Z245M01yZnBvIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjQ4ZDZlNTA4LWRmMzgtNGFmOS1iMjRkLTg5ZjE5Yjg5MWYxYyIsImVuY3J5cHRpb25LZXkiOiJxR1JEUzFOakctb1VTY0k1Rm5kVXRiOFlaaFEwZFNuVHd5Z245M01yZnBvIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiJiOTdhOGIyMWNkZmQyNDdjNWNiYzczNWI2MTJiNjMyOGUxZGU0OWM0IiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit b97a8b21cdfd247c5cbc735b612b6328e1de49c4. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4705105202",
+          "createdAt": "2026-11-26T07:31:05Z",
+          "originalCommit": {
+            "oid": "b97a8b21cdfd247c5cbc735b612b6328e1de49c4"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVA_xtc68Qs7i",
+    "isResolved": true,
+    "path": "server/memory/app/handlers.py",
+    "line": 1523,
+    "originalLine": 1443,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4705105206,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Touch mirror hashes decoded memory value\n\n**High Severity**\n\n<!-- DESCRIPTION START -->\n`memory.touch` builds `of_content` with `served_content_sha256` on the decoded `value` instead of the stored `content_sha256`. If that digest disagrees with embedding rows, `reemit_embedding_rows_for_keys` copies nothing and search can still attach `review: unknown` after a TTL touch.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: d0ab5167-07b4-4364-a7e6-05b56424ca87 -->\n\n<!-- LOCATIONS START\nserver/memory/app/handlers.py#L1441-L1443\nLOCATIONS END -->\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjFkYTQ1MDZlLWRkZmMtNDVjNC1iNGY3LTBkMjcyNDI4ZGFhNSIsImVuY3J5cHRpb25LZXkiOiJXdkduWlFjVEJzQnJldFhuamdyRjRGaXNnRS0wWjdrNzlNOE9uRmxnQlZzIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjFkYTQ1MDZlLWRkZmMtNDVjNC1iNGY3LTBkMjcyNDI4ZGFhNSIsImVuY3J5cHRpb25LZXkiOiJXdkduWlFjVEJzQnJldFhuamdyRjRGaXNnRS0wWjdrNzlNOE9uRmxnQlZzIiwiYnJhbmNoIjoiZmVhdC9yZXRyaWV2ZWQtdXNlLWd1aWRhbmNlIiwicmVwb093bmVyIjoiQ2xpY2tIb3VzZSIsInJlcG9OYW1lIjoibG9vbSIsInByTnVtYmVyIjoxNTEwLCJjb21taXRTaGEiOiJiOTdhOGIyMWNkZmQyNDdjNWNiYzczNWI2MTJiNjMyOGUxZGU0OWM0IiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit b97a8b21cdfd247c5cbc735b612b6328e1de49c4. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/ClickHouse/loom/pull/1510#discussion_r4705105206",
+          "createdAt": "2026-11-26T07:31:06Z",
+          "originalCommit": {
+            "oid": "b97a8b21cdfd247c5cbc735b612b6328e1de49c4"
+          }
+        }
+      ]
+    }
+  }
+]

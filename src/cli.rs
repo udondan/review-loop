@@ -4,11 +4,13 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
+use crate::app::{self, Ctx};
 use crate::config::{Config, UserFile};
+use crate::forge::github::GitHub;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
 
@@ -30,6 +32,51 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Reject a finding: reply with the reason, resolve the thread, record it.
+    Reject {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+        /// The finding: the ID of the first comment of its review thread, or
+        /// of its comment on the conversation.
+        id: u64,
+        /// Why the finding is rejected.
+        #[arg(
+            long,
+            required_unless_present = "reason_file",
+            conflicts_with = "reason_file"
+        )]
+        reason: Option<String>,
+        /// Read the reason from this file.
+        #[arg(long, value_name = "FILE")]
+        reason_file: Option<PathBuf>,
+    },
+    /// Mark a finding as fixed: reply with the commit, resolve the thread,
+    /// record it.
+    Fixed {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+        /// The finding: the ID of the first comment of its review thread, or
+        /// of its comment on the conversation.
+        id: u64,
+        /// The commit with the fix. Default: the head of the pull request.
+        #[arg(long)]
+        sha: Option<String>,
+        /// A note to add to the reply.
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Record findings that were rejected by hand, without writing to the
+    /// pull request.
+    Record {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+        /// The findings.
+        #[arg(required = true)]
+        ids: Vec<u64>,
+        /// The reason. Default for a review thread: your last reply in it.
+        #[arg(long)]
+        reason: Option<String>,
+    },
     /// List the recorded findings of a pull request.
     List {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
@@ -38,12 +85,25 @@ pub enum Command {
 }
 
 /// What a command needs from its surroundings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Env {
     /// The directory the command runs in.
     pub cwd: PathBuf,
     /// The default location of the user configuration.
     pub user_config: Option<PathBuf>,
+    /// The GitHub token from the environment.
+    pub token: Option<String>,
+}
+
+// Without the token, which must not end up in logs.
+impl std::fmt::Debug for Env {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Env")
+            .field("cwd", &self.cwd)
+            .field("user_config", &self.user_config)
+            .field("token", &self.token.as_ref().map(|_| "***"))
+            .finish()
+    }
 }
 
 impl Env {
@@ -53,6 +113,9 @@ impl Env {
             cwd: std::env::current_dir().context("can't read the current directory")?,
             user_config: ProjectDirs::from("", "", "review-loop")
                 .map(|dirs| dirs.config_dir().join("config.toml")),
+            token: ["GH_TOKEN", "GITHUB_TOKEN"]
+                .into_iter()
+                .find_map(|name| std::env::var(name).ok().filter(|t| !t.is_empty())),
         })
     }
 }
@@ -72,7 +135,14 @@ where
             return u8::try_from(err.exit_code()).unwrap_or(2);
         }
     };
-    let result = Env::from_system().and_then(|env| execute(&cli, &env, &mut io::stdout().lock()));
+    let result = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .context("can't start the runtime")
+        .and_then(|runtime| {
+            let env = Env::from_system()?;
+            runtime.block_on(execute(&cli, &env, &mut io::stdout().lock()))
+        });
     match result {
         Ok(()) => 0,
         Err(err) => {
@@ -83,7 +153,7 @@ where
 }
 
 /// Runs the parsed command and writes its output to `out`.
-pub fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
+pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     let Some(command) = &cli.command else {
         return write!(out, "{}", Cli::command().render_help()).map_err(Into::into);
     };
@@ -96,17 +166,88 @@ pub fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
         Some(dir) => dir.clone(),
         None => store::default_dir()?,
     });
-    match command {
-        Command::List { pr } => list(&store.load(pr)?, cli.json, out),
+    let (pr, entries) = match command {
+        Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
+        Command::Reject {
+            pr,
+            id,
+            reason,
+            reason_file,
+        } => {
+            let reason = match reason_file {
+                Some(file) => std::fs::read_to_string(file)
+                    .with_context(|| format!("can't read {}", file.display()))?,
+                None => reason.clone().unwrap_or_default(),
+            };
+            let forge = github(env, &config).await?;
+            let entry = app::reject(&ctx(&forge, &store, &config, pr), *id, &reason).await?;
+            (pr, vec![entry])
+        }
+        Command::Fixed { pr, id, sha, note } => {
+            let forge = github(env, &config).await?;
+            let ctx = ctx(&forge, &store, &config, pr);
+            (
+                pr,
+                vec![app::fixed(&ctx, *id, sha.as_deref(), note.as_deref()).await?],
+            )
+        }
+        Command::Record { pr, ids, reason } => {
+            let forge = github(env, &config).await?;
+            let ctx = ctx(&forge, &store, &config, pr);
+            (pr, app::record(&ctx, ids, reason.as_deref()).await?)
+        }
+    };
+    print(&store.load(pr)?, Some(&entries), cli.json, out)
+}
+
+fn ctx<'a>(
+    forge: &'a GitHub,
+    store: &'a Store,
+    config: &'a Config,
+    pr: &'a PrRef,
+) -> Ctx<'a, GitHub> {
+    Ctx {
+        forge,
+        store,
+        config,
+        pr,
     }
 }
 
-fn list(entries: &[Entry], json: bool, out: &mut dyn Write) -> Result<()> {
-    for entry in entries {
+async fn github(env: &Env, config: &Config) -> Result<GitHub> {
+    let github = &config.forge.github;
+    GitHub::new(&github.api_url, token(env, &github.token_command).await?)
+}
+
+/// The GitHub token: from the environment, or printed by `command`.
+pub async fn token(env: &Env, command: &[String]) -> Result<String> {
+    if let Some(token) = &env.token {
+        return Ok(token.clone());
+    }
+    let hint = "set GH_TOKEN, or log in with `gh auth login`";
+    let Some((program, args)) = command.split_first() else {
+        bail!("no GitHub token: {hint}");
+    };
+    let output = tokio::process::Command::new(program)
+        .args(args)
+        .output()
+        .await
+        .with_context(|| format!("can't run {program} for a GitHub token: {hint}"))?;
+    let token = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if !output.status.success() || token.is_empty() {
+        bail!("{program} printed no GitHub token: {hint}");
+    }
+    Ok(token)
+}
+
+/// Prints `shown`, by default every entry; `all` are the entries of the pull
+/// request, which a repeat is described with.
+fn print(all: &[Entry], shown: Option<&[Entry]>, json: bool, out: &mut dyn Write) -> Result<()> {
+    for entry in shown.unwrap_or(all) {
         if json {
             writeln!(out, "{}", serde_json::to_string(entry)?)?;
         } else {
-            writeln!(out, "{}", describe(entries, entry))?;
+            writeln!(out, "{}", describe(all, entry))?;
         }
     }
     Ok(())
@@ -165,18 +306,68 @@ mod tests {
         assert_eq!(run(["rlp", "list", "nope"]), 2);
     }
 
-    #[test]
-    fn uses_the_default_locations() {
+    #[tokio::test]
+    async fn uses_the_default_locations() {
         let dir = tempfile::TempDir::new().unwrap();
         let env = Env {
             cwd: dir.path().to_path_buf(),
             user_config: Some(dir.path().join("config.toml")),
+            token: None,
         };
         // No user configuration: the store is in its default directory, which
         // has no records of this pull request.
         let cli = Cli::try_parse_from(["rlp", "list", "octo/never-recorded-by-tests#1"]).unwrap();
         let mut out = Vec::new();
-        execute(&cli, &env, &mut out).unwrap();
+        execute(&cli, &env, &mut out).await.unwrap();
         assert_eq!(out, b"");
+    }
+
+    fn env(token: Option<&str>) -> Env {
+        Env {
+            cwd: PathBuf::from("."),
+            user_config: None,
+            token: token.map(str::to_owned),
+        }
+    }
+
+    fn command(args: &[&str]) -> Vec<String> {
+        args.iter().map(|&a| a.to_owned()).collect()
+    }
+
+    #[test]
+    fn debug_hides_the_token() {
+        let env = format!("{:?}", env(Some("secret")));
+        assert!(env.contains(r#"token: Some("***")"#) && !env.contains("secret"));
+        let github = GitHub::new("https://api.github.com", "secret".into()).unwrap();
+        assert_eq!(
+            format!("{github:?}"),
+            r#"GitHub { api_url: "https://api.github.com", .. }"#
+        );
+    }
+
+    #[tokio::test]
+    async fn finds_the_token() {
+        let hint = "set GH_TOKEN, or log in with `gh auth login`";
+        let printf = command(&["printf", " tok\\n"]);
+        assert_eq!(token(&env(Some("env")), &printf).await.unwrap(), "env");
+        assert_eq!(token(&env(None), &printf).await.unwrap(), "tok");
+        let err = |r: Result<String>| format!("{:#}", r.unwrap_err());
+        assert_eq!(
+            err(token(&env(None), &[]).await),
+            format!("no GitHub token: {hint}")
+        );
+        assert_eq!(
+            err(token(&env(None), &command(&["false"])).await),
+            format!("false printed no GitHub token: {hint}")
+        );
+        assert_eq!(
+            err(token(&env(None), &command(&["true"])).await),
+            format!("true printed no GitHub token: {hint}")
+        );
+        assert!(
+            err(token(&env(None), &command(&["/no/such/program"])).await).starts_with(&format!(
+                "can't run /no/such/program for a GitHub token: {hint}: "
+            ))
+        );
     }
 }

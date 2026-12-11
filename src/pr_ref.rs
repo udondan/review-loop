@@ -37,6 +37,18 @@ impl PrRef {
         })
     }
 
+    pub fn owner(&self) -> &str {
+        &self.owner
+    }
+
+    pub fn repo(&self) -> &str {
+        &self.repo
+    }
+
+    pub fn number(&self) -> u64 {
+        self.number
+    }
+
     /// The file name stem under which the store keeps this pull request.
     /// GitHub names ignore case, so the key is in lower case.
     pub fn store_key(&self) -> String {

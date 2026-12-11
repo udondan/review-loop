@@ -1,0 +1,394 @@
+//! GitHub, through its REST and GraphQL APIs.
+
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use jiff::Timestamp;
+use reqwest::{Client, Method, RequestBuilder, Response};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use super::{Comment, Forge, Thread};
+use crate::pr_ref::PrRef;
+
+/// The most items GitHub returns per page.
+const PAGE_SIZE: usize = 100;
+
+const THREADS_QUERY: &str = "
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id isResolved path line originalLine
+          comments(first: 100) {
+            nodes {
+              databaseId author { login } body url createdAt
+              originalCommit { oid }
+            }
+          }
+        }
+      }
+    }
+  }
+}";
+
+const RESOLVE_MUTATION: &str = "
+mutation($id: ID!) {
+  resolveReviewThread(input: { threadId: $id }) { thread { id } }
+}";
+
+/// A client for one GitHub instance.
+#[derive(Clone)]
+pub struct GitHub {
+    http: Client,
+    api_url: String,
+    token: String,
+}
+
+// Without the token, which must not end up in logs.
+impl std::fmt::Debug for GitHub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitHub")
+            .field("api_url", &self.api_url)
+            .finish_non_exhaustive()
+    }
+}
+
+impl GitHub {
+    /// A client for the REST API at `api_url`, such as
+    /// `https://api.github.com` or `https://github.example.com/api/v3`.
+    pub fn new(api_url: &str, token: String) -> Result<Self> {
+        let http = Client::builder()
+            .user_agent(concat!("review-loop/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .build()
+            .context("can't set up the HTTP client")?;
+        Ok(Self {
+            http,
+            api_url: api_url.trim_end_matches('/').to_owned(),
+            token,
+        })
+    }
+
+    /// The GraphQL endpoint: `/graphql` next to the REST API on github.com,
+    /// `/api/graphql` on GitHub Enterprise Server.
+    fn graphql_url(&self) -> String {
+        match self.api_url.strip_suffix("/api/v3") {
+            Some(host) => format!("{host}/api/graphql"),
+            None => format!("{}/graphql", self.api_url),
+        }
+    }
+
+    fn request(&self, method: Method, url: &str) -> RequestBuilder {
+        self.http
+            .request(method, url)
+            .bearer_auth(&self.token)
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+    }
+
+    async fn send(&self, request: RequestBuilder, what: &str) -> Result<Response> {
+        let response = request
+            .send()
+            .await
+            .with_context(|| format!("can't reach GitHub to {what}"))?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        let body: Value = response.json().await.unwrap_or_default();
+        let message = body["message"].as_str().unwrap_or("no message");
+        bail!("GitHub refused to {what}: {status}: {message}")
+    }
+
+    async fn rest<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+        what: &str,
+    ) -> Result<T> {
+        let mut request = self.request(method, &format!("{}/{path}", self.api_url));
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        self.send(request, what)
+            .await?
+            .json()
+            .await
+            .with_context(|| format!("unexpected answer from GitHub to {what}"))
+    }
+
+    async fn graphql<T: DeserializeOwned>(
+        &self,
+        query: &str,
+        variables: Value,
+        what: &str,
+    ) -> Result<T> {
+        let request = self
+            .request(Method::POST, &self.graphql_url())
+            .json(&json!({ "query": query, "variables": variables }));
+        let answer: GraphQlAnswer<T> = self
+            .send(request, what)
+            .await?
+            .json()
+            .await
+            .with_context(|| format!("unexpected answer from GitHub to {what}"))?;
+        if let Some(error) = answer.errors.first() {
+            bail!("GitHub refused to {what}: {}", error.message);
+        }
+        answer
+            .data
+            .with_context(|| format!("unexpected answer from GitHub to {what}"))
+    }
+}
+
+#[derive(Deserialize)]
+struct GraphQlAnswer<T> {
+    data: Option<T>,
+    #[serde(default)]
+    errors: Vec<GraphQlError>,
+}
+
+#[derive(Deserialize)]
+struct GraphQlError {
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct ThreadsData {
+    repository: Option<RepositoryNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RepositoryNode {
+    pull_request: Option<PullRequestNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PullRequestNode {
+    review_threads: Connection<ThreadNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Connection<T> {
+    #[serde(default)]
+    page_info: PageInfo,
+    nodes: Vec<T>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageInfo {
+    has_next_page: bool,
+    end_cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThreadNode {
+    id: String,
+    is_resolved: bool,
+    path: Option<String>,
+    line: Option<u64>,
+    original_line: Option<u64>,
+    comments: Connection<ThreadCommentNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThreadCommentNode {
+    database_id: u64,
+    author: Option<Login>,
+    body: String,
+    url: String,
+    created_at: Timestamp,
+    original_commit: Option<Oid>,
+}
+
+#[derive(Deserialize)]
+struct Login {
+    login: String,
+}
+
+#[derive(Deserialize)]
+struct Oid {
+    oid: String,
+}
+
+#[derive(Deserialize)]
+struct IssueComment {
+    id: u64,
+    user: Option<Login>,
+    body: Option<String>,
+    html_url: String,
+    created_at: Timestamp,
+}
+
+#[derive(Deserialize)]
+struct PullRequest {
+    head: Head,
+}
+
+#[derive(Deserialize)]
+struct Head {
+    sha: String,
+}
+
+impl From<ThreadNode> for Thread {
+    fn from(node: ThreadNode) -> Self {
+        Self {
+            id: node.id,
+            resolved: node.is_resolved,
+            path: node.path,
+            line: node.line.or(node.original_line),
+            comments: node
+                .comments
+                .nodes
+                .into_iter()
+                .map(|c| Comment {
+                    id: c.database_id,
+                    author: c.author.map(|a| a.login),
+                    body: c.body,
+                    url: c.url,
+                    created_at: c.created_at,
+                    commit: c.original_commit.map(|o| o.oid),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl Forge for GitHub {
+    async fn current_user(&self) -> Result<String> {
+        let user: Login = self
+            .rest(Method::GET, "user", None, "read the current user")
+            .await?;
+        Ok(user.login)
+    }
+
+    async fn head_sha(&self, pr: &PrRef) -> Result<String> {
+        let path = format!("repos/{}/{}/pulls/{}", pr.owner(), pr.repo(), pr.number());
+        let pull: PullRequest = self
+            .rest(Method::GET, &path, None, &format!("read {pr}"))
+            .await?;
+        Ok(pull.head.sha)
+    }
+
+    async fn review_threads(&self, pr: &PrRef) -> Result<Vec<Thread>> {
+        let what = format!("read the review threads of {pr}");
+        let mut threads = Vec::new();
+        let mut after: Option<String> = None;
+        loop {
+            let variables = json!({
+                "owner": pr.owner(),
+                "repo": pr.repo(),
+                "number": pr.number(),
+                "after": after,
+            });
+            let data: ThreadsData = self.graphql(THREADS_QUERY, variables, &what).await?;
+            let page = data
+                .repository
+                .and_then(|r| r.pull_request)
+                .with_context(|| format!("{pr} not found"))?
+                .review_threads;
+            threads.extend(page.nodes.into_iter().map(Thread::from));
+            match page.page_info.end_cursor {
+                Some(cursor) if page.page_info.has_next_page => after = Some(cursor),
+                _ => return Ok(threads),
+            }
+        }
+    }
+
+    async fn issue_comments(&self, pr: &PrRef) -> Result<Vec<Comment>> {
+        let what = format!("read the comments of {pr}");
+        let mut comments = Vec::new();
+        for page in 1.. {
+            let path = format!(
+                "repos/{}/{}/issues/{}/comments?per_page={PAGE_SIZE}&page={page}",
+                pr.owner(),
+                pr.repo(),
+                pr.number()
+            );
+            let batch: Vec<IssueComment> = self.rest(Method::GET, &path, None, &what).await?;
+            let last = batch.len() < PAGE_SIZE;
+            comments.extend(batch.into_iter().map(|c| Comment {
+                id: c.id,
+                author: c.user.map(|u| u.login),
+                body: c.body.unwrap_or_default(),
+                url: c.html_url,
+                created_at: c.created_at,
+                commit: None,
+            }));
+            if last {
+                break;
+            }
+        }
+        Ok(comments)
+    }
+
+    async fn reply_in_thread(&self, pr: &PrRef, first_comment: u64, body: &str) -> Result<()> {
+        let path = format!(
+            "repos/{}/{}/pulls/{}/comments/{first_comment}/replies",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let what = format!("reply to comment {first_comment}");
+        let _: Value = self
+            .rest(Method::POST, &path, Some(json!({ "body": body })), &what)
+            .await?;
+        Ok(())
+    }
+
+    async fn resolve_thread(&self, thread_id: &str) -> Result<()> {
+        let what = format!("resolve thread {thread_id}");
+        let _: Value = self
+            .graphql(RESOLVE_MUTATION, json!({ "id": thread_id }), &what)
+            .await?;
+        Ok(())
+    }
+
+    async fn post_comment(&self, pr: &PrRef, body: &str) -> Result<()> {
+        let path = format!(
+            "repos/{}/{}/issues/{}/comments",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let what = format!("comment on {pr}");
+        let _: Value = self
+            .rest(Method::POST, &path, Some(json!({ "body": body })), &what)
+            .await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn graphql_endpoint() {
+        let url = |api: &str| GitHub::new(api, String::new()).unwrap().graphql_url();
+        assert_eq!(
+            url("https://api.github.com"),
+            "https://api.github.com/graphql"
+        );
+        assert_eq!(
+            url("https://api.github.com/"),
+            "https://api.github.com/graphql"
+        );
+        assert_eq!(
+            url("https://github.example.com/api/v3"),
+            "https://github.example.com/api/graphql"
+        );
+    }
+}

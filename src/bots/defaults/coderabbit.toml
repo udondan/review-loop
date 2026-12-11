@@ -10,4 +10,5 @@ not_finding = { any = [
   { body_regex = "rate limited by coderabbit\\.ai" },
   { body_regex = "(?m)^## Review skipped" },
   { body_regex = "<!-- This is an auto-generated reply by CodeRabbit -->" },
+  { body_regex = "<!-- CodeRabbit review command invocation" },
 ] }
