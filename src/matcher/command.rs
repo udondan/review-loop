@@ -1,6 +1,7 @@
 //! A language model behind any command: it reads the prompt on standard
 //! input and prints its answer as JSON.
 
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -50,7 +51,17 @@ impl LlmBackend for CommandBackend {
         let prompt = prompt(request)?;
         // An empty directory: the model has no reason to look at files.
         let dir = tempfile::TempDir::new().context("can't create a directory for the model")?;
-        let mut child = Command::new(program)
+        // The command runs in another directory, so a relative path to it
+        // is resolved here first.
+        let path = Path::new(program);
+        let program_path = if path.is_relative() && path.components().count() > 1 {
+            std::env::current_dir()
+                .context("can't read the current directory")?
+                .join(path)
+        } else {
+            path.to_path_buf()
+        };
+        let mut child = Command::new(program_path)
             .args(args.iter().map(|a| a.replace("{schema}", SCHEMA)))
             .current_dir(dir.path())
             .stdin(Stdio::piped())

@@ -104,6 +104,7 @@ async fn start(llm: &str) -> (MockServer, Setup) {
             Some("100"),
         ),
         entry("5", Kind::Fixed, "Fixed one.", "", None),
+        entry("103", Kind::Rejected, "<!-- empty -->", "Nothing.", None),
     ] {
         store.append(&pr, &e).unwrap();
     }
@@ -115,6 +116,7 @@ async fn start(llm: &str) -> (MockServer, Setup) {
         thread(4, false, "someone", "Bug here."),
         thread(5, false, codex, "Fixed one."),
         thread(6, false, codex, "Something new."),
+        thread(10, false, codex, "<!-- only a marker -->"),
     ]);
     Mock::given(method("POST"))
         .and(path("/graphql"))
@@ -208,10 +210,11 @@ async fn answers_repeats_by_text_and_meaning() {
         "REPEAT 1 src/lib.rs:1 same as 100: Deliberate.\n\
          REPEAT 2 src/lib.rs:2 same as 101: Has one.\n\
          NEW 6 src/lib.rs:6\n\
+         NEW 10 src/lib.rs:10\n\
          REPEAT 8 - same as 100: Deliberate.\n"
     );
     let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
-    let added: Vec<_> = entries[4..]
+    let added: Vec<_> = entries[5..]
         .iter()
         .map(|e| {
             (
@@ -230,11 +233,11 @@ async fn answers_repeats_by_text_and_meaning() {
             ("8", Some("100"), Some("Deliberate."), Source::IssueComment),
         ]
     );
-    assert!(entries[4..].iter().all(|e| e.kind == Kind::Rejected));
+    assert!(entries[5..].iter().all(|e| e.kind == Kind::Rejected));
 
     // Everything is recorded now: nothing is left to check but 6.
     let out = setup.run(&["check", PR]).await.unwrap();
-    assert_eq!(out, "NEW 6 src/lib.rs:6\n");
+    assert_eq!(out, "NEW 6 src/lib.rs:6\nNEW 10 src/lib.rs:10\n");
 }
 
 #[tokio::test]
@@ -266,13 +269,14 @@ async fn a_dry_run_writes_nothing() {
             ("would_repeat", "1", json!("100")),
             ("would_repeat", "2", json!("101")),
             ("new", "6", Value::Null),
+            ("new", "10", Value::Null),
             ("would_repeat", "8", json!("100")),
         ]
     );
     assert_eq!(lines[0]["why"], "same text");
     assert_eq!(lines[1]["why"], "Same timeout.");
     assert_eq!(lines[1]["url"], url(2));
-    assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap().len(), 4);
+    assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap().len(), 5);
 
     let out = setup
         .run(&["check", PR, "--dry-run", "2", "2"])
@@ -291,6 +295,7 @@ async fn without_a_model_only_the_same_text_repeats() {
         "WOULD_REPEAT 1 src/lib.rs:1 same as 100: Deliberate.\n\
          NEW 2 src/lib.rs:2\n\
          NEW 6 src/lib.rs:6\n\
+         NEW 10 src/lib.rs:10\n\
          WOULD_REPEAT 8 - same as 100: Deliberate.\n"
     );
 }
@@ -384,6 +389,17 @@ async fn runs_the_model_command() {
         format!("{echoed:#}"),
         "can't read the answer of cat: it is not JSON: expected value at line 1 column 1"
     );
+
+    // A relative path to the command is relative to where rlp runs.
+    let up = "../".repeat(std::env::current_dir().unwrap().components().count() - 1);
+    let relative = ask(
+        &[&format!("{up}bin/cat"), &llm_fixture("plain.json")],
+        "",
+        long,
+    )
+    .await
+    .unwrap();
+    assert_eq!(relative, plain);
 
     let err = |r: anyhow::Result<MatchResponse>| format!("{:#}", r.unwrap_err());
     assert_eq!(

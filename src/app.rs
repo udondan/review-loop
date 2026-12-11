@@ -285,7 +285,9 @@ pub async fn check<F: Forge, L: LlmBackend>(
     let mut repeats: BTreeMap<String, (&Entry, String)> = BTreeMap::new();
     for finding in &findings {
         let text = normalize(&finding.comment().body);
-        if let Some(candidate) = candidates.iter().find(|c| normalize(&c.finding) == text) {
+        // An empty text says nothing, so it repeats nothing.
+        let same = |c: &&&Entry| !text.is_empty() && normalize(&c.finding) == text;
+        if let Some(candidate) = candidates.iter().find(same) {
             repeats.insert(
                 finding.comment().id.to_string(),
                 (candidate, "same text".to_owned()),
