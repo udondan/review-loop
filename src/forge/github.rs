@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Comment, Forge, Pull, Thread};
+use super::{Check, CheckState, Comment, Forge, Pull, Thread};
 use crate::pr_ref::PrRef;
 
 /// The most items GitHub returns per page.
@@ -125,10 +125,20 @@ impl GitHub {
 
     /// Every page of the list at `path`.
     async fn pages<T: DeserializeOwned>(&self, path: &str, what: &str) -> Result<Vec<T>> {
+        self.pages_in(path, what, |batch: Vec<T>| batch).await
+    }
+
+    /// Every page of a list that `items_of` takes out of each answer.
+    async fn pages_in<P: DeserializeOwned, T>(
+        &self,
+        path: &str,
+        what: &str,
+        items_of: impl Fn(P) -> Vec<T>,
+    ) -> Result<Vec<T>> {
         let mut items = Vec::new();
         for page in 1.. {
             let url = format!("{path}?per_page={PAGE_SIZE}&page={page}");
-            let batch: Vec<T> = self.rest(Method::GET, &url, None, what).await?;
+            let batch = items_of(self.rest(Method::GET, &url, None, what).await?);
             let last = batch.len() < PAGE_SIZE;
             items.extend(batch);
             if last {
@@ -281,6 +291,61 @@ struct Head {
 }
 
 #[derive(Deserialize)]
+struct CheckRuns {
+    check_runs: Vec<CheckRun>,
+}
+
+#[derive(Deserialize)]
+struct CheckRun {
+    name: String,
+    status: String,
+    conclusion: Option<String>,
+    html_url: Option<String>,
+}
+
+impl From<CheckRun> for Check {
+    fn from(run: CheckRun) -> Self {
+        let state = match (run.status.as_str(), run.conclusion.as_deref()) {
+            ("completed", Some("success" | "neutral" | "skipped")) => CheckState::Success,
+            ("completed", _) => CheckState::Failure,
+            _ => CheckState::Pending,
+        };
+        Self {
+            name: run.name,
+            state,
+            url: run.html_url,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct CombinedStatus {
+    statuses: Vec<CommitStatus>,
+}
+
+#[derive(Deserialize)]
+struct CommitStatus {
+    context: String,
+    state: String,
+    target_url: Option<String>,
+}
+
+impl From<CommitStatus> for Check {
+    fn from(status: CommitStatus) -> Self {
+        let state = match status.state.as_str() {
+            "success" => CheckState::Success,
+            "pending" => CheckState::Pending,
+            _ => CheckState::Failure,
+        };
+        Self {
+            name: status.context,
+            state,
+            url: status.target_url,
+        }
+    }
+}
+
+#[derive(Deserialize)]
 struct CommitInfo {
     commit: GitCommit,
 }
@@ -354,6 +419,26 @@ impl Forge for GitHub {
             )
             .await?;
         Ok(info.commit.committer.date)
+    }
+
+    async fn checks(&self, pr: &PrRef, sha: &str) -> Result<Vec<Check>> {
+        let base = format!("repos/{}/{}/commits/{sha}", pr.owner(), pr.repo());
+        let what = format!("read the checks of {sha}");
+        let runs = self
+            .pages_in(&format!("{base}/check-runs"), &what, |p: CheckRuns| {
+                p.check_runs
+            })
+            .await?;
+        let statuses = self
+            .pages_in(&format!("{base}/status"), &what, |p: CombinedStatus| {
+                p.statuses
+            })
+            .await?;
+        Ok(runs
+            .into_iter()
+            .map(Check::from)
+            .chain(statuses.into_iter().map(Check::from))
+            .collect())
     }
 
     async fn review_threads(&self, pr: &PrRef) -> Result<Vec<Thread>> {

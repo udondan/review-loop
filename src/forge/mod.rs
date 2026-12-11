@@ -7,6 +7,7 @@ use std::future::Future;
 
 use anyhow::Result;
 use jiff::Timestamp;
+use serde::Serialize;
 
 use crate::pr_ref::PrRef;
 
@@ -45,6 +46,34 @@ pub struct Pull {
     pub reviewers: Vec<String>,
 }
 
+/// A check of a commit: a check run or a commit status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Check {
+    pub name: String,
+    pub state: CheckState,
+    pub url: Option<String>,
+}
+
+/// Whether a check passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckState {
+    Pending,
+    /// Passed, or skipped or neutral.
+    Success,
+    Failure,
+}
+
+impl CheckState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Success => "success",
+            Self::Failure => "failure",
+        }
+    }
+}
+
 /// What `rlp` reads from and writes to a pull request.
 pub trait Forge {
     /// The login of the user the token belongs to.
@@ -53,6 +82,8 @@ pub trait Forge {
     fn pull(&self, pr: &PrRef) -> impl Future<Output = Result<Pull>>;
     /// When the commit `sha` of the pull request was committed.
     fn commit_time(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Timestamp>>;
+    /// The latest check runs and commit statuses of the commit `sha`.
+    fn checks(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<Check>>>;
     /// Every review thread of the pull request.
     fn review_threads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Thread>>>;
     /// Every comment on the conversation of the pull request.

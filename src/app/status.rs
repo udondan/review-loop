@@ -28,6 +28,8 @@ pub struct BotStatus {
     pub state: Progress,
     /// The comment or review that reports it.
     pub url: Option<String>,
+    /// How many reviews of the head came to `clean` or `findings`.
+    pub passes: u32,
 }
 
 /// How far the review of a bot is for the head of the pull request.
@@ -70,8 +72,13 @@ pub struct OpenThread {
     pub url: String,
 }
 
-/// A bot and its latest result for the head, if it has one.
-type Latest<'a> = (&'a BotSpec, Option<(&'a Comment, State)>);
+/// A bot, its latest result for the head, if it has one, and how many of
+/// its reviews of the head came to a result.
+struct Track<'a> {
+    spec: &'a BotSpec,
+    latest: Option<(&'a Comment, State)>,
+    passes: u32,
+}
 
 /// The bots that took part, each with its latest result for the head.
 struct Seen<'a> {
@@ -80,29 +87,42 @@ struct Seen<'a> {
     /// When the head was committed: a result that names no commit counts for
     /// the head if it came later.
     since: Timestamp,
-    latest: BTreeMap<&'a str, Latest<'a>>,
+    tracks: BTreeMap<&'a str, Track<'a>>,
 }
 
 impl<'a> Seen<'a> {
-    fn bot(&mut self, author: Option<&str>) -> Option<&mut Latest<'a>> {
+    fn bot(&mut self, author: Option<&str>) -> Option<&mut Track<'a>> {
         let (name, spec) = author.and_then(|a| self.bots.identify(a))?;
-        Some(self.latest.entry(name).or_insert((spec, None)))
+        Some(self.tracks.entry(name).or_insert(Track {
+            spec,
+            latest: None,
+            passes: 0,
+        }))
     }
 
     fn read(&mut self, place: Place, comment: &'a Comment) {
         let (head, since) = (self.head, self.since);
-        let Some((spec, latest)) = self.bot(comment.author.as_deref()) else {
+        let Some(track) = self.bot(comment.author.as_deref()) else {
             return;
         };
-        let Some(verdict) = spec.verdict(place, &comment.body) else {
+        let Some(verdict) = track.spec.verdict(place, &comment.body) else {
             return;
         };
         let current = match verdict.commit.as_deref().or(comment.commit.as_deref()) {
             Some(commit) => head.starts_with(commit),
             None => comment.created_at >= since,
         };
-        if current && latest.is_none_or(|(prev, _)| comment.created_at >= prev.created_at) {
-            *latest = Some((comment, verdict.state));
+        if !current {
+            return;
+        }
+        if matches!(verdict.state, State::Clean | State::Findings) {
+            track.passes += 1;
+        }
+        if track
+            .latest
+            .is_none_or(|(prev, _)| comment.created_at >= prev.created_at)
+        {
+            track.latest = Some((comment, verdict.state));
         }
     }
 }
@@ -143,7 +163,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
         bots: Bots::new(specs),
         head: &snapshot.pull.head,
         since: snapshot.since,
-        latest: BTreeMap::new(),
+        tracks: BTreeMap::new(),
     };
     let mut open_threads = Vec::new();
     for thread in &snapshot.threads {
@@ -175,16 +195,17 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
         seen.read(Place::Reviews, review);
     }
     let bots = seen
-        .latest
+        .tracks
         .into_iter()
-        .map(|(name, (spec, latest))| BotStatus {
+        .map(|(name, track)| BotStatus {
             bot: name.to_owned(),
-            state: match latest {
+            state: match track.latest {
                 Some((_, state)) => Progress::Done(state),
-                None if spec.outcome.is_empty() => Progress::Unknown,
+                None if track.spec.outcome.is_empty() => Progress::Unknown,
                 None => Progress::Waiting,
             },
-            url: latest.map(|(comment, _)| comment.url.clone()),
+            url: track.latest.map(|(comment, _)| comment.url.clone()),
+            passes: track.passes,
         })
         .collect();
     Status {

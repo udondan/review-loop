@@ -46,6 +46,11 @@ rlp status owner/repo#123
 # REQUESTED, SKIPPED or, with --dry-run, WOULD_REQUEST for each bot.
 rlp request owner/repo#123
 rlp request owner/repo#123 --bot codex,sourcery --dry-run
+
+# Whether the pull request is ready to merge. Prints READY or NOT_READY and
+# exits with 0 or 1. With --json, one JSON object.
+rlp ready owner/repo#123
+rlp ready owner/repo#123 --bot codex --clean-streak codex=2
 ```
 
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
@@ -78,6 +83,19 @@ for the head is `clean` or `findings`, or that was already asked: by the same
 comment since the head was committed, as a pending reviewer, or with the
 label on the pull request.
 
+`ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting <state>
+<passes>/<needed> <url>` for every required bot, the `OPEN` lines of
+`status`, `CHECK <state> <name> <url>` for every check run or commit status
+of the head that is `pending` or a `failure`, and finally `READY` or
+`NOT_READY`. A pull request is ready when every required bot has at least
+`needed` results of `clean` or `findings` for the head and no open thread,
+no review thread is open and every check passed. The required bots are the
+ones given with `--bot`, or else every bot that took part, whose results
+`rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
+changes that. Without a required bot, a pull request is never ready.
+`--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
+code 2 means an error.
+
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
 
@@ -91,8 +109,10 @@ key by key:
    Linux, `~/Library/Application Support/review-loop` on macOS), or the file
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
-   set `bots` and `replies`, and not `request` of a bot, so a repository
-   can't choose the command that prints your token or what `request` writes.
+   set `bots` and `replies`, and of a bot neither `enabled`, `logins`,
+   `outcome`, `ready` nor `request`. So a repository can't choose the command
+   that prints your token, what `request` writes, or when `ready` counts a
+   bot as done.
 
 ```toml
 [forge.github]
@@ -172,6 +192,12 @@ comment = "@my-reviewer review"
 # reviewer = "my-reviewer[bot]"
 # mode = "label"
 # label = "review"
+
+# When `ready` waits for the bot. required: true or false; default: see
+# above. clean_streak: how many results for the head it needs (default 1).
+[bots.my-reviewer.ready]
+required = true
+clean_streak = 1
 ```
 
 The built-in bots are defined in
