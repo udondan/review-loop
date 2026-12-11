@@ -1,0 +1,37 @@
+[package]
+name = "review-loop"
+version = "0.0.0"
+edition = "2024"
+description = "Work through the findings of AI review bots on pull requests"
+license = "Apache-2.0"
+repository = "https://github.com/udondan/review-loop"
+readme = "README.md"
+keywords = ["code-review", "github", "pull-request", "cli", "ai"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = ["/.github", "/.githooks", "/.qlty", "/scripts", "/tests"]
+
+[[bin]]
+name = "rlp"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "=4.6.10", features = ["derive"] }
+
+[dev-dependencies]
+assert_cmd = "=2.2.2"
+predicates = "=3.1.4"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

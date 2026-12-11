@@ -1,0 +1,24 @@
+# AGENTS.md
+
+Instructions for coding agents working on this repository.
+
+review-loop (`rlp`) is an open source tool for many users. Nothing in it may
+be tailored to one person's habits: where people work differently, make it
+configurable with a neutral default.
+
+## Layout
+
+- `src/main.rs` only calls `review_loop::cli::run`; all logic lives in the
+  library, so tests can drive it without a process.
+- Bot-specific texts, markers and reactions belong in the adapter
+  configuration (`src/bots/defaults/*.toml`), never in code.
+
+## Rules
+
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md): exact dependency versions, 100 %
+  coverage, Conventional Commits (`fix:` only for bugs in `rlp`, `chore:` for
+  tooling, CI and tests, `build(deps):` for shipped dependencies).
+- Run `mise run lint` and `mise run test` before you commit.
+- Tests never reach GitHub or a language model.
+- In `README.md`, every link and image uses an absolute `https://` URL,
+  because crates.io renders it outside the repository.
