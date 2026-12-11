@@ -78,12 +78,9 @@ async fn serve(threads: &Value, comments: &Value, reviews: &Value) -> MockServer
     server
 }
 
-/// Codex found nothing in the head, after findings in an older commit;
-/// Sourcery's latest result for the head counts, not its later approval; the
-/// `coderabbit` adapter knows no results.
-#[tokio::test]
-async fn shows_the_result_of_each_bot_and_the_open_threads() {
-    let threads = json!([
+/// Open and resolved threads of bots, people and a deleted account.
+fn threads() -> Value {
+    json!([
         thread(1, false, Some("coderabbitai[bot]")),
         thread(2, false, Some("user-1")),
         thread(3, true, Some(CODEX)),
@@ -96,7 +93,15 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
               thread(6, true, Some("user-1"))["comments"]["nodes"][0],
               thread(7, true, Some("cubic-dev-ai[bot]"))["comments"]["nodes"][0],
           ] } },
-    ]);
+    ])
+}
+
+/// Codex found nothing in the head, after findings in an older commit;
+/// Sourcery's latest result for the head counts, not its later approval; the
+/// `coderabbit` adapter knows no results.
+#[tokio::test]
+async fn shows_the_result_of_each_bot_and_the_open_threads() {
+    let threads = threads();
     let comments = json!([
         issue_comment(
             10,
@@ -105,6 +110,13 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
             "2026-12-11T11:00:00Z"
         ),
         issue_comment(11, "user-1", "@codex review", "2026-12-11T12:01:00Z"),
+        // Replaced by the newer result 12.
+        issue_comment(
+            14,
+            CODEX,
+            "Codex usage limits have been reached for code reviews.",
+            "2026-12-11T12:10:00Z"
+        ),
         issue_comment(
             12,
             CODEX,
@@ -120,13 +132,14 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
         ),
     ]);
     let reviews = json!([
-        review(20, CODEX, &receipt("0ld"), "2026-12-11T10:00:00Z", "0ld"),
+        // Results are matched by the commit they name, not by their time.
+        review(20, CODEX, &receipt("0ld"), "2026-12-11T12:45:00Z", "0ld"),
         review(21, CODEX, &receipt("abc123d"), "2026-12-11T12:20:00Z", HEAD),
         review(
             22,
             SOURCERY,
             "Hey - I've found 2 issues, and left some high level feedback:",
-            "2026-12-11T12:05:00Z",
+            "2026-12-11T11:55:00Z",
             HEAD
         ),
         review(23, SOURCERY, "Approved.", "2026-12-11T12:40:00Z", HEAD),
@@ -134,7 +147,7 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
             24,
             SOURCERY,
             "I've reviewed your changes and they look great!",
-            "2026-12-11T09:00:00Z",
+            "2026-12-11T12:50:00Z",
             "0ld"
         ),
     ]);
