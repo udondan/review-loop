@@ -34,12 +34,23 @@ pub struct Thread {
     pub comments: Vec<Comment>,
 }
 
+/// The state of a pull request that requests depend on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pull {
+    /// The commit at its head.
+    pub head: String,
+    pub labels: Vec<String>,
+    /// The logins of the users and bots that are asked for a review and
+    /// have not given it yet.
+    pub reviewers: Vec<String>,
+}
+
 /// What `rlp` reads from and writes to a pull request.
 pub trait Forge {
     /// The login of the user the token belongs to.
     fn current_user(&self) -> impl Future<Output = Result<String>>;
-    /// The commit at the head of the pull request.
-    fn head_sha(&self, pr: &PrRef) -> impl Future<Output = Result<String>>;
+    /// The head, labels and requested reviewers of the pull request.
+    fn pull(&self, pr: &PrRef) -> impl Future<Output = Result<Pull>>;
     /// When the commit `sha` of the pull request was committed.
     fn commit_time(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Timestamp>>;
     /// Every review thread of the pull request.
@@ -58,4 +69,8 @@ pub trait Forge {
     fn resolve_thread(&self, thread_id: &str) -> impl Future<Output = Result<()>>;
     /// Comments on the conversation of the pull request.
     fn post_comment(&self, pr: &PrRef, body: &str) -> impl Future<Output = Result<()>>;
+    /// Asks `login` for a review of the pull request.
+    fn request_reviewer(&self, pr: &PrRef, login: &str) -> impl Future<Output = Result<()>>;
+    /// Adds `label` to the pull request.
+    fn add_label(&self, pr: &PrRef, label: &str) -> impl Future<Output = Result<()>>;
 }

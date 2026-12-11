@@ -1,0 +1,180 @@
+//! `request` against a fake GitHub.
+
+mod common;
+
+use std::fs::OpenOptions;
+use std::io::Write;
+
+use common::{Setup, threads_page};
+use serde_json::{Value, json};
+use wiremock::matchers::{body_json, body_string_contains, method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const HEAD: &str = "abc123def";
+
+fn url(id: u64) -> String {
+    format!("https://github.com/octo/repo/pull/7#c{id}")
+}
+
+fn comment(id: u64, login: &str, body: &str, at: &str) -> Value {
+    json!({ "id": id, "user": { "login": login }, "body": body, "html_url": url(id),
+            "created_at": at })
+}
+
+/// Bots for every mode of `request`, on top of the built-in ones.
+const BOTS: &str = r#"
+bots.lab = { logins = ["lab[bot]"], request = { mode = "label", label = "review" } }
+bots.lab2 = { logins = ["lab2[bot]"], request = { mode = "label", label = "second" } }
+bots.mute = { logins = ["mute[bot]"], request = { mode = "off" } }
+bots.rev = { logins = ["rev[bot]"], request = { mode = "reviewer", reviewer = "rev[bot]" } }
+bots.rev2 = { logins = ["rev2[bot]"], request = { mode = "reviewer", reviewer = "rev2[bot]" } }
+"#;
+
+/// Serves a pull request; each kind of request is expected `asks` times.
+async fn serve(asks: u64) -> MockServer {
+    let server = MockServer::start().await;
+    let pull = json!({ "head": { "sha": HEAD }, "labels": [{ "name": "Review" }],
+                       "requested_reviewers": [{ "login": "rev" }] });
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(pull))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/repo/commits/{HEAD}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(&json!([]), None)))
+        .mount(&server)
+        .await;
+    let early = "2026-12-11T11:00:00Z";
+    let late = "2026-12-11T12:05:00Z";
+    let comments = json!([
+        // Asked before the head, so it is asked again.
+        comment(1, "user-1", "@codex review", early),
+        comment(
+            2,
+            "chatgpt-codex-connector[bot]",
+            "Codex usage limits have been reached",
+            early
+        ),
+        comment(3, "user-1", " @CodeRabbitAI review\n", late),
+        comment(4, "coderabbitai[bot]", "summary", early),
+        comment(5, "cubic-dev-ai[bot]", "summary", early),
+        comment(6, "lab[bot]", "hi", early),
+        comment(7, "lab2[bot]", "hi", early),
+        comment(8, "mute[bot]", "hi", early),
+        comment(9, "rev[bot]", "hi", early),
+        comment(10, "rev2[bot]", "hi", early),
+    ]);
+    let reviews = json!([{ "id": 20, "user": { "login": "sourcery-ai[bot]" },
+        "body": "Hey - I've found 1 issue", "html_url": url(20),
+        "submitted_at": late, "commit_id": HEAD, "state": "COMMENTED" }]);
+    for (name, body) in [
+        ("issues/7/comments", comments),
+        ("pulls/7/reviews", reviews),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/octo/repo/{name}")))
+            .and(query_param("page", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    for (name, body) in [
+        ("issues/7/comments", json!({ "body": "@codex review" })),
+        (
+            "pulls/7/requested_reviewers",
+            json!({ "reviewers": ["rev2[bot]"] }),
+        ),
+        ("issues/7/labels", json!({ "labels": ["second"] })),
+    ] {
+        Mock::given(method("POST"))
+            .and(path(format!("/repos/octo/repo/{name}")))
+            .and(body_json(body))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
+            .expect(asks)
+            .mount(&server)
+            .await;
+    }
+    server
+}
+
+fn setup(server: &MockServer) -> Setup {
+    let setup = Setup::new(&server.uri());
+    OpenOptions::new()
+        .append(true)
+        .open(setup.dir.path().join("config.toml"))
+        .unwrap()
+        .write_all(BOTS.as_bytes())
+        .unwrap();
+    setup
+}
+
+/// Each bot that took part is asked the way it is configured, unless it
+/// reviews by itself, is done with the head or was asked since.
+#[tokio::test]
+async fn asks_the_bots_that_took_part() {
+    let server = serve(1).await;
+    let setup = setup(&server);
+    let expected = |verb: &str| {
+        format!(
+            "SKIPPED coderabbit requested\n\
+             {verb} codex comment @codex review\n\
+             SKIPPED cubic reviews by itself\n\
+             SKIPPED lab requested\n\
+             {verb} lab2 label second\n\
+             SKIPPED mute off\n\
+             SKIPPED rev requested\n\
+             {verb} rev2 reviewer rev2[bot]\n\
+             SKIPPED sourcery done\n"
+        )
+    };
+    let dry = setup
+        .run(&["request", "octo/repo#7", "--dry-run"])
+        .await
+        .unwrap();
+    assert_eq!(dry, expected("WOULD_REQUEST"));
+    let done = setup.run(&["request", "octo/repo#7"]).await.unwrap();
+    assert_eq!(done, expected("REQUESTED"));
+}
+
+/// `--bot` names the bots, also ones that did not take part yet.
+#[tokio::test]
+async fn asks_the_named_bots() {
+    let server = serve(0).await;
+    let setup = setup(&server);
+    let json = setup
+        .run(&[
+            "--json",
+            "request",
+            "octo/repo#7",
+            "--bot",
+            "gemini,mute",
+            "--dry-run",
+        ])
+        .await
+        .unwrap();
+    let lines: Vec<Value> = json
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            json!({ "bot": "gemini", "result": "would_request", "detail": "comment /gemini review" }),
+            json!({ "bot": "mute", "result": "skipped", "detail": "off" }),
+        ]
+    );
+    let err = setup
+        .run(&["request", "octo/repo#7", "--bot", "nobody"])
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), "unknown bot nobody");
+}

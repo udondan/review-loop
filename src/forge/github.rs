@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Comment, Forge, Thread};
+use super::{Comment, Forge, Pull, Thread};
 use crate::pr_ref::PrRef;
 
 /// The most items GitHub returns per page.
@@ -264,6 +264,15 @@ struct Review {
 #[derive(Deserialize)]
 struct PullRequest {
     head: Head,
+    #[serde(default)]
+    labels: Vec<Label>,
+    #[serde(default)]
+    requested_reviewers: Vec<Login>,
+}
+
+#[derive(Deserialize)]
+struct Label {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -318,12 +327,20 @@ impl Forge for GitHub {
         Ok(user.login)
     }
 
-    async fn head_sha(&self, pr: &PrRef) -> Result<String> {
+    async fn pull(&self, pr: &PrRef) -> Result<Pull> {
         let path = format!("repos/{}/{}/pulls/{}", pr.owner(), pr.repo(), pr.number());
         let pull: PullRequest = self
             .rest(Method::GET, &path, None, &format!("read {pr}"))
             .await?;
-        Ok(pull.head.sha)
+        Ok(Pull {
+            head: pull.head.sha,
+            labels: pull.labels.into_iter().map(|l| l.name).collect(),
+            reviewers: pull
+                .requested_reviewers
+                .into_iter()
+                .map(|r| r.login)
+                .collect(),
+        })
     }
 
     async fn commit_time(&self, pr: &PrRef, sha: &str) -> Result<Timestamp> {
@@ -446,6 +463,32 @@ impl Forge for GitHub {
         let _: Value = self
             .rest(Method::POST, &path, Some(json!({ "body": body })), &what)
             .await?;
+        Ok(())
+    }
+
+    async fn request_reviewer(&self, pr: &PrRef, login: &str) -> Result<()> {
+        let path = format!(
+            "repos/{}/{}/pulls/{}/requested_reviewers",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let what = format!("request a review of {pr} from {login}");
+        let body = json!({ "reviewers": [login] });
+        let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
+        Ok(())
+    }
+
+    async fn add_label(&self, pr: &PrRef, label: &str) -> Result<()> {
+        let path = format!(
+            "repos/{}/{}/issues/{}/labels",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let what = format!("add the label {label} to {pr}");
+        let body = json!({ "labels": [label] });
+        let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
         Ok(())
     }
 }

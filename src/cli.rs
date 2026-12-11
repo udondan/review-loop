@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
+use crate::app::request::Asked;
 use crate::app::status::Status;
 use crate::app::{self, Checked, Ctx, FindingId};
 use crate::config::{Config, UserFile};
@@ -98,6 +99,19 @@ pub enum Command {
     Status {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
+    },
+    /// Ask the bots for a review of the head of a pull request, the way their
+    /// configuration says. Bots that review every push by themselves, have a
+    /// result for the head or were asked since are skipped.
+    Request {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+        /// The bots to ask, by name. Default: every bot that took part.
+        #[arg(long, value_delimiter = ',')]
+        bot: Vec<String>,
+        /// Only report what would happen; write nothing.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// List the recorded findings of a pull request.
     List {
@@ -194,6 +208,12 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
             let forge = github(env, &config).await?;
             let status = app::status::status(&ctx(&forge, &store, &config, pr)).await?;
             return print_status(&status, cli.json, out);
+        }
+        Command::Request { pr, bot, dry_run } => {
+            let forge = github(env, &config).await?;
+            let ctx = ctx(&forge, &store, &config, pr);
+            let asked = app::request::request(&ctx, bot, *dry_run).await?;
+            return print_asked(&asked, cli.json, out);
         }
         Command::Check { pr, ids, dry_run } => {
             let llm = templates::backend(&config.llm)?;
@@ -365,6 +385,19 @@ fn print_status(status: &Status, json: bool, out: &mut dyn Write) -> Result<()> 
             thread.url
         );
         writeln!(out, "{}", one_line(&text))?;
+    }
+    Ok(())
+}
+
+/// Prints a line per bot that `request` looked at.
+fn print_asked(asked: &[Asked], json: bool, out: &mut dyn Write) -> Result<()> {
+    for asked in asked {
+        if json {
+            writeln!(out, "{}", serde_json::to_string(asked)?)?;
+        } else {
+            let text = format!("{} {} {}", asked.result.as_str(), asked.bot, asked.detail);
+            writeln!(out, "{}", one_line(&text))?;
+        }
     }
     Ok(())
 }

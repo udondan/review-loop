@@ -1,6 +1,7 @@
 //! The commands that answer findings, independent of the forge.
 
 mod finding;
+pub mod request;
 pub mod status;
 
 use std::collections::BTreeMap;
@@ -165,7 +166,7 @@ pub async fn fixed<F: Forge>(
     let note = note.map(str::trim).filter(|n| !n.is_empty());
     let sha = match sha {
         Some(sha) => sha.to_owned(),
-        None => ctx.forge.head_sha(ctx.pr).await?,
+        None => ctx.forge.pull(ctx.pr).await?.head,
     };
     answer(ctx, id, Answer::Fixed { sha: &sha, note }).await
 }

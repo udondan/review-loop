@@ -6,3 +6,8 @@ not_finding = { any = [
   { body_regex = "<!-- BUGBOT_TOO_LARGE_TO_REVIEW -->" },
   { body_regex = "<!-- BUGBOT_(REVIEW|STATUS)" },
 ] }
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "bugbot run"

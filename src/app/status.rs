@@ -9,7 +9,7 @@ use serde::{Serialize, Serializer};
 
 use super::Ctx;
 use crate::bots::{BotSpec, Bots, Place, State};
-use crate::forge::{Comment, Forge};
+use crate::forge::{Comment, Forge, Pull, Thread};
 
 /// Where the review of a pull request stands.
 #[derive(Debug, Serialize)]
@@ -107,20 +107,46 @@ impl<'a> Seen<'a> {
     }
 }
 
+/// What a pull request holds, read at one time.
+#[derive(Debug)]
+pub struct Snapshot {
+    pub pull: Pull,
+    /// When the head was committed.
+    pub since: Timestamp,
+    pub threads: Vec<Thread>,
+    pub comments: Vec<Comment>,
+    pub reviews: Vec<Comment>,
+}
+
+impl Snapshot {
+    /// Reads the pull request.
+    pub async fn read<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Self> {
+        let pull = ctx.forge.pull(ctx.pr).await?;
+        Ok(Self {
+            since: ctx.forge.commit_time(ctx.pr, &pull.head).await?,
+            threads: ctx.forge.review_threads(ctx.pr).await?,
+            comments: ctx.forge.issue_comments(ctx.pr).await?,
+            reviews: ctx.forge.reviews(ctx.pr).await?,
+            pull,
+        })
+    }
+}
+
 /// Where the review of the pull request stands.
 pub async fn status<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Status> {
-    let head = ctx.forge.head_sha(ctx.pr).await?;
-    let threads = ctx.forge.review_threads(ctx.pr).await?;
-    let comments = ctx.forge.issue_comments(ctx.pr).await?;
-    let reviews = ctx.forge.reviews(ctx.pr).await?;
+    Ok(summarize(&ctx.config.bots, &Snapshot::read(ctx).await?))
+}
+
+/// Where the review stands in `snapshot`, with the bots of `specs`.
+pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Status {
     let mut seen = Seen {
-        bots: Bots::new(&ctx.config.bots),
-        head: &head,
-        since: ctx.forge.commit_time(ctx.pr, &head).await?,
+        bots: Bots::new(specs),
+        head: &snapshot.pull.head,
+        since: snapshot.since,
         latest: BTreeMap::new(),
     };
     let mut open_threads = Vec::new();
-    for thread in &threads {
+    for thread in &snapshot.threads {
         for comment in &thread.comments {
             seen.bot(comment.author.as_deref());
         }
@@ -142,10 +168,10 @@ pub async fn status<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Status> {
             });
         }
     }
-    for comment in &comments {
+    for comment in &snapshot.comments {
         seen.read(Place::IssueComments, comment);
     }
-    for review in &reviews {
+    for review in &snapshot.reviews {
         seen.read(Place::Reviews, review);
     }
     let bots = seen
@@ -161,9 +187,9 @@ pub async fn status<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Status> {
             url: latest.map(|(comment, _)| comment.url.clone()),
         })
         .collect();
-    Ok(Status {
-        head,
+    Status {
+        head: snapshot.pull.head.clone(),
         bots,
         open_threads,
-    })
+    }
 }

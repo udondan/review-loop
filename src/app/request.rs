@@ -1,0 +1,152 @@
+//! Asks the bots for a review of the head of a pull request.
+
+use anyhow::{Result, bail};
+use serde::Serialize;
+
+use super::Ctx;
+use super::status::{Progress, Snapshot, summarize};
+use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
+use crate::forge::Forge;
+
+/// What `request` did for a bot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Asked {
+    pub bot: String,
+    pub result: Asking,
+    /// How the bot was asked, or why it was not.
+    pub detail: String,
+}
+
+/// Whether a bot was asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Asking {
+    Requested,
+    /// It would have been asked, without `dry_run`.
+    WouldRequest,
+    Skipped,
+}
+
+impl Asking {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Requested => "REQUESTED",
+            Self::WouldRequest => "WOULD_REQUEST",
+            Self::Skipped => "SKIPPED",
+        }
+    }
+}
+
+/// Asks `bots`, by default every bot that took part, for a review of the
+/// head. A bot is skipped if it reviews by itself, has a result for the head
+/// or was asked since the head was committed. With `dry_run`, nothing is
+/// written.
+pub async fn request<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    bots: &[String],
+    dry_run: bool,
+) -> Result<Vec<Asked>> {
+    let specs = &ctx.config.bots;
+    for name in bots {
+        if !specs.get(name).is_some_and(|s| s.enabled) {
+            bail!("unknown bot {name}");
+        }
+    }
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(specs, &snapshot);
+    let names: Vec<&str> = if bots.is_empty() {
+        status.bots.iter().map(|b| b.bot.as_str()).collect()
+    } else {
+        bots.iter().map(String::as_str).collect()
+    };
+    let mut asked = Vec::new();
+    for name in names {
+        let spec = &specs[name];
+        let progress = status
+            .bots
+            .iter()
+            .find(|b| b.bot == name)
+            .map_or(Progress::Waiting, |b| b.state);
+        let (result, detail) = match plan(spec, progress, &snapshot) {
+            Err(reason) => (Asking::Skipped, reason.to_owned()),
+            Ok(ask) if dry_run => (Asking::WouldRequest, ask.describe()),
+            Ok(ask) => {
+                ask.send(ctx).await?;
+                (Asking::Requested, ask.describe())
+            }
+        };
+        asked.push(Asked {
+            bot: name.to_owned(),
+            result,
+            detail,
+        });
+    }
+    Ok(asked)
+}
+
+/// How a bot is asked for a review.
+#[derive(Debug, Clone, Copy)]
+enum Ask<'a> {
+    Comment(&'a str),
+    Reviewer(&'a str),
+    Label(&'a str),
+}
+
+impl Ask<'_> {
+    fn describe(self) -> String {
+        match self {
+            Self::Comment(comment) => format!("comment {comment}"),
+            Self::Reviewer(reviewer) => format!("reviewer {reviewer}"),
+            Self::Label(label) => format!("label {label}"),
+        }
+    }
+
+    /// Whether the bot was asked like this since the head was committed.
+    fn done(self, snapshot: &Snapshot) -> bool {
+        match self {
+            Self::Comment(comment) => snapshot.comments.iter().any(|c| {
+                c.created_at >= snapshot.since && c.body.trim().eq_ignore_ascii_case(comment.trim())
+            }),
+            Self::Reviewer(reviewer) => snapshot
+                .pull
+                .reviewers
+                .iter()
+                .any(|r| strip_bot_suffix(r).eq_ignore_ascii_case(strip_bot_suffix(reviewer))),
+            Self::Label(label) => snapshot
+                .pull
+                .labels
+                .iter()
+                .any(|l| l.eq_ignore_ascii_case(label)),
+        }
+    }
+
+    async fn send<F: Forge>(self, ctx: &Ctx<'_, F>) -> Result<()> {
+        match self {
+            Self::Comment(comment) => ctx.forge.post_comment(ctx.pr, comment).await,
+            Self::Reviewer(reviewer) => ctx.forge.request_reviewer(ctx.pr, reviewer).await,
+            Self::Label(label) => ctx.forge.add_label(ctx.pr, label).await,
+        }
+    }
+}
+
+/// How to ask a bot, or why it is not asked.
+fn plan<'a>(
+    spec: &'a BotSpec,
+    progress: Progress,
+    snapshot: &Snapshot,
+) -> Result<Ask<'a>, &'static str> {
+    let ask = match &spec.request {
+        Request::Auto => return Err("reviews by itself"),
+        Request::Off => return Err("off"),
+        Request::Comment { comment } => Ask::Comment(comment),
+        Request::Reviewer { reviewer } => Ask::Reviewer(reviewer),
+        Request::Label { label } => Ask::Label(label),
+    };
+    if matches!(progress, Progress::Done(State::Clean | State::Findings)) {
+        Err("done")
+    } else if ask.done(snapshot) {
+        Err("requested")
+    } else {
+        Ok(ask)
+    }
+}

@@ -38,3 +38,8 @@ item = '(?s)`(?P<path>[^`:\n]+):(?P<line>\d+)(?:-\d+)?`\n[^\n]*\n(?P<text>.*?)<!
 [[split]]
 in = "reviews"
 item = '(?s)<li><div><strong>(?P<title>[^\n]+?)</strong></div>\s*<div><code>(?P<path>[^<]+)</code>, lines? <code>(?P<line>\d+)[^\n]*</div>\s*(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "@coderabbitai review"
