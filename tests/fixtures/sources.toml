@@ -5,6 +5,7 @@
 # `bots` names the adapters the pull request is a sample of; `purpose` says
 # what it covers. `findings` lists the comments of bots on the conversation
 # that are findings; every other comment of a known bot there is not.
+# `parts` counts the findings in each review or comment that holds several.
 
 [[pr]]
 pr = "udondan/fritz#241"
@@ -45,11 +46,13 @@ findings = [
   7372452852, 7375719653, 7379892004, 7385876175, 7394076282, 7396483421,
   7400174310,
 ]
+parts = { "6141102263" = 2, "6141229244" = 2, "6141531749" = 1, "6142756263" = 1, "7372452852" = 6, "7375719653" = 12, "7379892004" = 12, "7385876175" = 10, "7394076282" = 11, "7396483421" = 21, "7400174310" = 15 }
 
 [[pr]]
 pr = "folo-rs/folo#1025"
 bots = ["copilot"]
 purpose = "threads over several rounds, overview"
+parts = { "6185347888" = 2 }
 
 [[pr]]
 pr = "udondan/boarding-gate#50"
@@ -70,11 +73,13 @@ purpose = "summary and quota warning"
 pr = "tempoxyz/wallet-cli#364"
 bots = ["claude"]
 purpose = "threads with severity, findings in the review body"
+parts = { "6247519716" = 1 }
 
 [[pr]]
 pr = "NVIDIA/Model-Optimizer#3589"
 bots = ["claude"]
 purpose = "many reviews"
+parts = { "6081153654" = 1 }
 
 [[pr]]
 pr = "ClickHouse/loom#1510"
@@ -95,8 +100,10 @@ purpose = "threads and summary"
 pr = "arkorlab/reactive-state#538"
 bots = ["cubic"]
 purpose = "threads and review summary"
+parts = { "6157699895" = 2, "6159732935" = 2, "6160611291" = 1, "6161346779" = 2, "6168320475" = 1 }
 
 [[pr]]
 pr = "jainal09/envdrift#1129"
 bots = ["cubic"]
 purpose = "review summary"
+parts = { "6139224094" = 2, "6142265113" = 5, "6143967316" = 1, "6145209577" = 1, "6145829824" = 1 }

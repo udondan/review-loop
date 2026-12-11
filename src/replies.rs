@@ -22,6 +22,10 @@ pub struct Replies {
     /// has no thread to reply in. Placeholders: `{url}` of the finding and
     /// the `{reply}` rendered from one of the other templates.
     pub comment: String,
+    /// The answer to one of several findings in a review or comment.
+    /// Placeholders: `{url}` of the review or comment, the `{title}` of the
+    /// finding, which is its first line, and the `{reply}`.
+    pub part: String,
 }
 
 impl Replies {
@@ -44,6 +48,22 @@ impl Replies {
     pub fn comment(&self, url: &str, reply: &str) -> String {
         render(&self.comment, &[("url", url), ("reply", reply)])
     }
+
+    pub fn part(&self, url: &str, finding: &str, reply: &str) -> String {
+        render(
+            &self.part,
+            &[("url", url), ("title", title(finding)), ("reply", reply)],
+        )
+    }
+}
+
+/// The first line of a finding with text, without the emphasis around it.
+fn title(finding: &str) -> &str {
+    let line = finding.lines().map(str::trim).find(|l| !l.is_empty());
+    let line = line.unwrap_or_default();
+    line.strip_prefix("**")
+        .and_then(|l| l.strip_suffix("**"))
+        .unwrap_or(line)
 }
 
 fn render(template: &str, values: &[(&str, &str)]) -> String {
@@ -69,6 +89,7 @@ mod tests {
             repeat: "Same as {url}: {reason}".into(),
             fixed: "Fixed in {sha}.{note} {unknown}".into(),
             comment: "{url}\n\n{reply}".into(),
+            part: "{url}\n\n> {title}\n\n{reply}".into(),
         }
     }
 
@@ -90,5 +111,11 @@ mod tests {
             "Fixed in abc1234. Added a test. {unknown}"
         );
         assert_eq!(r.comment("https://x/2", "{url}"), "https://x/2\n\n{url}");
+        assert_eq!(
+            r.part("https://x/3", "\n **Bad.**\n\nMore.", "No."),
+            "https://x/3\n\n> Bad.\n\nNo."
+        );
+        assert_eq!(r.part("u", "**Bad**.", "No."), "u\n\n> **Bad**.\n\nNo.");
+        assert_eq!(r.part("u", "", "No."), "u\n\n> \n\nNo.");
     }
 }

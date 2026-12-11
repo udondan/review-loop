@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
-use crate::app::{self, Checked, Ctx};
+use crate::app::{self, Checked, Ctx, FindingId};
 use crate::config::{Config, UserFile};
 use crate::forge::github::GitHub;
 use crate::matcher::templates;
@@ -37,9 +37,10 @@ pub enum Command {
     Reject {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
-        /// The finding: the ID of the first comment of its review thread, or
-        /// of its comment on the conversation.
-        id: u64,
+        /// The finding: the ID of the first comment of its review thread or
+        /// of its comment on the conversation, or <id>.<n> for the nth
+        /// finding in a review or comment that holds several.
+        id: FindingId,
         /// Why the finding is rejected.
         #[arg(
             long,
@@ -56,9 +57,10 @@ pub enum Command {
     Fixed {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
-        /// The finding: the ID of the first comment of its review thread, or
-        /// of its comment on the conversation.
-        id: u64,
+        /// The finding: the ID of the first comment of its review thread or
+        /// of its comment on the conversation, or <id>.<n> for the nth
+        /// finding in a review or comment that holds several.
+        id: FindingId,
         /// The commit with the fix. Default: the head of the pull request.
         #[arg(long)]
         sha: Option<String>,
@@ -73,7 +75,7 @@ pub enum Command {
         pr: PrRef,
         /// The findings.
         #[arg(required = true)]
-        ids: Vec<u64>,
+        ids: Vec<FindingId>,
         /// The reason. Default for a review thread: your last reply in it.
         #[arg(long)]
         reason: Option<String>,
@@ -85,7 +87,7 @@ pub enum Command {
         pr: PrRef,
         /// The findings. Default: the open findings of bots that are not
         /// recorded yet.
-        ids: Vec<u64>,
+        ids: Vec<FindingId>,
         /// Only report what would happen; write nothing.
         #[arg(long)]
         dry_run: bool,

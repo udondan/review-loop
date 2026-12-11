@@ -48,6 +48,15 @@ fn issue_comment(id: u64, login: &str, body: &str) -> Value {
             "created_at": "2026-12-11T12:00:00Z" })
 }
 
+fn review_url(id: u64) -> String {
+    format!("https://github.com/octo/repo/pull/7#pullrequestreview-{id}")
+}
+
+fn review(id: u64, login: &str, body: &str) -> Value {
+    json!({ "id": id, "user": { "login": login }, "body": body, "html_url": review_url(id),
+            "submitted_at": "2026-12-11T12:00:00Z", "commit_id": "c0ffee" })
+}
+
 fn entry(id: &str, kind: Kind, finding: &str, reason: &str, same_as: Option<&str>) -> Entry {
     Entry {
         v: VERSION,
@@ -72,7 +81,8 @@ fn entry(id: &str, kind: Kind, finding: &str, reason: &str, same_as: Option<&str
 /// On the pull request, 1 (open, same text as 100), 2 (open, same meaning as
 /// 101), 6 (open, new) and the conversation comment 8 (same text as 100) are
 /// findings to check. 3 is resolved, 4 and 9 are by people, 5 is recorded and
-/// 7 is a status message.
+/// 7 is a status message. The comment 11 holds one finding, 11.1. The review 20 holds two findings: 20.1 (same text
+/// as 100) and 20.2 (new); the review 21 holds none.
 async fn start(llm: &str) -> (MockServer, Setup) {
     let server = MockServer::start().await;
     let setup = Setup::new(&server.uri());
@@ -134,6 +144,30 @@ async fn start(llm: &str) -> (MockServer, Setup) {
             ),
             issue_comment(8, "coderabbitai[bot]", "**p2** BUG here. <!-- x -->"),
             issue_comment(9, "someone", "Bug here."),
+            issue_comment(
+                11,
+                "coderabbitai[bot]",
+                "<!-- coderabbit-collapsed-overflow -->\n<details>\n\
+                 <summary>src/c.rs: 1</summary><blockquote>\n\n\
+                 `5-5`: **Minor**\n\nSomething else.\n\n<!-- cr-comment -->\n\
+                 </blockquote></details>"
+            ),
+        ])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/reviews"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            review(
+                20,
+                "claude[bot]",
+                "**Additional findings** (outside the current diff)\n\
+                 - 🟡 `src/a.rs:3` — **P2** Bug here.\n\
+                 - `src/b.rs` — Totally new.\n"
+            ),
+            review(21, codex, "Nothing to split."),
+            json!({ "id": 22, "user": null, "body": "Pending.", "html_url": review_url(22),
+                    "submitted_at": null, "commit_id": null }),
         ])))
         .mount(&server)
         .await;
@@ -203,6 +237,16 @@ async fn answers_repeats_by_text_and_meaning() {
         .expect(1)
         .mount(&server)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_partial_json(json!({ "body": format!(
+            "{}\n\n> **P2** Bug here.\n\nSame as u100: Deliberate.",
+            review_url(20)
+        ) })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 97 })))
+        .expect(1)
+        .mount(&server)
+        .await;
 
     let out = setup.run(&["check", PR]).await.unwrap();
     assert_eq!(
@@ -211,7 +255,10 @@ async fn answers_repeats_by_text_and_meaning() {
          REPEAT 2 src/lib.rs:2 same as 101: Has one.\n\
          NEW 6 src/lib.rs:6\n\
          NEW 10 src/lib.rs:10\n\
-         REPEAT 8 - same as 100: Deliberate.\n"
+         REPEAT 8 - same as 100: Deliberate.\n\
+         NEW 11.1 src/c.rs:5\n\
+         REPEAT 20.1 src/a.rs:3 same as 100: Deliberate.\n\
+         NEW 20.2 src/b.rs\n"
     );
     let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
     let added: Vec<_> = entries[5..]
@@ -231,13 +278,22 @@ async fn answers_repeats_by_text_and_meaning() {
             ("1", Some("100"), Some("Deliberate."), Source::Thread),
             ("2", Some("101"), Some("Has one."), Source::Thread),
             ("8", Some("100"), Some("Deliberate."), Source::IssueComment),
+            ("20.1", Some("100"), Some("Deliberate."), Source::ReviewBody),
         ]
+    );
+    let part = entries.last().unwrap();
+    assert_eq!(
+        (part.path.as_deref(), part.line, part.finding.as_str()),
+        (Some("src/a.rs"), Some(3), "**P2** Bug here.")
     );
     assert!(entries[5..].iter().all(|e| e.kind == Kind::Rejected));
 
     // Everything is recorded now: nothing is left to check but 6.
     let out = setup.run(&["check", PR]).await.unwrap();
-    assert_eq!(out, "NEW 6 src/lib.rs:6\nNEW 10 src/lib.rs:10\n");
+    assert_eq!(
+        out,
+        "NEW 6 src/lib.rs:6\nNEW 10 src/lib.rs:10\nNEW 11.1 src/c.rs:5\nNEW 20.2 src/b.rs\n"
+    );
 }
 
 #[tokio::test]
@@ -271,6 +327,9 @@ async fn a_dry_run_writes_nothing() {
             ("new", "6", Value::Null),
             ("new", "10", Value::Null),
             ("would_repeat", "8", json!("100")),
+            ("new", "11.1", Value::Null),
+            ("would_repeat", "20.1", json!("100")),
+            ("new", "20.2", Value::Null),
         ]
     );
     assert_eq!(lines[0]["why"], "same text");
@@ -296,7 +355,10 @@ async fn without_a_model_only_the_same_text_repeats() {
          NEW 2 src/lib.rs:2\n\
          NEW 6 src/lib.rs:6\n\
          NEW 10 src/lib.rs:10\n\
-         WOULD_REPEAT 8 - same as 100: Deliberate.\n"
+         WOULD_REPEAT 8 - same as 100: Deliberate.\n\
+         NEW 11.1 src/c.rs:5\n\
+         WOULD_REPEAT 20.1 src/a.rs:3 same as 100: Deliberate.\n\
+         NEW 20.2 src/b.rs\n"
     );
 }
 
@@ -305,12 +367,13 @@ async fn a_failing_model_leaves_the_rest_new() {
     let (server, setup) = start(&command_llm(&["false"], "")).await;
     expect_no_writes(&server).await;
     let out = setup
-        .run(&["check", PR, "--dry-run", "6", "2", "8"])
+        .run(&["check", PR, "--dry-run", "6", "2", "8", "20.2"])
         .await
         .unwrap();
     assert_eq!(
         out,
-        "NEW 6 src/lib.rs:6\nNEW 2 src/lib.rs:2\nWOULD_REPEAT 8 - same as 100: Deliberate.\n"
+        "NEW 6 src/lib.rs:6\nNEW 2 src/lib.rs:2\nWOULD_REPEAT 8 - same as 100: Deliberate.\n\
+         NEW 20.2 src/b.rs\n"
     );
 }
 
@@ -327,6 +390,13 @@ async fn checks_only_unrecorded_findings_that_exist() {
         err(setup.run(&["check", PR, "99"]).await),
         "octo/repo#7 has no review thread that starts with comment 99 and no comment 99"
     );
+    for id in ["20.3", "8.1", "21.1"] {
+        let (comment, n) = id.split_once('.').unwrap();
+        assert_eq!(
+            err(setup.run(&["check", PR, id]).await),
+            format!("octo/repo#7 has no comment or review {comment} with a finding {n}")
+        );
+    }
     let config = setup.dir.path().join("config.toml");
     let text = fs::read_to_string(&config).unwrap();
     fs::write(&config, format!("{text}llm.template = \"command\"\n")).unwrap();

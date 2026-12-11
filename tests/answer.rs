@@ -260,7 +260,7 @@ async fn record_needs_a_reason() {
     let (_server, setup) = start().await;
     assert_eq!(
         err(setup.run(&["record", PR, "1", "3"]).await),
-        "comment 3 is not in a thread; give --reason"
+        "finding 3 is not in a thread; give --reason"
     );
     // A failed batch records nothing, not even the valid finding before.
     assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap(), []);
@@ -317,4 +317,88 @@ async fn lists_after_answering() {
         setup.run(&["list", PR]).await.unwrap(),
         "REJECTED 1 src/lib.rs:4 No.\n"
     );
+}
+
+#[tokio::test]
+async fn answers_findings_in_reviews_and_comments_with_several() {
+    let server = MockServer::start().await;
+    let pr = "folo-rs/folo#1025";
+    serve_fixture(&server, pr).await;
+    let review = "https://github.com/folo-rs/folo/pull/1025#pullrequestreview-6185347888";
+    Mock::given(method("POST"))
+        .and(path("/repos/folo-rs/folo/issues/1025/comments"))
+        .and(body_partial_json(json!({ "body": format!(
+            "{review}\n\n> Retain callbacks during failure cleanup racing with shutdown\n\n\
+             Fixed in abc."
+        ) })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let out = setup
+        .run(&["fixed", pr, "6185347888.2", "--sha", "abc"])
+        .await
+        .unwrap();
+    assert_eq!(
+        out,
+        "FIXED 6185347888.2 packages/vicinal/src/hooks/registry.rs:251 abc\n"
+    );
+    assert_eq!(
+        err(setup.run(&["record", pr, "6185347888.1"]).await),
+        "finding 6185347888.1 is not in a thread; give --reason"
+    );
+    setup
+        .run(&["record", pr, "6185347888.1", "--reason", "Covered."])
+        .await
+        .unwrap();
+    let entries = setup.store().load(&pr.parse().unwrap()).unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[1].bot.as_deref(), Some("copilot"));
+    assert_eq!(entries[1].line, Some(143));
+    assert!(
+        entries[1]
+            .finding
+            .starts_with("Guard retained hooks against panics on all exit paths\n\n")
+    );
+    assert_eq!(
+        err(setup
+            .run(&["reject", pr, "6185347888.3", "--reason", "No."])
+            .await),
+        "folo-rs/folo#1025 has no comment or review 6185347888 with a finding 3"
+    );
+    assert!(
+        err(setup
+            .run(&["reject", pr, "6185347888.0", "--reason", "No."])
+            .await)
+        .contains("\"6185347888.0\" is not a finding: use <id> or <id>.<n>")
+    );
+}
+
+#[tokio::test]
+async fn rejects_a_finding_in_a_comment_with_several() {
+    let server = MockServer::start().await;
+    let pr = "AgentWorkforce/relay#2336";
+    serve_fixture(&server, pr).await;
+    Mock::given(method("POST"))
+        .and(path("/repos/AgentWorkforce/relay/issues/2336/comments"))
+        // As JSON, with its line breaks escaped.
+        .and(body_string_contains(
+            r"\n\n> Restore temporary-directory cleanup after the old runner settles.\n\nNo.",
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let out = setup
+        .run(&["reject", pr, "7372452852.2", "--reason", "No."])
+        .await
+        .unwrap();
+    assert_eq!(
+        out,
+        "REJECTED 7372452852.2 crates/relay-node/tests/support/outbound_harness.rs:661 No.\n"
+    );
+    let entries = setup.store().load(&pr.parse().unwrap()).unwrap();
+    assert_eq!(entries[0].source, review_loop::store::Source::IssueComment);
 }

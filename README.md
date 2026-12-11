@@ -42,7 +42,10 @@ rlp list <url> --json       # the same as JSON lines
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
 URL. A finding is the ID of the first comment of its review thread, or of a
 bot's comment on the conversation; the latter is answered with a new comment
-that links to it.
+that links to it. Some bots put several findings into one review or comment,
+for example findings outside the diff. Each of them is `<id>.<n>`, the `n`th
+finding in the review or comment `<id>`, and is answered with a new comment
+that links to it and quotes the finding's first line. `check` lists them too.
 
 `check` compares findings with the rejected findings of the same pull
 request. Without a language model, a finding repeats one with the same text,
@@ -102,6 +105,8 @@ repeat = "Same as {url}: {reason}"
 fixed = "Fixed in {sha}.{note}"
 # A reply to a comment on the conversation.
 comment = "{url}\n\n{reply}"
+# A reply to one of several findings in a review or comment.
+part = "{url}\n\n> {title}\n\n{reply}"
 
 # Turn off a built-in bot, or add your own.
 [bots.codex]
@@ -112,6 +117,17 @@ logins = ["my-reviewer[bot]"]
 [bots.my-reviewer.issue_comments]
 # Comments of the bot that match are no findings.
 not_finding = { any = [{ body_regex = "^## Summary" }] }
+
+# Reviews (in = "reviews") or comments (in = "issue_comments") with several
+# findings. `item` matches one finding each, with the named groups `text`
+# and optionally `title`, `path` and `line`. With `section`, items are only
+# searched in the group `body` of each section, whose group `path` applies to
+# its items. `when` limits the rule to matching bodies; `unquote = true`
+# removes the `>` of quoted lines first.
+[[bots.my-reviewer.split]]
+in = "reviews"
+when = { body_regex = "Other findings" }
+item = '(?m)^- `(?P<path>[^`:]+):(?P<line>\d+)` (?P<text>.+)$'
 ```
 
 The built-in bots are defined in

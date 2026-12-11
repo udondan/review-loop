@@ -7,3 +7,11 @@ not_finding = { any = [
   { body_regex = "Copilot was unable to review this pull request" },
   { body_regex = "<!-- ccr-overview" },
 ] }
+
+# Findings in code that didn't change since the last review are listed in
+# the review overview, one per <details> block.
+[[split]]
+in = "reviews"
+when = { body_regex = "<!-- ccr-overview" }
+section = '(?s)previously missed issues?</strong></summary>(?P<body>.*?\n</details>)\n</details>'
+item = '(?s)<summary>(?:[^\n]*</picture>)? *(?P<title>[^<\n]+)</summary>\s*`(?P<path>[^`:]+):(?P<line>\d+)`\s*(?P<text>.*?)\s*</details>'

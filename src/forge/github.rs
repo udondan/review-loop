@@ -123,6 +123,21 @@ impl GitHub {
             .with_context(|| format!("unexpected answer from GitHub to {what}"))
     }
 
+    /// Every page of the list at `path`.
+    async fn pages<T: DeserializeOwned>(&self, path: &str, what: &str) -> Result<Vec<T>> {
+        let mut items = Vec::new();
+        for page in 1.. {
+            let url = format!("{path}?per_page={PAGE_SIZE}&page={page}");
+            let batch: Vec<T> = self.rest(Method::GET, &url, None, what).await?;
+            let last = batch.len() < PAGE_SIZE;
+            items.extend(batch);
+            if last {
+                break;
+            }
+        }
+        Ok(items)
+    }
+
     async fn graphql<T: DeserializeOwned>(
         &self,
         query: &str,
@@ -232,6 +247,17 @@ struct IssueComment {
     created_at: Timestamp,
 }
 
+/// A review; one that is still pending has no `submitted_at`.
+#[derive(Deserialize)]
+struct Review {
+    id: u64,
+    user: Option<Login>,
+    body: Option<String>,
+    html_url: String,
+    submitted_at: Option<Timestamp>,
+    commit_id: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct PullRequest {
     head: Head,
@@ -308,30 +334,51 @@ impl Forge for GitHub {
     }
 
     async fn issue_comments(&self, pr: &PrRef) -> Result<Vec<Comment>> {
-        let what = format!("read the comments of {pr}");
-        let mut comments = Vec::new();
-        for page in 1.. {
-            let path = format!(
-                "repos/{}/{}/issues/{}/comments?per_page={PAGE_SIZE}&page={page}",
-                pr.owner(),
-                pr.repo(),
-                pr.number()
-            );
-            let batch: Vec<IssueComment> = self.rest(Method::GET, &path, None, &what).await?;
-            let last = batch.len() < PAGE_SIZE;
-            comments.extend(batch.into_iter().map(|c| Comment {
+        let path = format!(
+            "repos/{}/{}/issues/{}/comments",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let comments: Vec<IssueComment> = self
+            .pages(&path, &format!("read the comments of {pr}"))
+            .await?;
+        Ok(comments
+            .into_iter()
+            .map(|c| Comment {
                 id: c.id,
                 author: c.user.map(|u| u.login),
                 body: c.body.unwrap_or_default(),
                 url: c.html_url,
                 created_at: c.created_at,
                 commit: None,
-            }));
-            if last {
-                break;
-            }
-        }
-        Ok(comments)
+            })
+            .collect())
+    }
+
+    async fn reviews(&self, pr: &PrRef) -> Result<Vec<Comment>> {
+        let path = format!(
+            "repos/{}/{}/pulls/{}/reviews",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let reviews: Vec<Review> = self
+            .pages(&path, &format!("read the reviews of {pr}"))
+            .await?;
+        Ok(reviews
+            .into_iter()
+            .filter_map(|r| {
+                Some(Comment {
+                    id: r.id,
+                    author: r.user.map(|u| u.login),
+                    body: r.body.unwrap_or_default(),
+                    url: r.html_url,
+                    created_at: r.submitted_at?,
+                    commit: r.commit_id,
+                })
+            })
+            .collect())
     }
 
     async fn reply_in_thread(&self, pr: &PrRef, first_comment: u64, body: &str) -> Result<()> {

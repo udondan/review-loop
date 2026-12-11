@@ -4,12 +4,14 @@
 //! `defaults/*.toml`, and users override or add bots in their configuration.
 
 mod condition;
+mod split;
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
 pub use condition::{Condition, Pattern};
+pub use split::{Groups, Part, Place, Split};
 
 /// The built-in adapters, by name.
 pub const DEFAULTS: &[(&str, &str)] = &[
@@ -37,6 +39,9 @@ pub struct BotSpec {
     pub logins: Vec<String>,
     #[serde(default)]
     pub issue_comments: IssueComments,
+    /// Comments with several findings and how to take them apart.
+    #[serde(default)]
+    pub split: Vec<Split>,
 }
 
 fn enabled() -> bool {
@@ -74,6 +79,15 @@ impl BotSpec {
             Some(condition) if condition.matches(body) => CommentKind::NotFinding,
             _ => CommentKind::Finding,
         }
+    }
+
+    /// The findings in a comment with several, by the rules for `place`.
+    pub fn parts(&self, place: Place, body: &str) -> Vec<Part> {
+        self.split
+            .iter()
+            .filter(|rule| rule.place == place)
+            .flat_map(|rule| rule.parts(body))
+            .collect()
     }
 }
 
