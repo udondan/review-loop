@@ -41,7 +41,7 @@ pub fn threads_page(nodes: &Value, next: Option<&str>) -> Value {
     } } } } })
 }
 
-/// Serves the review threads and conversation comments of a recorded pull
+/// Serves the review threads, reviews and conversation comments of a recorded pull
 /// request.
 pub async fn serve_fixture(server: &MockServer, pr: &str) {
     let (owner, repo, number) = parts(pr);
@@ -63,6 +63,14 @@ pub async fn serve_fixture(server: &MockServer, pr: &str) {
         )))
         .and(query_param("page", "1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture(pr, "issue_comments.json")))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/repos/{owner}/{repo}/pulls/{number}/reviews"
+        )))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture(pr, "reviews.json")))
         .mount(server)
         .await;
 }

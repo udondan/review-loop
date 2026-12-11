@@ -44,6 +44,8 @@ pub trait Forge {
     fn review_threads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Thread>>>;
     /// Every comment on the conversation of the pull request.
     fn issue_comments(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Comment>>>;
+    /// Every submitted review of the pull request, with its body.
+    fn reviews(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Comment>>>;
     /// Replies in the thread that `first_comment` opens.
     fn reply_in_thread(
         &self,

@@ -1,17 +1,22 @@
 //! The commands that answer findings, independent of the forge.
 
+mod finding;
+
 use std::collections::BTreeMap;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 use serde::Serialize;
 
-use crate::bots::{Bots, CommentKind};
+use crate::bots::{Bots, CommentKind, Place};
 use crate::config::Config;
 use crate::forge::{Comment, Forge, Thread};
 use crate::matcher::{self, Candidate, FindingText, LlmBackend, MatchRequest, normalize};
 use crate::pr_ref::PrRef;
-use crate::store::{self, Entry, Kind, Source, Store, VERSION};
+use crate::store::{self, Entry, Kind, Store, VERSION};
+
+pub use finding::FindingId;
+use finding::{Finding, lookup, missing, part_of, parts};
 
 /// What a command works on.
 #[derive(Debug)]
@@ -22,31 +27,6 @@ pub struct Ctx<'a, F> {
     pub pr: &'a PrRef,
 }
 
-/// A finding on the pull request.
-#[derive(Debug, Clone)]
-enum Finding {
-    /// A review thread, found by its first comment.
-    Thread(Thread),
-    /// A comment on the conversation.
-    Comment(Comment),
-}
-
-impl Finding {
-    fn comment(&self) -> &Comment {
-        match self {
-            Self::Thread(thread) => &thread.comments[0],
-            Self::Comment(comment) => comment,
-        }
-    }
-
-    fn place(&self) -> (Option<String>, Option<u64>) {
-        match self {
-            Self::Thread(thread) => (thread.path.clone(), thread.line),
-            Self::Comment(_) => (None, None),
-        }
-    }
-}
-
 /// What a finding is answered with.
 #[derive(Debug, Clone, Copy)]
 enum Answer<'a> {
@@ -54,32 +34,39 @@ enum Answer<'a> {
     Fixed { sha: &'a str, note: Option<&'a str> },
 }
 
-/// Finds the finding `id`: the first comment of a review thread, or a
-/// comment on the conversation.
-async fn find<F: Forge>(ctx: &Ctx<'_, F>, id: u64) -> Result<Finding> {
-    let threads = ctx.forge.review_threads(ctx.pr).await?;
-    if let Some(thread) = threads
-        .into_iter()
-        .find(|t| t.comments.first().is_some_and(|c| c.id == id))
-    {
-        return Ok(Finding::Thread(thread));
+/// Finds the finding `id`: the first comment of a review thread or a comment
+/// on the conversation, or a part of a comment or review.
+async fn find<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId) -> Result<Finding> {
+    let bots = Bots::new(&ctx.config.bots);
+    if id.part.is_none() {
+        let threads = ctx.forge.review_threads(ctx.pr).await?;
+        if let Some(thread) = threads
+            .into_iter()
+            .find(|t| t.comments.first().is_some_and(|c| c.id == id.comment))
+        {
+            return Ok(Finding::Thread(thread));
+        }
     }
     let comments = ctx.forge.issue_comments(ctx.pr).await?;
-    match comments.into_iter().find(|c| c.id == id) {
-        Some(comment) => Ok(Finding::Comment(comment)),
-        None => Err(missing(ctx.pr, id)),
+    if id.part.is_none() {
+        return comments
+            .into_iter()
+            .find(|c| c.id == id.comment)
+            .map(Finding::Comment)
+            .ok_or_else(|| missing(ctx.pr, id));
     }
+    if let Some(finding) = part_of(bots, &comments, Place::IssueComments, id) {
+        return Ok(finding);
+    }
+    let reviews = ctx.forge.reviews(ctx.pr).await?;
+    part_of(bots, &reviews, Place::Reviews, id).ok_or_else(|| missing(ctx.pr, id))
 }
 
-fn missing(pr: &PrRef, id: u64) -> anyhow::Error {
-    anyhow!("{pr} has no review thread that starts with comment {id} and no comment {id}")
-}
-
-fn not_recorded(store: &Store, pr: &PrRef, id: u64) -> Result<()> {
+fn not_recorded(store: &Store, pr: &PrRef, id: FindingId) -> Result<()> {
     not_in(&store.load(pr)?, id)
 }
 
-fn not_in(entries: &[Entry], id: u64) -> Result<()> {
+fn not_in(entries: &[Entry], id: FindingId) -> Result<()> {
     if let Some(entry) = store::find(entries, &id.to_string()) {
         let kind = match entry.kind {
             Kind::Rejected => "rejected",
@@ -96,10 +83,7 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
     let bot = Bots::new(&config.bots)
         .identify(&author)
         .map(|(name, _)| name.to_owned());
-    let source = match finding {
-        Finding::Thread(_) => Source::Thread,
-        Finding::Comment(_) => Source::IssueComment,
-    };
+    let source = finding.source();
     let (path, line) = finding.place();
     let (kind, reason, fixed_sha) = match answer {
         Answer::Rejected { reason } => (Kind::Rejected, Some(reason.to_owned()), None),
@@ -107,7 +91,7 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
     };
     Entry {
         v: VERSION,
-        id: comment.id.to_string(),
+        id: finding.id(),
         source,
         kind,
         bot,
@@ -116,7 +100,7 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
         path,
         line,
         commit: comment.commit.clone(),
-        finding: comment.body.clone(),
+        finding: finding.text().to_owned(),
         reason,
         fixed_sha,
         same_as: None,
@@ -125,7 +109,7 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
 }
 
 /// Answers a finding on the pull request, resolves its thread and records it.
-async fn answer<F: Forge>(ctx: &Ctx<'_, F>, id: u64, answer: Answer<'_>) -> Result<Entry> {
+async fn answer<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId, answer: Answer<'_>) -> Result<Entry> {
     not_recorded(ctx.store, ctx.pr, id)?;
     let finding = find(ctx, id).await?;
     let replies = &ctx.config.replies;
@@ -152,11 +136,15 @@ async fn post<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, reply: &str) -> Res
             let body = ctx.config.replies.comment(&comment.url, reply);
             ctx.forge.post_comment(ctx.pr, &body).await
         }
+        Finding::Part { comment, part, .. } => {
+            let body = ctx.config.replies.part(&comment.url, &part.text, reply);
+            ctx.forge.post_comment(ctx.pr, &body).await
+        }
     }
 }
 
 /// Rejects the finding `id` with `reason`.
-pub async fn reject<F: Forge>(ctx: &Ctx<'_, F>, id: u64, reason: &str) -> Result<Entry> {
+pub async fn reject<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId, reason: &str) -> Result<Entry> {
     let reason = reason.trim();
     if reason.is_empty() {
         bail!("the reason is empty");
@@ -168,7 +156,7 @@ pub async fn reject<F: Forge>(ctx: &Ctx<'_, F>, id: u64, reason: &str) -> Result
 /// request.
 pub async fn fixed<F: Forge>(
     ctx: &Ctx<'_, F>,
-    id: u64,
+    id: FindingId,
     sha: Option<&str>,
     note: Option<&str>,
 ) -> Result<Entry> {
@@ -183,11 +171,11 @@ pub async fn fixed<F: Forge>(
 
 /// Records findings that were rejected by hand, without writing to the pull
 /// request. The reason of a thread is `reason` or the last reply of the
-/// current user in it; a comment on the conversation needs `reason`.
+/// current user in it; any other finding needs `reason`.
 /// Findings that are already recorded are left as they are.
 pub async fn record<F: Forge>(
     ctx: &Ctx<'_, F>,
-    ids: &[u64],
+    ids: &[FindingId],
     reason: Option<&str>,
 ) -> Result<Vec<Entry>> {
     let reason = reason.map(str::trim).filter(|r| !r.is_empty());
@@ -210,9 +198,7 @@ pub async fn record<F: Forge>(
                 own_reply(thread, me.as_deref().unwrap_or_default())
                     .with_context(|| format!("thread {id} has no reply of yours; give --reason"))?
             }
-            (None, Finding::Comment(_)) => {
-                bail!("comment {id} is not in a thread; give --reason")
-            }
+            (None, _) => bail!("finding {id} is not in a thread; give --reason"),
         };
         entries.push(entry(
             ctx.config,
@@ -271,7 +257,7 @@ pub struct Report {
 pub async fn check<F: Forge, L: LlmBackend>(
     ctx: &Ctx<'_, F>,
     llm: Option<&L>,
-    ids: &[u64],
+    ids: &[FindingId],
     dry_run: bool,
 ) -> Result<Report> {
     let entries = ctx.store.load(ctx.pr)?;
@@ -286,20 +272,17 @@ pub async fn check<F: Forge, L: LlmBackend>(
     // The candidate each repeat repeats, and why.
     let mut repeats: BTreeMap<String, (&Entry, String)> = BTreeMap::new();
     for finding in &findings {
-        let text = normalize(&finding.comment().body);
+        let text = normalize(finding.text());
         // An empty text says nothing, so it repeats nothing.
         let same = |c: &&&Entry| !text.is_empty() && normalize(&c.finding) == text;
         if let Some(candidate) = candidates.iter().find(same) {
-            repeats.insert(
-                finding.comment().id.to_string(),
-                (candidate, "same text".to_owned()),
-            );
+            repeats.insert(finding.id(), (candidate, "same text".to_owned()));
         }
     }
     let rest: Vec<&Finding> = findings
         .iter()
-        .filter(|f| !repeats.contains_key(&f.comment().id.to_string()))
-        .filter(|f| !normalize(&f.comment().body).is_empty())
+        .filter(|f| !repeats.contains_key(&f.id()))
+        .filter(|f| !normalize(f.text()).is_empty())
         .collect();
     let mut warning = None;
     if let Some(llm) = llm.filter(|_| !rest.is_empty() && !candidates.is_empty()) {
@@ -324,7 +307,7 @@ pub async fn check<F: Forge, L: LlmBackend>(
     for finding in &findings {
         let comment = finding.comment();
         let (path, line) = finding.place();
-        let id = comment.id.to_string();
+        let id = finding.id();
         let repeat = repeats.get(&id);
         let mut result = Checked {
             id,
@@ -354,14 +337,17 @@ pub async fn check<F: Forge, L: LlmBackend>(
 }
 
 /// The findings `check` looks at: `ids`, or every open finding of a bot that
-/// is not recorded.
+/// is not recorded. A comment or review that holds several findings stands
+/// for its parts.
 async fn to_check<F: Forge>(
     ctx: &Ctx<'_, F>,
     entries: &[Entry],
-    ids: &[u64],
+    ids: &[FindingId],
 ) -> Result<Vec<Finding>> {
+    let bots = Bots::new(&ctx.config.bots);
     let threads = ctx.forge.review_threads(ctx.pr).await?;
     let comments = ctx.forge.issue_comments(ctx.pr).await?;
+    let reviews = ctx.forge.reviews(ctx.pr).await?;
     if !ids.is_empty() {
         let mut findings = Vec::new();
         for (i, &id) in ids.iter().enumerate() {
@@ -369,45 +355,32 @@ async fn to_check<F: Forge>(
                 continue;
             }
             not_in(entries, id)?;
-            let thread = threads
-                .iter()
-                .find(|t| t.comments.first().is_some_and(|c| c.id == id));
-            let finding = match thread {
-                Some(thread) => Finding::Thread(thread.clone()),
-                None => Finding::Comment(
-                    comments
-                        .iter()
-                        .find(|c| c.id == id)
-                        .cloned()
-                        .ok_or_else(|| missing(ctx.pr, id))?,
-                ),
-            };
-            findings.push(finding);
+            let found = lookup(bots, &threads, &comments, &reviews, id);
+            findings.push(found.ok_or_else(|| missing(ctx.pr, id))?);
         }
         return Ok(findings);
     }
-    let bots = Bots::new(&ctx.config.bots);
-    let new = |c: &Comment| store::find(entries, &c.id.to_string()).is_none();
     let bot = |c: &Comment| c.author.as_deref().and_then(|a| bots.identify(a));
-    let threads = threads
+    let mut findings: Vec<Finding> = threads
         .into_iter()
-        .filter(|t| {
-            !t.resolved
-                && t.comments
-                    .first()
-                    .is_some_and(|c| new(c) && bot(c).is_some())
-        })
-        .map(Finding::Thread);
-    let comments = comments
-        .into_iter()
-        .filter(|c| {
-            new(c)
-                && bot(c).is_some_and(|(_, spec)| {
-                    spec.classify_issue_comment(&c.body) == CommentKind::Finding
-                })
-        })
-        .map(Finding::Comment);
-    Ok(threads.chain(comments).collect())
+        .filter(|t| !t.resolved && t.comments.first().is_some_and(|c| bot(c).is_some()))
+        .map(Finding::Thread)
+        .collect();
+    for comment in comments.iter().filter(|c| {
+        bot(c).is_some_and(|(_, spec)| spec.classify_issue_comment(&c.body) == CommentKind::Finding)
+    }) {
+        let split = parts(bots, comment, Place::IssueComments);
+        if split.is_empty() {
+            findings.push(Finding::Comment(comment.clone()));
+        } else {
+            findings.extend(split);
+        }
+    }
+    for review in &reviews {
+        findings.extend(parts(bots, review, Place::Reviews));
+    }
+    findings.retain(|f| store::find(entries, &f.id()).is_none());
+    Ok(findings)
 }
 
 fn request(candidates: &[&Entry], findings: &[&Finding]) -> MatchRequest {
@@ -427,10 +400,10 @@ fn request(candidates: &[&Entry], findings: &[&Finding]) -> MatchRequest {
             .map(|f| {
                 let (path, line) = f.place();
                 FindingText {
-                    id: f.comment().id.to_string(),
+                    id: f.id(),
                     path,
                     line,
-                    finding: f.comment().body.clone(),
+                    finding: f.text().to_owned(),
                 }
             })
             .collect(),

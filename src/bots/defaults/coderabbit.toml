@@ -12,3 +12,29 @@ not_finding = { any = [
   { body_regex = "<!-- This is an auto-generated reply by CodeRabbit -->" },
   { body_regex = "<!-- CodeRabbit review command invocation" },
 ] }
+
+# Nitpicks and other comments in the review body, grouped by file. Comments
+# that didn't fit the review body come the same way as issue comments.
+[[split]]
+in = "reviews"
+section = '(?s)<summary>(?P<path>[^<>\n]+?)(?:-\d+-\d+)?: \d+</summary><blockquote>(?P<body>.*?)</blockquote></details>'
+item = '(?s)`(?P<line>\d+)(?:-\d+)?`: [^\n]*\n\s*(?:<picture>[^\n]*?\*\*Unverified finding\*\*[^\n]*\n[^\n]*\n\s*)?(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+[[split]]
+in = "issue_comments"
+when = { body_regex = "<!-- coderabbit-collapsed-overflow" }
+section = '(?s)<summary>(?P<path>[^<>\n]+?)(?:-\d+-\d+)?: \d+</summary><blockquote>(?P<body>.*?)</blockquote></details>'
+item = '(?s)`(?P<line>\d+)(?:-\d+)?`: [^\n]*\n\s*(?:<picture>[^\n]*?\*\*Unverified finding\*\*[^\n]*\n[^\n]*\n\s*)?(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+# Comments outside the diff, in a quoted block of the review body; the
+# section is the whole block.
+[[split]]
+in = "reviews"
+unquote = true
+section = 'Outside diff range comments \(\d+\)\*\*\n(?P<body>(?:>[^\n]*(?:\n|\z))*)'
+item = '(?s)`(?P<path>[^`:\n]+):(?P<line>\d+)(?:-\d+)?`\n[^\n]*\n(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+# Findings of the review body as a list.
+[[split]]
+in = "reviews"
+item = '(?s)<li><div><strong>(?P<title>[^\n]+?)</strong></div>\s*<div><code>(?P<path>[^<]+)</code>, lines? <code>(?P<line>\d+)[^\n]*</div>\s*(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
