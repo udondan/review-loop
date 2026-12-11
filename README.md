@@ -14,7 +14,7 @@ it with the earlier reason, so a review loop ends instead of going in circles.
 
 > [!NOTE]
 > review-loop is in early development. So far it only lists the findings it
-> has recorded; the commands below are still to come.
+> has recorded; the planned commands are still to come.
 
 ## Planned
 
