@@ -1,0 +1,87 @@
+---
+name: pr-review-loop
+description: Work through the findings of AI review bots on a GitHub pull request with rlp until it is ready to merge. Use after opening a pull request, after every push to one, and when asked to address review comments of bots such as Codex, Sourcery, CodeRabbit or Copilot.
+---
+
+# Review loop with rlp
+
+`rlp` (review-loop) asks review bots for reviews, answers findings that
+repeat ones you rejected before, and tells you when a pull request is ready.
+You decide about the rest: fix a finding or reject it with a reason.
+
+A pull request is `owner/repo#123` or its URL. A finding is the ID that `rlp`
+prints for it.
+
+## The loop
+
+1. After you open a pull request, start the watch in the background, in a
+   way that shows you each line as it comes:
+
+   ```sh
+   rlp watch owner/repo#123 --request
+   ```
+
+   It follows the pull request across pushes, asks the bots for a review of
+   each new head, answers repeated findings on its own and prints one line
+   per change. Don't poll GitHub yourself.
+
+2. Act on each line as soon as it comes, without waiting for the others:
+
+   | Line | What to do |
+   |---|---|
+   | `FINDING <id> <path:line> <url>` | Read the finding and decide (see below). |
+   | `THREAD <id> …` | A person opened a review thread. Read it and answer it, or ask the user. |
+   | `CHECK failure <name> <url>` | Read the log of the check and fix the cause. |
+   | `REPEAT …`, `RULE …` | Nothing: `rlp` answered and resolved the finding. |
+   | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED` | Nothing; they show progress. |
+   | `WARNING …`, `ERROR …` | Note it; `rlp` goes on. Look into it if it keeps coming. |
+   | `READY` | Run `rlp report owner/repo#123` and show it to the user. Merge only if the user allowed it. |
+   | `CLOSED` | Stop. |
+   | `TIMEOUT` | Start the watch again. |
+
+3. Keep the watch running while you fix findings and push. If it ends with
+   an error instead of one of the lines above, read it and start the watch
+   again once the cause is gone.
+
+## Deciding about a finding
+
+- **Fix it** if it is a real bug with a noticeable effect: wrong behaviour,
+  lost data, a security problem. Commit, push, then record it:
+
+  ```sh
+  rlp fixed owner/repo#123 <id> --sha <commit>
+  ```
+
+- **Reject it** with a short reason if it is a false positive, contradicts an
+  earlier round, or is an edge case that does not happen in practice:
+
+  ```sh
+  rlp reject owner/repo#123 <id> --reason "The value is checked in parse()."
+  ```
+
+  When a bot raises it again, `rlp` answers with the same reason, so give a
+  reason that will still hold then.
+
+Both reply to the bot, resolve the thread and record the finding. Do not
+answer findings by other means, or `rlp` can't recognize them when they come
+back. If you did, record them with `rlp record owner/repo#123 <id>...`.
+
+## Before a merge
+
+- `rlp ready owner/repo#123` prints `READY` and exits with 0 only if every
+  required bot is done with the head, no review thread is open and every
+  check passed. Never merge when it says `NOT_READY`.
+- `rlp report owner/repo#123` lists every finding and how it was handled.
+  Show it to the user with the pull request link.
+
+## Rules
+
+If you reject the same kind of finding on many pull requests, suggest a rule
+to the user, for example:
+
+```sh
+rlp rule promote owner/repo#123 <id> unwrap-in-tests
+```
+
+From then on `rlp` answers such findings on every pull request with the
+rule's reply. Add rules only when the user agrees.
