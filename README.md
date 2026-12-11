@@ -80,8 +80,8 @@ open review thread. The state is the bot's latest result for the head:
 describe its results. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
 
-`request` asks every bot that took part, or the bots given with `--bot`, the
-way `[bots.<name>.request]` says. It skips a bot that reviews every push by
+`request` asks every bot that took part or has `ready.required = true`, or the
+bots given with `--bot`, the way `[bots.<name>.request]` says. It skips a bot that reviews every push by
 itself (mode `auto`, the default), that is turned off (`off`), whose result
 for the head is `clean` or `findings`, or that was already asked: by the same
 comment since the head was committed, as a pending reviewer, or with the

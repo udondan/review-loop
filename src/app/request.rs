@@ -39,8 +39,8 @@ impl Asking {
     }
 }
 
-/// Asks `bots`, by default every bot that took part, for a review of the
-/// head. A bot is skipped if it reviews by itself, has a result for the head
+/// Asks `bots`, by default every bot that took part or is required, for a
+/// review of the head. A bot is skipped if it reviews by itself, has a result for the head
 /// or was asked since the head was committed. With `dry_run`, nothing is
 /// written.
 pub async fn request<F: Forge>(
@@ -63,7 +63,15 @@ pub async fn request_except<F: Forge>(
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(specs, &snapshot);
     let mut names: Vec<&str> = if bots.is_empty() {
-        status.bots.iter().map(|b| b.bot.as_str()).collect()
+        // The bots that took part, and those `ready` waits for in any case.
+        let required = specs
+            .iter()
+            .filter(|(_, spec)| spec.enabled && spec.ready.required == Some(true))
+            .map(|(name, _)| name.as_str());
+        let mut names: Vec<&str> = status.bots.iter().map(|b| b.bot.as_str()).collect();
+        names.extend(required);
+        names.sort_unstable();
+        names
     } else {
         bots.iter().map(String::as_str).collect()
     };

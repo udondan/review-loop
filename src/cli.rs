@@ -110,7 +110,8 @@ pub enum Command {
     Request {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
-        /// The bots to ask, by name. Default: every bot that took part.
+        /// The bots to ask, by name. Default: every bot that took part or is
+        /// configured as required.
         #[arg(long, value_delimiter = ',')]
         bot: Vec<String>,
         /// Only report what would happen; write nothing.
