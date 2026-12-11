@@ -1,2 +1,4 @@
 # Recorded from public pull requests with scripts/record-fixtures.sh; collapsed in diffs.
 tests/fixtures/** linguist-generated=true
+# Compiled into rlp, which splits off the front matter at LF line ends.
+skills/** text eol=lf
