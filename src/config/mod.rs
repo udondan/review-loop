@@ -287,22 +287,27 @@ mod tests {
         write(dir.path(), REPO_FILE, "\"a\\u001bb\" = 1");
         let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("`a\\u{1b}b`"), "{err:#}");
-        let secret = write(dir.path(), "secret.toml", "replies.fixed = \"x\"");
-        fs::remove_file(dir.path().join(REPO_FILE)).unwrap();
-        std::os::unix::fs::symlink(&secret, dir.path().join(REPO_FILE)).unwrap();
-        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
-        assert!(format!("{err:#}").contains("can't be a link"), "{err:#}");
-        fs::remove_file(dir.path().join(REPO_FILE)).unwrap();
-        let outside = TempDir::new().unwrap();
-        write(outside.path(), "review-loop.toml", "replies.fixed = \"x\"");
-        fs::rename(dir.path().join(".github"), dir.path().join("old")).unwrap();
-        std::os::unix::fs::symlink(outside.path(), dir.path().join(".github")).unwrap();
-        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
-        assert!(format!("{err:#}").contains("can't be a link"), "{err:#}");
-        fs::remove_file(dir.path().join(".github")).unwrap();
         write(dir.path(), REPO_FILE, "bots.codex.enabled = false");
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
         assert!(!config.bots["codex"].enabled);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn repository_config_cant_be_a_link() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join(".git")).unwrap();
+        fs::create_dir(dir.path().join(".github")).unwrap();
+        let secret = write(dir.path(), "secret.toml", "replies.fixed = \"x\"");
+        std::os::unix::fs::symlink(&secret, dir.path().join(REPO_FILE)).unwrap();
+        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("can't be a link"), "{err:#}");
+        fs::remove_dir_all(dir.path().join(".github")).unwrap();
+        let outside = TempDir::new().unwrap();
+        write(outside.path(), "review-loop.toml", "replies.fixed = \"x\"");
+        std::os::unix::fs::symlink(outside.path(), dir.path().join(".github")).unwrap();
+        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("can't be a link"), "{err:#}");
     }
 
     #[test]
