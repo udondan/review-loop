@@ -159,8 +159,21 @@ impl Files {
     fn write(&self, scope: Scope, rules: Vec<Rule>) -> Result<()> {
         let path = self.path(scope)?;
         let text = toml::to_string(&RulesFile { rules })?;
+        let parent = path.parent().unwrap_or(Path::new("."));
         let write = || -> std::io::Result<()> {
-            fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+            fs::create_dir_all(parent)?;
+            // A repository can link its folder or the file elsewhere.
+            if let Some(root) = self.repo.as_ref().filter(|_| scope == Scope::Repository) {
+                let linked = path
+                    .symlink_metadata()
+                    .is_ok_and(|meta| meta.file_type().is_symlink());
+                let resolved = parent
+                    .canonicalize()?
+                    .join(path.file_name().unwrap_or_default());
+                if linked || resolved != root.canonicalize()?.join(REPO_FILE) {
+                    return Err(std::io::Error::other("can't be a link"));
+                }
+            }
             fs::write(&path, text)
         };
         write().with_context(|| format!("can't write {}", path.display()))
@@ -373,6 +386,30 @@ mod tests {
         };
         let err = files.add(Scope::User, rule("b")).unwrap_err();
         assert!(format!("{err:#}").starts_with("can't write "), "{err:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writes_no_rules_through_links() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let outside = dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        let linked = dir.path().join("linked");
+        fs::create_dir(&linked).unwrap();
+        symlink(&outside, linked.join(".github")).unwrap();
+        let file = dir.path().join("file");
+        fs::create_dir_all(file.join(".github")).unwrap();
+        symlink(outside.join("rules.toml"), file.join(REPO_FILE)).unwrap();
+        for root in [linked, file] {
+            let files = Files {
+                user: None,
+                repo: Some(root),
+            };
+            let err = files.add(Scope::Repository, rule("b")).unwrap_err();
+            assert!(format!("{err:#}").ends_with(": can't be a link"), "{err:#}");
+        }
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
     }
 
     #[test]
