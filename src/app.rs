@@ -278,7 +278,9 @@ pub async fn check<F: Forge, L: LlmBackend>(
     let findings = to_check(ctx, &entries, ids).await?;
     let candidates: Vec<&Entry> = entries
         .iter()
-        .filter(|e| e.kind == Kind::Rejected && e.same_as.is_none())
+        .filter(|e| {
+            e.kind == Kind::Rejected && e.same_as.is_none() && !normalize(&e.finding).is_empty()
+        })
         .collect();
 
     // The candidate each repeat repeats, and why.

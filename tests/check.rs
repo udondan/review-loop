@@ -372,26 +372,38 @@ async fn runs_the_model_command() {
     assert_eq!(plain.results.len(), 2);
     assert_eq!(plain.results[0].candidate.as_deref(), Some("101"));
 
-    // The schema is put into the arguments, and the prompt arrives on stdin.
-    let schema = ask(
-        &["printf", r#"{"results":[],"schema":%s}"#, "{schema}"],
-        "/schema/required/0",
+    // The schema is put into the arguments. A relative path to the command is
+    // relative to where rlp runs, not to the empty directory it runs in.
+    let cwd = std::env::current_dir().unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix(".rlp-test-")
+        .tempdir_in(&cwd)
+        .unwrap();
+    let tmp = tmp.path();
+    let schema_file = tmp.join("schema.json");
+    ask(
+        &[
+            "sh",
+            "-c",
+            "printf %s \"$1\" > \"$2\"; cat \"$3\"",
+            "sh",
+            "{schema}",
+            schema_file.to_str().unwrap(),
+            &llm_fixture("plain.json"),
+        ],
+        "",
         long,
     )
     .await
-    .unwrap_err();
+    .unwrap();
     assert_eq!(
-        format!("{schema:#}"),
-        "can't read the answer of printf: it has no results at /schema/required/0"
+        fs::read_to_string(&schema_file).unwrap(),
+        review_loop::matcher::SCHEMA
     );
-    // The prompt arrives on stdin, and a relative path to the command is
-    // relative to where rlp runs, not to the empty directory it runs in.
-    let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("check-model");
-    fs::create_dir_all(&tmp).unwrap();
+    // The prompt arrives on stdin.
     let script = tmp.join("model.sh");
     fs::write(&script, "#!/bin/sh\ncat > \"$1\"\ncat \"$2\"\n").unwrap();
     fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let cwd = std::env::current_dir().unwrap();
     let relative = script
         .strip_prefix(&cwd)
         .unwrap()
@@ -423,6 +435,10 @@ async fn runs_the_model_command() {
     assert_eq!(
         err(ask(&["false"], "", long).await),
         "false failed (exit status: 1): "
+    );
+    assert_eq!(
+        err(ask(&["echo", "no"], "", long).await),
+        "can't read the answer of echo: it is not JSON: expected ident at line 1 column 2"
     );
     assert!(
         err(ask(&["/no/such/program"], "", long).await).starts_with("can't run /no/such/program: ")
