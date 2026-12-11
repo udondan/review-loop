@@ -9,7 +9,8 @@
 //!    it writes.
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
+use std::fs::File;
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -134,8 +135,12 @@ fn builtin() -> Table {
 }
 
 /// Reads a configuration file. A missing file is `None` unless `required`.
+/// The largest configuration file `rlp` reads. A repository can point its
+/// file anywhere, for example at an endless device.
+const MAX_SIZE: u64 = 1 << 20;
+
 fn read(path: &Path, required: bool) -> Result<Option<Table>> {
-    let text = match std::fs::read_to_string(path) {
+    let text = match read_limited(path) {
         Err(e) if e.kind() == ErrorKind::NotFound && !required => return Ok(None),
         other => other.with_context(|| format!("can't read {}", path.display()))?,
     };
@@ -143,6 +148,17 @@ fn read(path: &Path, required: bool) -> Result<Option<Table>> {
         .parse()
         .with_context(|| format!("can't parse {}", path.display()))?;
     Ok(Some(table))
+}
+
+fn read_limited(path: &Path) -> io::Result<String> {
+    let mut text = String::new();
+    File::open(path)?
+        .take(MAX_SIZE + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_SIZE {
+        return Err(io::Error::other("larger than 1 MiB"));
+    }
+    Ok(text)
 }
 
 /// The repository configuration file of the repository that contains `cwd`.
@@ -263,7 +279,12 @@ mod tests {
     fn reports_bad_files() {
         let dir = TempDir::new().unwrap();
         let missing = dir.path().join("missing.toml");
+        let large = "#".repeat(1 << 20) + "#";
         let cases = [
+            (
+                UserFile::Explicit(&write(dir.path(), "big.toml", &large)),
+                "larger than 1 MiB",
+            ),
             (UserFile::Explicit(&missing), "can't read"),
             (
                 UserFile::Explicit(&write(dir.path(), "a.toml", "x = ")),

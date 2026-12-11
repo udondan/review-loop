@@ -62,7 +62,7 @@ fn fill(store: &Store) {
         source: Source::IssueComment,
         path: None,
         line: None,
-        reason: Some("Cleared\n  on\u{1b}[2J restart.".into()),
+        reason: Some("Cleared\n  on\u{1b}[2J re\u{202e}start.".into()),
         ..entry("21", Kind::Rejected, None)
     };
     let file_only = Entry {
@@ -100,7 +100,7 @@ fn lists_entries_as_text() {
              REPEAT 2 src/lib.rs:3 same as 1: Cleared on restart.\n\
              REPEAT 3 src/lib.rs:3 same as 9 (not found)\n\
              FIXED 4 src/lib.rs:3 abc1234\n\
-             REJECTED 21 - Cleared on?[2J restart.\n\
+             REJECTED 21 - Cleared on?[2J re?start.\n\
              FIXED 22 src/lib.rs abc1234\n\
              FIXED 23 src/lib.rs:3 -\n",
         );

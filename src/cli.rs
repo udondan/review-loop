@@ -117,9 +117,15 @@ fn list(entries: &[Entry], json: bool, out: &mut dyn Write) -> Result<()> {
 fn describe(entries: &[Entry], entry: &Entry) -> String {
     describe_raw(entries, entry)
         .split_whitespace()
-        .map(|word| word.replace(char::is_control, "?"))
+        .map(|word| word.replace(unsafe_char, "?"))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Control characters, and the formatting characters that reorder text.
+fn unsafe_char(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 fn describe_raw(entries: &[Entry], entry: &Entry) -> String {
