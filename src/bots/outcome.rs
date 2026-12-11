@@ -1,0 +1,151 @@
+//! What the reviews of a bot come to, read from its comments and reviews.
+
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use super::{Condition, Place};
+
+/// What a review of a bot came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    /// The bot found nothing.
+    Clean,
+    /// The bot found something.
+    Findings,
+    /// The bot is out of quota or over a usage limit.
+    Quota,
+    /// The review failed.
+    Error,
+}
+
+impl State {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Clean => "clean",
+            Self::Findings => "findings",
+            Self::Quota => "quota",
+            Self::Error => "error",
+        }
+    }
+}
+
+/// A comment or review of a bot that reports the result of a review. The
+/// first rule whose `in` and `when` fit a comment decides its state; a
+/// comment no rule fits is no result, such as a quick first pass or a reply.
+/// `commit` finds the reviewed commit, or the start of its SHA, in the group
+/// `commit`; without it, a review counts for the commit it was made on and a
+/// comment for the head it was posted after.
+///
+/// ```toml
+/// [[outcome]]
+/// in = "issue_comments"
+/// when = { body_regex = "Didn't find any major issues" }
+/// state = "clean"
+/// commit = 'Reviewed commit: `(?P<commit>[0-9a-f]+)`'
+/// ```
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Outcome {
+    #[serde(rename = "in")]
+    pub place: Place,
+    pub when: Condition,
+    pub state: State,
+    pub commit: Option<CommitPattern>,
+}
+
+/// The expression that finds the reviewed commit: it must have a group
+/// `commit`, or no result would name one.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "String")]
+pub struct CommitPattern(Regex);
+
+impl TryFrom<String> for CommitPattern {
+    type Error = String;
+
+    fn try_from(source: String) -> Result<Self, Self::Error> {
+        let regex = Regex::new(&source).map_err(|e| e.to_string())?;
+        if regex.capture_names().flatten().any(|name| name == "commit") {
+            Ok(Self(regex))
+        } else {
+            Err(format!("{source:?} has no group `commit`"))
+        }
+    }
+}
+
+/// The result a comment reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Verdict {
+    pub state: State,
+    /// The reviewed commit or the start of its SHA, if the comment names it.
+    pub commit: Option<String>,
+}
+
+impl Outcome {
+    /// The result `body` reports by this rule, if it fits.
+    pub fn read(&self, place: Place, body: &str) -> Option<Verdict> {
+        (self.place == place && self.when.matches(body)).then(|| Verdict {
+            state: self.state,
+            commit: self
+                .commit
+                .as_ref()
+                .and_then(|pattern| pattern.0.captures(body))
+                .and_then(|caps| caps.name("commit"))
+                .map(|m| m.as_str().to_owned()),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outcome(text: &str) -> Outcome {
+        toml::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn reads_the_state_and_commit() {
+        let rule = outcome(
+            "in = \"issue_comments\"\nwhen = { body_regex = \"fine\" }\nstate = \"clean\"\n\
+             commit = 'commit (?P<commit>[0-9a-f]+)'",
+        );
+        assert_eq!(
+            rule.read(Place::IssueComments, "All fine, commit abc123."),
+            Some(Verdict {
+                state: State::Clean,
+                commit: Some("abc123".into()),
+            })
+        );
+        assert_eq!(
+            rule.read(Place::IssueComments, "All fine.").unwrap().commit,
+            None
+        );
+        assert_eq!(rule.read(Place::Reviews, "All fine."), None);
+        assert_eq!(rule.read(Place::IssueComments, "Broken."), None);
+        let rule = outcome("in = \"reviews\"\nwhen = { body_regex = \"x\" }\nstate = \"quota\"");
+        assert_eq!(
+            toml::from_str::<Outcome>(
+                "in = \"reviews\"\nwhen = { body_regex = \"x\" }\nstate = \"quota\"\ncommit = 'c ([0-9a-f]+)'"
+            )
+            .unwrap_err()
+            .message(),
+            "\"c ([0-9a-f]+)\" has no group `commit`"
+        );
+        assert!(
+            toml::from_str::<Outcome>(
+                "in = \"reviews\"\nwhen = { body_regex = \"x\" }\nstate = \"quota\"\ncommit = '('"
+            )
+            .is_err()
+        );
+        assert_eq!(rule.read(Place::Reviews, "x").unwrap().commit, None);
+        for (state, text) in [
+            (State::Clean, "clean"),
+            (State::Findings, "findings"),
+            (State::Quota, "quota"),
+            (State::Error, "error"),
+        ] {
+            assert_eq!(state.as_str(), text);
+        }
+    }
+}

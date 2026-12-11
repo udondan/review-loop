@@ -109,8 +109,19 @@ async fn reads_user_and_head() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "head": { "sha": "abc" } })))
         .mount(&server)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/commits/abc"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),
+        ))
+        .mount(&server)
+        .await;
     assert_eq!(github.current_user().await.unwrap(), "me");
     assert_eq!(github.head_sha(&pr()).await.unwrap(), "abc");
+    assert_eq!(
+        github.commit_time(&pr(), "abc").await.unwrap().to_string(),
+        "2026-12-11T12:00:00Z"
+    );
 }
 
 #[tokio::test]

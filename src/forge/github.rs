@@ -271,6 +271,21 @@ struct Head {
     sha: String,
 }
 
+#[derive(Deserialize)]
+struct CommitInfo {
+    commit: GitCommit,
+}
+
+#[derive(Deserialize)]
+struct GitCommit {
+    committer: Signature,
+}
+
+#[derive(Deserialize)]
+struct Signature {
+    date: Timestamp,
+}
+
 impl From<ThreadNode> for Thread {
     fn from(node: ThreadNode) -> Self {
         Self {
@@ -309,6 +324,19 @@ impl Forge for GitHub {
             .rest(Method::GET, &path, None, &format!("read {pr}"))
             .await?;
         Ok(pull.head.sha)
+    }
+
+    async fn commit_time(&self, pr: &PrRef, sha: &str) -> Result<Timestamp> {
+        let path = format!("repos/{}/{}/commits/{sha}", pr.owner(), pr.repo());
+        let info: CommitInfo = self
+            .rest(
+                Method::GET,
+                &path,
+                None,
+                &format!("read commit {sha} of {pr}"),
+            )
+            .await?;
+        Ok(info.commit.committer.date)
     }
 
     async fn review_threads(&self, pr: &PrRef) -> Result<Vec<Thread>> {

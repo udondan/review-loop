@@ -29,6 +29,9 @@ struct Source {
     findings: Vec<u64>,
     #[serde(default)]
     parts: BTreeMap<String, usize>,
+    /// The comments and reviews that report a result, with its state.
+    #[serde(default)]
+    results: BTreeMap<String, String>,
 }
 
 fn manifest() -> Manifest {
@@ -64,6 +67,7 @@ async fn adapters_read_real_comments() {
         }
         let mut findings = Vec::new();
         let mut parts = BTreeMap::new();
+        let mut results = BTreeMap::new();
         for comment in &comments {
             if let Some((_, spec)) = identify(comment.author.as_deref()) {
                 if spec.classify_issue_comment(&comment.body) == CommentKind::Finding {
@@ -73,6 +77,9 @@ async fn adapters_read_real_comments() {
                 if !found.is_empty() {
                     parts.insert(comment.id.to_string(), found.len());
                 }
+                if let Some(verdict) = spec.verdict(Place::IssueComments, &comment.body) {
+                    results.insert(comment.id.to_string(), verdict.state.as_str().to_owned());
+                }
             }
         }
         for review in &github.reviews(&pr).await.unwrap() {
@@ -81,11 +88,15 @@ async fn adapters_read_real_comments() {
                 if !found.is_empty() {
                     parts.insert(review.id.to_string(), found.len());
                 }
+                if let Some(verdict) = spec.verdict(Place::Reviews, &review.body) {
+                    results.insert(review.id.to_string(), verdict.state.as_str().to_owned());
+                }
             }
         }
 
         assert_eq!(findings, source.findings, "{}: findings", source.pr);
         assert_eq!(parts, source.parts, "{}: parts", source.pr);
+        assert_eq!(results, source.results, "{}: results", source.pr);
         for bot in &source.bots {
             assert!(seen.contains(bot), "{}: {bot} not recognized", source.pr);
         }
