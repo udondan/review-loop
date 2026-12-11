@@ -151,6 +151,10 @@ pub enum Command {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
     },
+    /// Print instructions for coding agents on how to work through the
+    /// findings of a pull request with rlp, as Markdown, for example for
+    /// AGENTS.md.
+    AgentInstructions,
     /// Summarize how the findings of a pull request were handled: its state,
     /// every recorded finding, the open findings of bots that are not
     /// recorded, and how many there are of each.
@@ -223,6 +227,24 @@ impl Env {
     }
 }
 
+/// The skill for coding agents, with its front matter.
+const SKILL: &str = include_str!("../skills/pr-review-loop/SKILL.md");
+
+/// The instructions of the skill for coding agents, without its front
+/// matter, for agents that read Markdown instead of skills.
+#[must_use]
+pub fn agent_instructions() -> &'static str {
+    SKILL
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(SKILL, |(_, body)| body.trim_start())
+}
+
+/// Writes `text` to `out` as it is.
+fn write_text(text: &str, out: &mut dyn Write) -> Result<()> {
+    out.write_all(text.as_bytes()).map_err(Into::into)
+}
+
 /// Parses `args` (with the program name first) and runs the command.
 ///
 /// Returns the exit code: 0 on success, 1 if `ready` finds the pull request
@@ -260,7 +282,7 @@ where
 /// Runs the parsed command and writes its output to `out`.
 pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     let Some(command) = &cli.command else {
-        return write!(out, "{}", Cli::command().render_help()).map_err(Into::into);
+        return write_text(&Cli::command().render_help().to_string(), out);
     };
     let user = match &cli.config {
         Some(path) => UserFile::Explicit(path),
@@ -271,6 +293,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     let (pr, entries) = match command {
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
         Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
+        Command::AgentInstructions => return write_text(agent_instructions(), out),
         Command::Report { pr } => {
             let forge = github(env, &config).await?;
             let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
@@ -303,7 +326,8 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
         }
         Command::Watch(args) => {
             let forge = github(env, &config).await?;
-            return watch(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await;
+            watch(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await?;
+            (&args.pr, None)
         }
         Command::Request { pr, bot, dry_run } => {
             let forge = github(env, &config).await?;

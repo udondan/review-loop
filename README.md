@@ -154,6 +154,19 @@ merged pull request, then a line per recorded finding like `list`
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
 
+## Coding agents
+
+A coding agent can run the whole loop: watch the pull request, fix or reject
+each new finding and stop when it is ready. The instructions for that are in
+[`skills/pr-review-loop/SKILL.md`](https://github.com/udondan/review-loop/blob/main/skills/pr-review-loop/SKILL.md).
+
+- For an agent that reads skills, such as Claude Code, copy the folder
+  `skills/pr-review-loop` into its skills folder, for example
+  `~/.claude/skills/` or `.claude/skills/` in a repository.
+- For any other agent, add the instructions to the file it reads, for example
+  `rlp agent-instructions >> AGENTS.md`. They are the same as the skill's,
+  without its front matter.
+
 ## Configuration
 
 `rlp` reads its configuration from TOML files. Each overrides the one before,
