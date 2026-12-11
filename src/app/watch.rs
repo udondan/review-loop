@@ -94,8 +94,9 @@ struct Seen {
     requested: BTreeSet<String>,
     bots: BTreeMap<String, (bool, Progress, u32)>,
     threads: BTreeSet<u64>,
-    /// The checks that did not pass, by name.
-    checks: BTreeMap<String, Check>,
+    /// The checks that did not pass, by name and link: several can have
+    /// the same name.
+    checks: BTreeMap<(String, Option<String>), Check>,
 }
 
 /// Polls the pull request until it is ready, closed or `options.timeout` is
@@ -108,7 +109,8 @@ pub async fn watch<F: Forge, L: LlmBackend>(
     emit: &mut dyn FnMut(&Event) -> Result<()>,
 ) -> Result<End> {
     ready::known(&ctx.config.bots, options.ready.names())?;
-    let start = Instant::now();
+    let deadline = options.timeout.map(|t| Instant::now() + t);
+    let expired = || deadline.is_some_and(|d| Instant::now() >= d);
     let mut seen = Seen::default();
     let mut errors = 0;
     loop {
@@ -125,12 +127,21 @@ pub async fn watch<F: Forge, L: LlmBackend>(
                 })?;
             }
         }
-        if options.timeout.is_some_and(|t| start.elapsed() >= t) {
-            emit(&Event::Timeout)?;
-            return Ok(End::Timeout);
+        if expired() {
+            break;
         }
-        tokio::time::sleep(options.interval).await;
+        let wait = deadline.map_or(options.interval, |d| {
+            options
+                .interval
+                .min(d.saturating_duration_since(Instant::now()))
+        });
+        tokio::time::sleep(wait).await;
+        if expired() {
+            break;
+        }
     }
+    emit(&Event::Timeout)?;
+    Ok(End::Timeout)
 }
 
 /// Looks at the pull request once; returns why to stop, if there is a reason.
@@ -230,14 +241,17 @@ fn checks(
     seen: &mut Seen,
     emit: &mut dyn FnMut(&Event) -> Result<()>,
 ) -> Result<()> {
-    let checks: BTreeMap<String, Check> = failed.into_iter().map(|c| (c.name.clone(), c)).collect();
-    for (name, check) in &checks {
-        if seen.checks.get(name).map(|c| c.state) != Some(check.state) {
+    let checks: BTreeMap<_, Check> = failed
+        .into_iter()
+        .map(|c| ((c.name.clone(), c.url.clone()), c))
+        .collect();
+    for (key, check) in &checks {
+        if seen.checks.get(key).map(|c| c.state) != Some(check.state) {
             emit(&Event::Check(check.clone()))?;
         }
     }
-    for (name, check) in &seen.checks {
-        if !checks.contains_key(name) {
+    for (key, check) in &seen.checks {
+        if !checks.contains_key(key) {
             emit(&Event::Check(Check {
                 state: CheckState::Success,
                 ..check.clone()

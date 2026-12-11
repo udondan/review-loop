@@ -153,7 +153,10 @@ async fn reports_changes_until_ready() {
         .and(path(format!("/repos/octo/repo/commits/{HEAD}/check-runs")))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(json!({ "check_runs": [
-            run("build", "in_progress", None), run("lint", "completed", Some("failure")),
+            // Two checks of the same name.
+            run("build", "in_progress", None),
+            json!({ "name": "build", "status": "completed", "conclusion": "failure",
+                    "html_url": "https://github.com/octo/repo/runs/lint" }),
         ] })),
         )
         .up_to_n_times(2)
@@ -175,9 +178,9 @@ async fn reports_changes_until_ready() {
         format!(
             "HEAD {HEAD}\n{BOTS_DONE}\
              CHECK pending build https://github.com/octo/repo/runs/build\n\
-             CHECK failure lint https://github.com/octo/repo/runs/lint\n\
+             CHECK failure build https://github.com/octo/repo/runs/lint\n\
              CHECK success build https://github.com/octo/repo/runs/build\n\
-             CHECK success lint https://github.com/octo/repo/runs/lint\n\
+             CHECK success build https://github.com/octo/repo/runs/lint\n\
              READY\n"
         )
     );
@@ -377,4 +380,55 @@ async fn answers_repeats_and_asks_for_reviews() {
             url(32)
         )
     );
+}
+
+/// A thread that can't be resolved is answered once; `watch` waits between
+/// polls only until the time is up.
+#[tokio::test]
+async fn answers_a_repeat_once_if_resolving_fails() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/pulls/7/comments/31/replies"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("resolveReviewThread"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    serve_waiting(&server, &setup).await;
+    let args = [
+        "watch",
+        "octo/repo#7",
+        "--bot",
+        "codex",
+        "--timeout",
+        "2",
+        "--interval",
+        "1",
+    ];
+    let started = std::time::Instant::now();
+    let (result, text) = setup.run_out(&args).await;
+    assert!(started.elapsed() < std::time::Duration::from_secs(30));
+    assert!(result.unwrap_err().is::<NotReady>());
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[0], format!("HEAD {HEAD}"));
+    assert!(lines[1].starts_with("ERROR "), "{text}");
+    assert_eq!(
+        lines[2..].join("\n") + "\n",
+        format!(
+            "FINDING 32 src/lib.rs:32 {}\n\
+             BOT codex waiting waiting 0/1 -\n\
+             TIMEOUT\n",
+            url(32)
+        )
+    );
+    let pr: PrRef = "octo/repo#7".parse().unwrap();
+    let entries = setup.store().load(&pr).unwrap();
+    assert_eq!(entries.last().unwrap().id, "31");
 }
