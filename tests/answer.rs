@@ -4,7 +4,7 @@ mod common;
 
 use std::fs;
 
-use common::{Setup, serve_fixture, threads_page};
+use common::{Setup, fixture, serve_fixture, threads_page};
 use review_loop::store::Kind;
 use serde_json::{Value, json};
 use wiremock::matchers::{body_partial_json, body_string_contains, method, path};
@@ -292,6 +292,16 @@ async fn records_a_real_thread() {
     let entries = setup.store().load(&pr.parse().unwrap()).unwrap();
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].bot.as_deref(), Some("sourcery"));
+    // The reason is the whole reply of user-1, the second comment.
+    let threads = fixture(pr, "threads.json");
+    for (entry, thread) in entries.iter().zip(threads.as_array().unwrap()) {
+        let reply = &thread["comments"]["nodes"][1];
+        assert_eq!(reply["author"]["login"], "user-1");
+        assert_eq!(
+            entry.reason.as_deref(),
+            reply["body"].as_str().map(str::trim)
+        );
+    }
 }
 
 #[tokio::test]
