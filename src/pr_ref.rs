@@ -5,12 +5,13 @@ use std::str::FromStr;
 
 use anyhow::{Context, Result, bail};
 
-/// A pull request on GitHub.
+/// A pull request on GitHub. Only parsing builds one, so its parts are
+/// always valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrRef {
-    pub owner: String,
-    pub repo: String,
-    pub number: u64,
+    owner: String,
+    repo: String,
+    number: u64,
 }
 
 impl PrRef {
