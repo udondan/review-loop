@@ -125,12 +125,12 @@ async fn rejects_an_open_thread() {
 }
 
 #[tokio::test]
-async fn rejects_a_resolved_thread_without_resolving_it() {
+async fn rejects_a_resolved_thread() {
     let (server, setup) = start().await;
     let reason = setup.dir.path().join("reason.txt");
     fs::write(&reason, "Intended.\n").unwrap();
     expect_reply(&server, 2, "Intended.").await;
-    expect_resolve(&server, "T2", 0).await;
+    expect_resolve(&server, "T2", 1).await;
     let out = setup
         .run(&[
             "--json",

@@ -1,5 +1,7 @@
 //! GitHub, through its REST and GraphQL APIs.
 
+use std::time::Duration;
+
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 use reqwest::{Client, Method, RequestBuilder, Response};
@@ -61,6 +63,8 @@ impl GitHub {
     pub fn new(api_url: &str, token: String) -> Result<Self> {
         let http = Client::builder()
             .user_agent(concat!("review-loop/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
             .build()
             .context("can't set up the HTTP client")?;
         Ok(Self {

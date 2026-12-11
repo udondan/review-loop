@@ -66,7 +66,8 @@ key by key:
 ```toml
 [forge.github]
 api_url = "https://api.github.com"   # GitHub Enterprise: https://host/api/v3
-# Prints the token when GH_TOKEN and GITHUB_TOKEN are not set.
+# Prints the token when GH_TOKEN and GITHUB_TOKEN are not set. For GitHub
+# Enterprise: ["gh", "auth", "token", "--hostname", "host"]
 token_command = ["gh", "auth", "token"]
 
 [store]

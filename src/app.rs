@@ -119,9 +119,8 @@ async fn answer<F: Forge>(ctx: &Ctx<'_, F>, id: u64, answer: Answer<'_>) -> Resu
     match &finding {
         Finding::Thread(thread) => {
             ctx.forge.reply_in_thread(ctx.pr, id, &reply).await?;
-            if !thread.resolved {
-                ctx.forge.resolve_thread(&thread.id).await?;
-            }
+            // Always: the thread may have been reopened since it was read.
+            ctx.forge.resolve_thread(&thread.id).await?;
         }
         Finding::Comment(comment) => {
             let body = replies.comment(&comment.url, &reply);
