@@ -90,6 +90,12 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
         thread(4, false, None),
         { "id": "T5", "isResolved": false, "path": null, "line": null, "originalLine": null,
           "comments": { "nodes": [] } },
+        // A bot that only replies in a thread of someone else.
+        { "id": "T6", "isResolved": true, "path": "src/lib.rs", "line": 6, "originalLine": 6,
+          "comments": { "nodes": [
+              thread(6, true, Some("user-1"))["comments"]["nodes"][0],
+              thread(7, true, Some("cubic-dev-ai[bot]"))["comments"]["nodes"][0],
+          ] } },
     ]);
     let comments = json!([
         issue_comment(
@@ -142,6 +148,7 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
             "HEAD {HEAD}\n\
              BOT coderabbit unknown -\n\
              BOT codex clean {}\n\
+             BOT cubic unknown -\n\
              BOT sourcery findings {}\n\
              OPEN 1 coderabbit src/lib.rs:1 {}\n\
              OPEN 2 user-1 src/lib.rs:2 {}\n\
@@ -167,6 +174,7 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
         json!([
             { "bot": "coderabbit", "state": "unknown", "url": null },
             { "bot": "codex", "state": "clean", "url": url(12) },
+            { "bot": "cubic", "state": "unknown", "url": null },
             { "bot": "sourcery", "state": "findings", "url": url(22) },
         ])
     );

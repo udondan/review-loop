@@ -121,10 +121,12 @@ pub async fn status<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Status> {
     };
     let mut open_threads = Vec::new();
     for thread in &threads {
+        for comment in &thread.comments {
+            seen.bot(comment.author.as_deref());
+        }
         let Some(first) = thread.comments.first() else {
             continue;
         };
-        seen.bot(first.author.as_deref());
         if !thread.resolved {
             open_threads.push(OpenThread {
                 id: first.id,
