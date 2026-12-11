@@ -12,6 +12,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
 use crate::app::ready::{BotReady, Readiness};
+use crate::app::report::Report;
 use crate::app::request::Asked;
 use crate::app::status::{OpenThread, Status};
 use crate::app::watch::{End, Event};
@@ -150,6 +151,13 @@ pub enum Command {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
     },
+    /// Summarize how the findings of a pull request were handled: its state,
+    /// every recorded finding, the open findings of bots that are not
+    /// recorded, and how many there are of each.
+    Report {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+    },
 }
 
 /// The arguments of `watch`.
@@ -259,13 +267,16 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
         None => UserFile::Default(env.user_config.as_deref()),
     };
     let config = Config::load(user, &env.cwd)?;
-    let store = Store::new(match &config.store.dir {
-        Some(dir) => dir.clone(),
-        None => store::default_dir()?,
-    });
+    let store = open_store(&config)?;
     let (pr, entries) = match command {
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
         Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
+        Command::Report { pr } => {
+            let forge = github(env, &config).await?;
+            let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
+            print_report(pr, &report, cli.json, out)?;
+            (pr, None)
+        }
         Command::Status { pr } => {
             let forge = github(env, &config).await?;
             let status = app::status::status(&ctx(&forge, &store, &config, pr)).await?;
@@ -323,11 +334,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
             reason,
             reason_file,
         } => {
-            let reason = match reason_file {
-                Some(file) => std::fs::read_to_string(file)
-                    .with_context(|| format!("can't read {}", file.display()))?,
-                None => reason.clone().unwrap_or_default(),
-            };
+            let reason = reason_text(reason.as_deref(), reason_file.as_deref())?;
             let forge = github(env, &config).await?;
             let entry = app::reject(&ctx(&forge, &store, &config, pr), *id, &reason).await?;
             (pr, Some(vec![entry]))
@@ -348,6 +355,24 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     match entries {
         Some(entries) => print(&store.load(pr)?, Some(&entries), cli.json, out),
         None => Ok(()),
+    }
+}
+
+/// The store of the configuration.
+fn open_store(config: &Config) -> Result<Store> {
+    Ok(Store::new(match &config.store.dir {
+        Some(dir) => dir.clone(),
+        None => store::default_dir()?,
+    }))
+}
+
+/// The reason of `reject`: `reason`, or the content of `file`.
+fn reason_text(reason: Option<&str>, file: Option<&std::path::Path>) -> Result<String> {
+    match file {
+        Some(file) => {
+            std::fs::read_to_string(file).with_context(|| format!("can't read {}", file.display()))
+        }
+        None => Ok(reason.unwrap_or_default().to_owned()),
     }
 }
 
@@ -495,6 +520,36 @@ fn print_status(status: &Status, json: bool, out: &mut dyn Write) -> Result<()> 
         writeln!(out, "{}", one_line(&text))?;
     }
     print_open(&status.open_threads, out)
+}
+
+/// Prints the report of `pr`.
+fn print_report(pr: &PrRef, report: &Report, json: bool, out: &mut dyn Write) -> Result<()> {
+    if json {
+        writeln!(out, "{}", serde_json::to_string(report)?)?;
+        return Ok(());
+    }
+    let url = report.url.clone().unwrap_or_else(|| pr.to_string());
+    let merged = report.merged.as_deref().unwrap_or_default();
+    let head = format!("PR {url} {} {merged}", report.state);
+    writeln!(out, "{}", one_line(&head))?;
+    print(&report.entries, None, false, out)?;
+    for open in &report.open {
+        let text = format!(
+            "OPEN {} {} {} {}",
+            open.id,
+            open.bot.as_deref().unwrap_or("-"),
+            location(open.path.as_deref(), open.line),
+            open.url
+        );
+        writeln!(out, "{}", one_line(&text))?;
+    }
+    let c = &report.counts;
+    writeln!(
+        out,
+        "TOTAL {} fixed, {} rejected, {} repeat, {} rule, {} open",
+        c.fixed, c.rejected, c.repeat, c.rule, c.open
+    )
+    .map_err(Into::into)
 }
 
 /// Prints a line per open review thread.

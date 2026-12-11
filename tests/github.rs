@@ -110,7 +110,10 @@ async fn reads_user_and_head() {
             "head": { "sha": "abc" },
             "labels": [{ "name": "bug" }],
             "requested_reviewers": [{ "login": "rev[bot]" }],
-            "state": "open",
+            "state": "closed",
+            "html_url": "https://github.com/octo/repo/pull/7",
+            "merged": true,
+            "merge_commit_sha": "def",
         })))
         .mount(&server)
         .await;
@@ -128,7 +131,9 @@ async fn reads_user_and_head() {
             head: "abc".to_owned(),
             labels: vec!["bug".to_owned()],
             reviewers: vec!["rev[bot]".to_owned()],
-            open: true,
+            open: false,
+            url: Some("https://github.com/octo/repo/pull/7".to_owned()),
+            merged: Some("def".to_owned()),
         }
     );
     assert_eq!(

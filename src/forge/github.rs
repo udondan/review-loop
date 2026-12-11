@@ -279,6 +279,10 @@ struct PullRequest {
     #[serde(default)]
     requested_reviewers: Vec<Login>,
     state: Option<String>,
+    html_url: Option<String>,
+    #[serde(default)]
+    merged: bool,
+    merge_commit_sha: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -407,6 +411,8 @@ impl Forge for GitHub {
                 .map(|r| r.login)
                 .collect(),
             open: pull.state.as_deref() != Some("closed"),
+            url: pull.html_url,
+            merged: pull.merge_commit_sha.filter(|_| pull.merged),
         })
     }
 

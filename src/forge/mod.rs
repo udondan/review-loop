@@ -46,6 +46,10 @@ pub struct Pull {
     pub reviewers: Vec<String>,
     /// Whether it is open: not closed or merged.
     pub open: bool,
+    /// Its web page.
+    pub url: Option<String>,
+    /// The commit it was merged with, if it was merged.
+    pub merged: Option<String>,
 }
 
 /// A check of a commit: a check run or a commit status.
