@@ -13,16 +13,8 @@ every finding you reject or fix, recognizes it when it comes back and answers
 it with the earlier reason, so a review loop ends instead of going in circles.
 
 > [!NOTE]
-> review-loop is in early development. It answers and records findings;
-> recognizing repeats is still to come.
-
-## Planned
-
-- `rlp check`: find the open findings that repeat a rejected one, exactly or,
-  with a language model you configure, by meaning.
-- Bot adapters as configuration: how a bot is recognized and what counts as a
-  finding is data, not code, so new bots and changed formats need no release.
-- Replies from templates you can change.
+> review-loop is in early development. Its commands and file formats may still
+> change.
 
 ## Usage
 
@@ -38,6 +30,11 @@ rlp fixed owner/repo#123 <id> [--sha <commit>] [--note "Moved the check."]
 # The reason of a thread is your last reply in it.
 rlp record owner/repo#123 <id>... [--reason "..."]
 
+# Find the open findings of bots that repeat a rejected one, answer them with
+# the earlier reason, resolve and record them. Prints REPEAT or NEW for each.
+rlp check owner/repo#123 [<id>...]
+rlp check owner/repo#123 --dry-run   # only report: WOULD_REPEAT or NEW
+
 rlp list owner/repo#123     # the recorded findings of a pull request
 rlp list <url> --json       # the same as JSON lines
 ```
@@ -46,6 +43,13 @@ A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
 URL. A finding is the ID of the first comment of its review thread, or of a
 bot's comment on the conversation; the latter is answered with a new comment
 that links to it.
+
+`check` compares findings with the rejected findings of the same pull
+request. Without a language model, a finding repeats one with the same text,
+ignoring case, markup and HTML comments. With a model configured in `[llm]`,
+the other findings are compared by meaning in one call; only answers the model
+is certain about count. If the model fails, `check` warns and treats them as
+new.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
@@ -74,6 +78,23 @@ token_command = ["gh", "auth", "token"]
 # Where the records are kept. Default: the platform's state directory
 # (~/.local/state/review-loop on Linux) or its local data directory.
 dir = "/path/to/records"
+
+[llm]
+# none (default): only findings with the same text are repeats.
+template = "none"
+timeout_secs = 300
+
+# Claude Code, without tools, MCP servers or a saved session:
+# template = "claude-cli"
+# model = "sonnet"          # default: the model the CLI uses
+# max_budget_usd = 0.5      # default: no limit
+
+# Any other command. It gets the prompt on standard input and prints JSON;
+# {schema} in an argument becomes the JSON schema of the answer, and
+# output_pointer is where the answer is in the printed JSON ("" for all of it).
+# template = "command"
+# command = ["my-model", "--schema", "{schema}"]
+# output_pointer = ""
 
 [replies]
 rejected = "{reason}"

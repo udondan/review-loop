@@ -1,11 +1,15 @@
 //! The commands that answer findings, independent of the forge.
 
-use anyhow::{Context, Result, bail};
-use jiff::Timestamp;
+use std::collections::BTreeMap;
 
-use crate::bots::Bots;
+use anyhow::{Context, Result, anyhow, bail};
+use jiff::Timestamp;
+use serde::Serialize;
+
+use crate::bots::{Bots, CommentKind};
 use crate::config::Config;
 use crate::forge::{Comment, Forge, Thread};
+use crate::matcher::{self, Candidate, FindingText, LlmBackend, MatchRequest, normalize};
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Source, Store, VERSION};
 
@@ -34,6 +38,13 @@ impl Finding {
             Self::Comment(comment) => comment,
         }
     }
+
+    fn place(&self) -> (Option<String>, Option<u64>) {
+        match self {
+            Self::Thread(thread) => (thread.path.clone(), thread.line),
+            Self::Comment(_) => (None, None),
+        }
+    }
 }
 
 /// What a finding is answered with.
@@ -56,15 +67,20 @@ async fn find<F: Forge>(ctx: &Ctx<'_, F>, id: u64) -> Result<Finding> {
     let comments = ctx.forge.issue_comments(ctx.pr).await?;
     match comments.into_iter().find(|c| c.id == id) {
         Some(comment) => Ok(Finding::Comment(comment)),
-        None => bail!(
-            "{} has no review thread that starts with comment {id} and no comment {id}",
-            ctx.pr
-        ),
+        None => Err(missing(ctx.pr, id)),
     }
 }
 
+fn missing(pr: &PrRef, id: u64) -> anyhow::Error {
+    anyhow!("{pr} has no review thread that starts with comment {id} and no comment {id}")
+}
+
 fn not_recorded(store: &Store, pr: &PrRef, id: u64) -> Result<()> {
-    if let Some(entry) = store::find(&store.load(pr)?, &id.to_string()) {
+    not_in(&store.load(pr)?, id)
+}
+
+fn not_in(entries: &[Entry], id: u64) -> Result<()> {
+    if let Some(entry) = store::find(entries, &id.to_string()) {
         let kind = match entry.kind {
             Kind::Rejected => "rejected",
             Kind::Fixed => "fixed",
@@ -80,10 +96,11 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
     let bot = Bots::new(&config.bots)
         .identify(&author)
         .map(|(name, _)| name.to_owned());
-    let (source, path, line) = match finding {
-        Finding::Thread(t) => (Source::Thread, t.path.clone(), t.line),
-        Finding::Comment(_) => (Source::IssueComment, None, None),
+    let source = match finding {
+        Finding::Thread(_) => Source::Thread,
+        Finding::Comment(_) => Source::IssueComment,
     };
+    let (path, line) = finding.place();
     let (kind, reason, fixed_sha) = match answer {
         Answer::Rejected { reason } => (Kind::Rejected, Some(reason.to_owned()), None),
         Answer::Fixed { sha, note } => (Kind::Fixed, note.map(str::to_owned), Some(sha.to_owned())),
@@ -116,20 +133,26 @@ async fn answer<F: Forge>(ctx: &Ctx<'_, F>, id: u64, answer: Answer<'_>) -> Resu
         Answer::Rejected { reason } => replies.rejected(reason),
         Answer::Fixed { sha, note } => replies.fixed(sha, note),
     };
-    match &finding {
-        Finding::Thread(thread) => {
-            ctx.forge.reply_in_thread(ctx.pr, id, &reply).await?;
-            // Always: the thread may have been reopened since it was read.
-            ctx.forge.resolve_thread(&thread.id).await?;
-        }
-        Finding::Comment(comment) => {
-            let body = replies.comment(&comment.url, &reply);
-            ctx.forge.post_comment(ctx.pr, &body).await?;
-        }
-    }
+    post(ctx, &finding, &reply).await?;
     let entry = entry(ctx.config, &finding, answer);
     ctx.store.append(ctx.pr, &entry)?;
     Ok(entry)
+}
+
+/// Posts `reply` to a finding and resolves its thread.
+async fn post<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, reply: &str) -> Result<()> {
+    match finding {
+        Finding::Thread(thread) => {
+            let id = finding.comment().id;
+            ctx.forge.reply_in_thread(ctx.pr, id, reply).await?;
+            // Always: the thread may have been reopened since it was read.
+            ctx.forge.resolve_thread(&thread.id).await
+        }
+        Finding::Comment(comment) => {
+            let body = ctx.config.replies.comment(&comment.url, reply);
+            ctx.forge.post_comment(ctx.pr, &body).await
+        }
+    }
 }
 
 /// Rejects the finding `id` with `reason`.
@@ -215,4 +238,193 @@ fn own_reply(thread: &Thread, me: &str) -> Option<String> {
                 .is_some_and(|a| a.eq_ignore_ascii_case(me))
         })
         .map(|c| c.body.trim().to_owned())
+}
+
+/// What `check` found out about a finding.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Checked {
+    pub id: String,
+    pub url: String,
+    pub path: Option<String>,
+    pub line: Option<u64>,
+    /// The rejected finding this one repeats; `None` for a new finding.
+    pub same_as: Option<String>,
+    /// The reason the repeated finding was rejected with.
+    pub reason: Option<String>,
+    /// Why the finding is a repeat.
+    pub why: Option<String>,
+}
+
+/// The result of `check`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Report {
+    pub checked: Vec<Checked>,
+    /// Set when the language model failed, so only findings with the same
+    /// text were recognized.
+    pub warning: Option<String>,
+}
+
+/// Checks findings against the rejected ones: by default the open threads
+/// and conversation comments of bots that are not recorded yet. A finding
+/// that repeats a rejected one is answered like it, resolved and recorded;
+/// with `dry_run`, nothing is written.
+pub async fn check<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    ids: &[u64],
+    dry_run: bool,
+) -> Result<Report> {
+    let entries = ctx.store.load(ctx.pr)?;
+    let findings = to_check(ctx, &entries, ids).await?;
+    let candidates: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| e.kind == Kind::Rejected && e.same_as.is_none())
+        .collect();
+
+    // The candidate each repeat repeats, and why.
+    let mut repeats: BTreeMap<String, (&Entry, String)> = BTreeMap::new();
+    for finding in &findings {
+        let text = normalize(&finding.comment().body);
+        if let Some(candidate) = candidates.iter().find(|c| normalize(&c.finding) == text) {
+            repeats.insert(
+                finding.comment().id.to_string(),
+                (candidate, "same text".to_owned()),
+            );
+        }
+    }
+    let rest: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| !repeats.contains_key(&f.comment().id.to_string()))
+        .collect();
+    let mut warning = None;
+    if let Some(llm) = llm.filter(|_| !rest.is_empty() && !candidates.is_empty()) {
+        let request = request(&candidates, &rest);
+        match llm.match_findings(&request).await {
+            Ok(response) => {
+                let answered = matcher::repeats(&request, &response);
+                repeats.extend(answered.into_iter().filter_map(|(finding, (id, why))| {
+                    let candidate = candidates.iter().find(|c| c.id == id)?;
+                    Some((finding, (*candidate, why)))
+                }));
+            }
+            Err(err) => {
+                warning = Some(format!(
+                    "the language model failed, so only findings with the same text are repeats: {err:#}"
+                ));
+            }
+        }
+    }
+
+    let mut checked = Vec::new();
+    for finding in &findings {
+        let comment = finding.comment();
+        let (path, line) = finding.place();
+        let id = comment.id.to_string();
+        let repeat = repeats.get(&id);
+        let mut result = Checked {
+            id,
+            url: comment.url.clone(),
+            path,
+            line,
+            same_as: None,
+            reason: None,
+            why: None,
+        };
+        if let Some((root, why)) = repeat {
+            let reason = root.reason.clone().unwrap_or_default();
+            if !dry_run {
+                let reply = ctx.config.replies.repeat(&root.url, &reason);
+                post(ctx, finding, &reply).await?;
+                let mut entry = entry(ctx.config, finding, Answer::Rejected { reason: &reason });
+                entry.same_as = Some(root.id.clone());
+                ctx.store.append(ctx.pr, &entry)?;
+            }
+            result.same_as = Some(root.id.clone());
+            result.reason = Some(reason);
+            result.why = Some(why.clone());
+        }
+        checked.push(result);
+    }
+    Ok(Report { checked, warning })
+}
+
+/// The findings `check` looks at: `ids`, or every open finding of a bot that
+/// is not recorded.
+async fn to_check<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    entries: &[Entry],
+    ids: &[u64],
+) -> Result<Vec<Finding>> {
+    let threads = ctx.forge.review_threads(ctx.pr).await?;
+    let comments = ctx.forge.issue_comments(ctx.pr).await?;
+    if !ids.is_empty() {
+        let mut findings = Vec::new();
+        for &id in ids {
+            not_in(entries, id)?;
+            let thread = threads
+                .iter()
+                .find(|t| t.comments.first().is_some_and(|c| c.id == id));
+            let finding = match thread {
+                Some(thread) => Finding::Thread(thread.clone()),
+                None => Finding::Comment(
+                    comments
+                        .iter()
+                        .find(|c| c.id == id)
+                        .cloned()
+                        .ok_or_else(|| missing(ctx.pr, id))?,
+                ),
+            };
+            findings.push(finding);
+        }
+        return Ok(findings);
+    }
+    let bots = Bots::new(&ctx.config.bots);
+    let new = |c: &Comment| store::find(entries, &c.id.to_string()).is_none();
+    let bot = |c: &Comment| c.author.as_deref().and_then(|a| bots.identify(a));
+    let threads = threads
+        .into_iter()
+        .filter(|t| {
+            !t.resolved
+                && t.comments
+                    .first()
+                    .is_some_and(|c| new(c) && bot(c).is_some())
+        })
+        .map(Finding::Thread);
+    let comments = comments
+        .into_iter()
+        .filter(|c| {
+            new(c)
+                && bot(c).is_some_and(|(_, spec)| {
+                    spec.classify_issue_comment(&c.body) == CommentKind::Finding
+                })
+        })
+        .map(Finding::Comment);
+    Ok(threads.chain(comments).collect())
+}
+
+fn request(candidates: &[&Entry], findings: &[&Finding]) -> MatchRequest {
+    MatchRequest {
+        candidates: candidates
+            .iter()
+            .map(|e| Candidate {
+                id: e.id.clone(),
+                path: e.path.clone(),
+                line: e.line,
+                finding: e.finding.clone(),
+                reason: e.reason.clone().unwrap_or_default(),
+            })
+            .collect(),
+        findings: findings
+            .iter()
+            .map(|f| {
+                let (path, line) = f.place();
+                FindingText {
+                    id: f.comment().id.to_string(),
+                    path,
+                    line,
+                    finding: f.comment().body.clone(),
+                }
+            })
+            .collect(),
+    }
 }
