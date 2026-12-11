@@ -384,22 +384,36 @@ async fn runs_the_model_command() {
         format!("{schema:#}"),
         "can't read the answer of printf: it has no results at /schema/required/0"
     );
-    let echoed = ask(&["cat"], "", long).await.unwrap_err();
-    assert_eq!(
-        format!("{echoed:#}"),
-        "can't read the answer of cat: it is not JSON: expected value at line 1 column 1"
-    );
-
-    // A relative path to the command is relative to where rlp runs.
-    let up = "../".repeat(std::env::current_dir().unwrap().components().count() - 1);
-    let relative = ask(
-        &[&format!("{up}bin/cat"), &llm_fixture("plain.json")],
+    // The prompt arrives on stdin, and a relative path to the command is
+    // relative to where rlp runs, not to the empty directory it runs in.
+    let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("check-model");
+    fs::create_dir_all(&tmp).unwrap();
+    let script = tmp.join("model.sh");
+    fs::write(&script, "#!/bin/sh\ncat > \"$1\"\ncat \"$2\"\n").unwrap();
+    fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    let relative = script
+        .strip_prefix(&cwd)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let prompt = tmp.join("prompt.txt");
+    let answer = ask(
+        &[
+            &relative,
+            prompt.to_str().unwrap(),
+            &llm_fixture("plain.json"),
+        ],
         "",
         long,
     )
     .await
     .unwrap();
-    assert_eq!(relative, plain);
+    assert_eq!(answer, plain);
+    let prompt = fs::read_to_string(prompt).unwrap();
+    assert!(prompt.starts_with("You compare findings"));
+    assert!(prompt.contains("\"reason\": \"Has one.\""));
 
     let err = |r: anyhow::Result<MatchResponse>| format!("{:#}", r.unwrap_err());
     assert_eq!(

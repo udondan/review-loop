@@ -297,6 +297,7 @@ pub async fn check<F: Forge, L: LlmBackend>(
     let rest: Vec<&Finding> = findings
         .iter()
         .filter(|f| !repeats.contains_key(&f.comment().id.to_string()))
+        .filter(|f| !normalize(&f.comment().body).is_empty())
         .collect();
     let mut warning = None;
     if let Some(llm) = llm.filter(|_| !rest.is_empty() && !candidates.is_empty()) {
