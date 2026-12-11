@@ -123,7 +123,9 @@ fn rlp(setup: &Setup, args: &[&str]) -> Command {
 async fn ready_when_every_bot_is_done() {
     let server = serve(Pull::default()).await;
     let setup = Setup::new(&server.uri());
-    let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    // A bot needs at least one result, even with a streak of 0.
+    let args = ["ready", "octo/repo#7", "--clean-streak", "sourcery=0"];
+    let text = setup.run(&args).await.unwrap();
     assert_eq!(
         text,
         format!(
@@ -215,6 +217,34 @@ async fn follows_the_configuration() {
             "open_threads": [],
             "checks": [],
         })
+    );
+}
+
+/// A later error or quota for the head ends the streak of a bot.
+#[tokio::test]
+async fn a_later_error_ends_the_streak() {
+    let mut comments = comments();
+    comments.as_array_mut().unwrap().push(json!({
+        "id": 14, "user": { "login": "chatgpt-codex-connector[bot]" },
+        "body": "Codex usage limits have been reached for code reviews.",
+        "html_url": url(14), "created_at": "2026-12-11T12:40:00Z",
+    }));
+    let server = serve(Pull {
+        comments,
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup
+        .run_out(&["ready", "octo/repo#7", "--bot", "codex"])
+        .await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(
+        text,
+        format!(
+            "HEAD {HEAD}\nBOT codex waiting quota 1/1 {}\nNOT_READY\n",
+            url(14)
+        )
     );
 }
 

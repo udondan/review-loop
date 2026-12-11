@@ -114,10 +114,10 @@ impl Config {
                     REPO_KEYS.join(" and ")
                 );
             }
-            if let Some(bot) = asks(&repo) {
+            if let Some((bot, key)) = trusted(&repo) {
                 bail!(
-                    "{}: `bots.{}.request` can't be set in a repository: it decides what \
-                     rlp writes to the pull request",
+                    "{}: `bots.{}.{key}` can't be set in a repository: it decides what \
+                     rlp writes to the pull request or whether it is ready",
                     path.display(),
                     bot.escape_debug()
                 );
@@ -130,12 +130,21 @@ impl Config {
     }
 }
 
-/// The first bot whose `request` the configuration sets.
-fn asks(config: &Table) -> Option<&str> {
+/// The keys of a bot that only you can set: who the bot is, how its results
+/// look, whether `ready` waits for it and what `request` writes.
+const TRUSTED_BOT_KEYS: [&str; 5] = ["enabled", "logins", "outcome", "ready", "request"];
+
+/// The first bot and key of it that the configuration sets, of
+/// [`TRUSTED_BOT_KEYS`].
+fn trusted(config: &Table) -> Option<(&str, &str)> {
     let bots = config.get("bots").and_then(Value::as_table)?;
-    bots.iter()
-        .find(|(_, bot)| bot.as_table().is_some_and(|b| b.contains_key("request")))
-        .map(|(name, _)| name.as_str())
+    bots.iter().find_map(|(name, bot)| {
+        let bot = bot.as_table()?;
+        TRUSTED_BOT_KEYS
+            .into_iter()
+            .find(|key| bot.contains_key(*key))
+            .map(|key| (name.as_str(), key))
+    })
 }
 
 fn builtin() -> Table {
@@ -324,9 +333,22 @@ mod tests {
             format!("{err:#}").contains("`bots.codex.request` can't be set in a repository"),
             "{err:#}"
         );
-        write(dir.path(), REPO_FILE, "bots.codex.enabled = false");
+        for key in [
+            "enabled = false",
+            "logins = []",
+            "outcome = []",
+            "ready = {}",
+        ] {
+            write(dir.path(), REPO_FILE, &format!("bots.codex.{key}"));
+            let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+            assert!(
+                format!("{err:#}").contains("can't be set in a repository"),
+                "{err:#}"
+            );
+        }
+        write(dir.path(), REPO_FILE, "bots.codex.split = []");
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
-        assert!(!config.bots["codex"].enabled);
+        assert!(config.bots["codex"].split.is_empty());
     }
 
     #[cfg(unix)]

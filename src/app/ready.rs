@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::Ctx;
 use super::status::{OpenThread, Progress, Snapshot, summarize};
-use crate::bots::Request;
+use crate::bots::{Request, State};
 use crate::forge::{Check, CheckState, Forge};
 
 /// Whether a pull request is ready to merge, and what it waits for.
@@ -91,10 +91,12 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let bots: Vec<BotReady> = required
         .into_iter()
         .map(|name| {
+            // A bot is never done without a result.
             let needed = streaks
                 .get(name)
                 .copied()
-                .unwrap_or(specs[name].ready.clean_streak);
+                .unwrap_or(specs[name].ready.clean_streak)
+                .max(1);
             let (state, passes, url) = took_part(name).map_or((Progress::Waiting, 0, None), |b| {
                 (b.state, b.passes, b.url.clone())
             });
@@ -104,7 +106,10 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
                 .any(|t| t.bot.as_deref() == Some(name));
             BotReady {
                 bot: name.to_owned(),
-                ready: passes >= needed && !open,
+                // A later error or quota for the head ends the streak.
+                ready: passes >= needed
+                    && matches!(state, Progress::Done(State::Clean | State::Findings))
+                    && !open,
                 state,
                 passes,
                 needed,
