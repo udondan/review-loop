@@ -1,0 +1,130 @@
+//! Whether a pull request is ready to merge: every required bot is done with
+//! its head, no review thread is open and every check passed.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Result, bail};
+use serde::Serialize;
+
+use super::Ctx;
+use super::status::{OpenThread, Progress, Snapshot, summarize};
+use crate::bots::Request;
+use crate::forge::{Check, CheckState, Forge};
+
+/// Whether a pull request is ready to merge, and what it waits for.
+#[derive(Debug, Serialize)]
+pub struct Readiness {
+    pub ready: bool,
+    pub head: String,
+    /// The required bots, by name.
+    pub bots: Vec<BotReady>,
+    pub open_threads: Vec<OpenThread>,
+    /// The checks that did not pass.
+    pub checks: Vec<Check>,
+}
+
+/// Whether a required bot is done with the head.
+#[derive(Debug, Serialize)]
+pub struct BotReady {
+    pub bot: String,
+    pub ready: bool,
+    pub state: Progress,
+    /// How many reviews of the head came to `clean` or `findings`.
+    pub passes: u32,
+    /// How many are needed.
+    pub needed: u32,
+    pub url: Option<String>,
+}
+
+/// What `ready` waits for, beyond the configuration.
+#[derive(Debug, Default)]
+pub struct Options<'a> {
+    /// The required bots. Default: the configured ones.
+    pub bots: &'a [String],
+    /// How many reviews of the head each named bot needs.
+    pub clean_streak: &'a [(String, u32)],
+}
+
+/// Whether the pull request is ready to merge. It never is while no bot is
+/// required.
+pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
+    let specs = &ctx.config.bots;
+    let named = options
+        .bots
+        .iter()
+        .chain(options.clean_streak.iter().map(|(bot, _)| bot));
+    for name in named {
+        if !specs.get(name).is_some_and(|s| s.enabled) {
+            bail!("unknown bot {name}");
+        }
+    }
+    let snapshot = Snapshot::read(ctx).await?;
+    let checks = ctx.forge.checks(ctx.pr, &snapshot.pull.head).await?;
+    let status = summarize(specs, &snapshot);
+    let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
+
+    let mut required: Vec<&str> = if options.bots.is_empty() {
+        specs
+            .iter()
+            .filter(|(name, spec)| {
+                spec.enabled
+                    && spec.ready.required.unwrap_or_else(|| {
+                        // rlp can only wait for results it can read.
+                        spec.request != Request::Off
+                            && !spec.outcome.is_empty()
+                            && took_part(name).is_some()
+                    })
+            })
+            .map(|(name, _)| name.as_str())
+            .collect()
+    } else {
+        options.bots.iter().map(String::as_str).collect()
+    };
+    required.sort_unstable();
+    required.dedup();
+    let streaks: BTreeMap<&str, u32> = options
+        .clean_streak
+        .iter()
+        .map(|(bot, n)| (bot.as_str(), *n))
+        .collect();
+
+    let bots: Vec<BotReady> = required
+        .into_iter()
+        .map(|name| {
+            let needed = streaks
+                .get(name)
+                .copied()
+                .unwrap_or(specs[name].ready.clean_streak);
+            let (state, passes, url) = took_part(name).map_or((Progress::Waiting, 0, None), |b| {
+                (b.state, b.passes, b.url.clone())
+            });
+            let open = status
+                .open_threads
+                .iter()
+                .any(|t| t.bot.as_deref() == Some(name));
+            BotReady {
+                bot: name.to_owned(),
+                ready: passes >= needed && !open,
+                state,
+                passes,
+                needed,
+                url,
+            }
+        })
+        .collect();
+    let checks: Vec<Check> = checks
+        .into_iter()
+        .filter(|c| c.state != CheckState::Success)
+        .collect();
+    Ok(Readiness {
+        // Without a bot, nothing has reviewed the pull request yet.
+        ready: !bots.is_empty()
+            && bots.iter().all(|b| b.ready)
+            && status.open_threads.is_empty()
+            && checks.is_empty(),
+        head: status.head,
+        bots,
+        open_threads: status.open_threads,
+        checks,
+    })
+}

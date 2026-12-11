@@ -106,12 +106,28 @@ impl Setup {
 
     /// Runs `rlp` with `args` and returns what it printed.
     pub async fn run(&self, args: &[&str]) -> anyhow::Result<String> {
+        let (result, out) = self.run_out(args).await;
+        result.map(|()| out)
+    }
+
+    /// Runs `rlp` with `args` and returns its result and what it printed,
+    /// also on an error.
+    pub async fn run_out(&self, args: &[&str]) -> (anyhow::Result<()>, String) {
         let config = self.dir.path().join("config.toml");
         let mut cli_args = vec!["rlp", "--config", config.to_str().unwrap()];
         cli_args.extend_from_slice(args);
-        let cli = Cli::try_parse_from(cli_args)?;
         let mut out = Vec::new();
-        cli::execute(&cli, &self.env(), &mut out).await?;
-        Ok(String::from_utf8(out).unwrap())
+        let result = match Cli::try_parse_from(cli_args) {
+            Ok(cli) => cli::execute(&cli, &self.env(), &mut out).await,
+            Err(err) => Err(err.into()),
+        };
+        (result, String::from_utf8(out).unwrap())
+    }
+
+    /// Adds `text` to the configuration.
+    pub fn configure(&self, text: &str) {
+        let file = self.dir.path().join("config.toml");
+        let config = fs::read_to_string(&file).unwrap();
+        fs::write(file, config + text).unwrap();
     }
 }

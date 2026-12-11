@@ -4,7 +4,7 @@ mod common;
 
 use common::threads_page;
 use review_loop::forge::github::GitHub;
-use review_loop::forge::{Forge, Pull};
+use review_loop::forge::{Check, CheckState, Forge, Pull};
 use review_loop::pr_ref::PrRef;
 use serde_json::{Value, json};
 use wiremock::matchers::{
@@ -181,6 +181,82 @@ async fn writes_replies_and_resolves() {
     github.reply_in_thread(&pr(), 5, "reply").await.unwrap();
     github.post_comment(&pr(), "comment").await.unwrap();
     github.resolve_thread("T1").await.unwrap();
+}
+
+fn run(n: usize, status: &str, conclusion: Option<&str>) -> Value {
+    json!({ "name": format!("run-{n}"), "status": status, "conclusion": conclusion,
+            "html_url": format!("https://github.com/octo/repo/runs/{n}") })
+}
+
+/// Check runs over two pages and commit statuses, in every state.
+#[tokio::test]
+async fn reads_the_checks_of_a_commit() {
+    let (server, github) = setup().await;
+    let base = "/repos/octo/repo/commits/abc/";
+    let full: Vec<Value> = (0..100)
+        .map(|n| run(n, "completed", Some("success")))
+        .collect();
+    let rest = json!([
+        run(100, "completed", Some("neutral")),
+        run(101, "completed", Some("skipped")),
+        run(102, "completed", Some("failure")),
+        run(103, "completed", None),
+        run(104, "in_progress", None),
+    ]);
+    for (page, runs) in [("1", json!(full)), ("2", rest)] {
+        Mock::given(method("GET"))
+            .and(path(format!("{base}check-runs")))
+            .and(query_param("page", page))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "total_count": 105, "check_runs": runs })),
+            )
+            .mount(&server)
+            .await;
+    }
+    let statuses = json!([
+        { "context": "ok", "state": "success", "target_url": null },
+        { "context": "wait", "state": "pending", "target_url": "https://ci/2" },
+        { "context": "bad", "state": "error", "target_url": null },
+    ]);
+    Mock::given(method("GET"))
+        .and(path(format!("{base}status")))
+        .and(query_param("page", "1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "state": "pending", "statuses": statuses })),
+        )
+        .mount(&server)
+        .await;
+    let checks = github.checks(&pr(), "abc").await.unwrap();
+    assert_eq!(checks.len(), 108);
+    let states: Vec<CheckState> = checks[99..].iter().map(|c| c.state).collect();
+    assert_eq!(
+        states,
+        [
+            CheckState::Success,
+            CheckState::Success,
+            CheckState::Success,
+            CheckState::Failure,
+            CheckState::Failure,
+            CheckState::Pending,
+            CheckState::Success,
+            CheckState::Pending,
+            CheckState::Failure,
+        ]
+    );
+    assert_eq!(
+        checks[105],
+        Check {
+            name: "ok".into(),
+            state: CheckState::Success,
+            url: None
+        }
+    );
+    assert_eq!(checks[106].url.as_deref(), Some("https://ci/2"));
+    let names: Vec<&str> = states[3..6].iter().map(|s| s.as_str()).collect();
+    assert_eq!(names, ["failure", "failure", "pending"]);
+    assert_eq!(checks[105].state.as_str(), "success");
 }
 
 #[tokio::test]

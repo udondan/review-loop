@@ -8,8 +8,9 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
+use crate::app::ready::Readiness;
 use crate::app::request::Asked;
-use crate::app::status::Status;
+use crate::app::status::{OpenThread, Status};
 use crate::app::{self, Checked, Ctx, FindingId};
 use crate::config::{Config, UserFile};
 use crate::forge::github::GitHub;
@@ -113,6 +114,20 @@ pub enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Check whether a pull request is ready to merge: every required bot is
+    /// done with its head, no review thread is open and every check passed.
+    /// Exits with 1 if it is not.
+    Ready {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+        /// The required bots, by name. Default: every bot that took part,
+        /// unless its configuration says otherwise.
+        #[arg(long, value_delimiter = ',')]
+        bot: Vec<String>,
+        /// How many reviews of the head a bot needs, as bot=n. Repeatable.
+        #[arg(long, value_parser = streak)]
+        clean_streak: Vec<(String, u32)>,
+    },
     /// List the recorded findings of a pull request.
     List {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
@@ -158,7 +173,8 @@ impl Env {
 
 /// Parses `args` (with the program name first) and runs the command.
 ///
-/// Returns the exit code: 0 on success, 2 for invalid arguments and errors.
+/// Returns the exit code: 0 on success, 1 if `ready` finds the pull request
+/// not ready, 2 for invalid arguments and errors.
 pub fn run<I, T>(args: I) -> u8
 where
     I: IntoIterator<Item = T>,
@@ -181,6 +197,7 @@ where
         });
     match result {
         Ok(()) => 0,
+        Err(err) if err.is::<NotReady>() => 1,
         Err(err) => {
             eprintln!("rlp: {err:#}");
             2
@@ -207,13 +224,33 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
         Command::Status { pr } => {
             let forge = github(env, &config).await?;
             let status = app::status::status(&ctx(&forge, &store, &config, pr)).await?;
-            return print_status(&status, cli.json, out);
+            print_status(&status, cli.json, out)?;
+            (pr, None)
+        }
+        Command::Ready {
+            pr,
+            bot,
+            clean_streak,
+        } => {
+            let forge = github(env, &config).await?;
+            let ctx = ctx(&forge, &store, &config, pr);
+            let options = app::ready::Options {
+                bots: bot,
+                clean_streak,
+            };
+            let readiness = app::ready::ready(&ctx, &options).await?;
+            print_readiness(&readiness, cli.json, out)?;
+            if !readiness.ready {
+                return Err(NotReady.into());
+            }
+            (pr, None)
         }
         Command::Request { pr, bot, dry_run } => {
             let forge = github(env, &config).await?;
             let ctx = ctx(&forge, &store, &config, pr);
             let asked = app::request::request(&ctx, bot, *dry_run).await?;
-            return print_asked(&asked, cli.json, out);
+            print_asked(&asked, cli.json, out)?;
+            (pr, None)
         }
         Command::Check { pr, ids, dry_run } => {
             let llm = templates::backend(&config.llm)?;
@@ -228,7 +265,8 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
             if let Some(warning) = &report.warning {
                 eprintln!("rlp: warning: {}", one_line(warning));
             }
-            return print_checked(&report.checked, *dry_run, cli.json, out);
+            print_checked(&report.checked, *dry_run, cli.json, out)?;
+            (pr, None)
         }
         Command::Reject {
             pr,
@@ -243,23 +281,25 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
             };
             let forge = github(env, &config).await?;
             let entry = app::reject(&ctx(&forge, &store, &config, pr), *id, &reason).await?;
-            (pr, vec![entry])
+            (pr, Some(vec![entry]))
         }
         Command::Fixed { pr, id, sha, note } => {
             let forge = github(env, &config).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            (
-                pr,
-                vec![app::fixed(&ctx, *id, sha.as_deref(), note.as_deref()).await?],
-            )
+            let entry = app::fixed(&ctx, *id, sha.as_deref(), note.as_deref()).await?;
+            (pr, Some(vec![entry]))
         }
         Command::Record { pr, ids, reason } => {
             let forge = github(env, &config).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            (pr, app::record(&ctx, ids, reason.as_deref()).await?)
+            (pr, Some(app::record(&ctx, ids, reason.as_deref()).await?))
         }
     };
-    print(&store.load(pr)?, Some(&entries), cli.json, out)
+    // The commands that record findings print the entries they wrote.
+    match entries {
+        Some(entries) => print(&store.load(pr)?, Some(&entries), cli.json, out),
+        None => Ok(()),
+    }
 }
 
 fn ctx<'a>(
@@ -372,7 +412,12 @@ fn print_status(status: &Status, json: bool, out: &mut dyn Write) -> Result<()> 
         let text = format!("BOT {} {} {url}", bot.bot, bot.state.as_str());
         writeln!(out, "{}", one_line(&text))?;
     }
-    for thread in &status.open_threads {
+    print_open(&status.open_threads, out)
+}
+
+/// Prints a line per open review thread.
+fn print_open(threads: &[OpenThread], out: &mut dyn Write) -> Result<()> {
+    for thread in threads {
         let who = thread
             .bot
             .as_deref()
@@ -386,6 +431,67 @@ fn print_status(status: &Status, json: bool, out: &mut dyn Write) -> Result<()> 
         );
         writeln!(out, "{}", one_line(&text))?;
     }
+    Ok(())
+}
+
+/// The pull request is not ready to merge; `ready` printed why.
+#[derive(Debug)]
+pub struct NotReady;
+
+impl std::fmt::Display for NotReady {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the pull request is not ready")
+    }
+}
+
+impl std::error::Error for NotReady {}
+
+/// Parses `bot=n`.
+fn streak(text: &str) -> Result<(String, u32), String> {
+    let (bot, n) = text
+        .split_once('=')
+        .ok_or_else(|| format!("expected bot=n, got {text:?}"))?;
+    let n = n.parse().map_err(|_| format!("not a count: {n:?}"))?;
+    Ok((bot.to_owned(), n))
+}
+
+/// Prints whether a pull request is ready: its head, a line per required
+/// bot, per open thread and per check that did not pass, then `READY` or
+/// `NOT_READY`.
+fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Result<()> {
+    if json {
+        writeln!(out, "{}", serde_json::to_string(readiness)?)?;
+        return Ok(());
+    }
+    writeln!(out, "HEAD {}", one_line(&readiness.head))?;
+    for bot in &readiness.bots {
+        let text = format!(
+            "BOT {} {} {} {}/{} {}",
+            bot.bot,
+            if bot.ready { "ready" } else { "waiting" },
+            bot.state.as_str(),
+            bot.passes,
+            bot.needed,
+            bot.url.as_deref().unwrap_or("-")
+        );
+        writeln!(out, "{}", one_line(&text))?;
+    }
+    print_open(&readiness.open_threads, out)?;
+    for check in &readiness.checks {
+        let text = format!(
+            "CHECK {} {} {}",
+            check.state.as_str(),
+            check.name,
+            check.url.as_deref().unwrap_or("-")
+        );
+        writeln!(out, "{}", one_line(&text))?;
+    }
+    let verdict = if readiness.ready {
+        "READY"
+    } else {
+        "NOT_READY"
+    };
+    writeln!(out, "{verdict}")?;
     Ok(())
 }
 

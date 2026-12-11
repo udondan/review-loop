@@ -52,6 +52,35 @@ pub struct BotSpec {
     /// How `rlp request` asks the bot for a review.
     #[serde(default)]
     pub request: Request,
+    /// When `rlp ready` counts the bot as done.
+    #[serde(default)]
+    pub ready: Ready,
+}
+
+/// When `rlp ready` counts a bot as done.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ready {
+    /// Whether `ready` waits for the bot. Default: if it took part in the
+    /// pull request, its adapter describes its results and its request mode
+    /// is not `off`.
+    pub required: Option<bool>,
+    /// How many reviews of the head must come to `clean` or `findings`.
+    #[serde(default = "one")]
+    pub clean_streak: u32,
+}
+
+impl Default for Ready {
+    fn default() -> Self {
+        Self {
+            required: None,
+            clean_streak: one(),
+        }
+    }
+}
+
+fn one() -> u32 {
+    1
 }
 
 fn enabled() -> bool {

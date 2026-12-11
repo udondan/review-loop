@@ -185,10 +185,10 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
     assert_eq!(
         json["bots"],
         json!([
-            { "bot": "coderabbit", "state": "unknown", "url": null },
-            { "bot": "codex", "state": "clean", "url": url(12) },
-            { "bot": "cubic", "state": "unknown", "url": null },
-            { "bot": "sourcery", "state": "findings", "url": url(22) },
+            { "bot": "coderabbit", "state": "unknown", "url": null, "passes": 0 },
+            { "bot": "codex", "state": "clean", "url": url(12), "passes": 2 },
+            { "bot": "cubic", "state": "unknown", "url": null, "passes": 0 },
+            { "bot": "sourcery", "state": "findings", "url": url(22), "passes": 1 },
         ])
     );
     assert_eq!(
