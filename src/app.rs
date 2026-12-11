@@ -359,7 +359,10 @@ async fn to_check<F: Forge>(
     let comments = ctx.forge.issue_comments(ctx.pr).await?;
     if !ids.is_empty() {
         let mut findings = Vec::new();
-        for &id in ids {
+        for (i, &id) in ids.iter().enumerate() {
+            if ids[..i].contains(&id) {
+                continue;
+            }
             not_in(entries, id)?;
             let thread = threads
                 .iter()

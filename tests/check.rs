@@ -109,7 +109,7 @@ async fn start(llm: &str) -> (MockServer, Setup) {
     }
     let codex = "chatgpt-codex-connector";
     let threads = json!([
-        thread(1, false, codex, "P2:  bug   HERE"),
+        thread(1, false, codex, "<!-- v2 -->**P2**  Bug\n here."),
         thread(2, false, codex, "The client has no timeout."),
         thread(3, true, codex, "Bug here."),
         thread(4, false, "someone", "Bug here."),
@@ -130,7 +130,7 @@ async fn start(llm: &str) -> (MockServer, Setup) {
                 "chatgpt-codex-connector[bot]",
                 "Codex Review: Didn't find any major issues."
             ),
-            issue_comment(8, "coderabbitai[bot]", "P2 - Bug here!"),
+            issue_comment(8, "coderabbitai[bot]", "**p2** BUG here. <!-- x -->"),
             issue_comment(9, "someone", "Bug here."),
         ])))
         .mount(&server)
@@ -274,7 +274,10 @@ async fn a_dry_run_writes_nothing() {
     assert_eq!(lines[1]["url"], url(2));
     assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap().len(), 4);
 
-    let out = setup.run(&["check", PR, "--dry-run", "2"]).await.unwrap();
+    let out = setup
+        .run(&["check", PR, "--dry-run", "2", "2"])
+        .await
+        .unwrap();
     assert_eq!(out, "WOULD_REPEAT 2 src/lib.rs:2 same as 101: Has one.\n");
 }
 

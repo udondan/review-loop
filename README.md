@@ -46,7 +46,7 @@ that links to it.
 
 `check` compares findings with the rejected findings of the same pull
 request. Without a language model, a finding repeats one with the same text,
-ignoring case, markup and HTML comments. With a model configured in `[llm]`,
+ignoring case, spacing and HTML comments. With a model configured in `[llm]`,
 the other findings are compared by meaning in one call; only answers the model
 is certain about count. If the model fails, `check` warns and treats them as
 new.
