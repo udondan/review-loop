@@ -22,3 +22,8 @@ state = "clean"
 in = "reviews"
 when = { body_regex = "^Hey - I've found \\d+ issues?" }
 state = "findings"
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "@sourcery-ai review"

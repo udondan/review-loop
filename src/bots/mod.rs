@@ -5,6 +5,7 @@
 
 mod condition;
 mod outcome;
+mod request;
 mod split;
 
 use std::collections::BTreeMap;
@@ -13,6 +14,7 @@ use serde::Deserialize;
 
 pub use condition::{Condition, Pattern};
 pub use outcome::{Outcome, State, Verdict};
+pub use request::Request;
 pub use split::{Groups, Item, Part, Place, Split};
 
 /// The built-in adapters, by name.
@@ -47,6 +49,9 @@ pub struct BotSpec {
     /// The comments and reviews that report what a review came to.
     #[serde(default)]
     pub outcome: Vec<Outcome>,
+    /// How `rlp request` asks the bot for a review.
+    #[serde(default)]
+    pub request: Request,
 }
 
 fn enabled() -> bool {
@@ -101,7 +106,7 @@ impl BotSpec {
     }
 }
 
-fn strip_bot_suffix(login: &str) -> &str {
+pub(crate) fn strip_bot_suffix(login: &str) -> &str {
     login.strip_suffix("[bot]").unwrap_or(login)
 }
 

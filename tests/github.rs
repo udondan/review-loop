@@ -3,8 +3,8 @@
 mod common;
 
 use common::threads_page;
-use review_loop::forge::Forge;
 use review_loop::forge::github::GitHub;
+use review_loop::forge::{Forge, Pull};
 use review_loop::pr_ref::PrRef;
 use serde_json::{Value, json};
 use wiremock::matchers::{
@@ -106,7 +106,11 @@ async fn reads_user_and_head() {
         .await;
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "head": { "sha": "abc" } })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "head": { "sha": "abc" },
+            "labels": [{ "name": "bug" }],
+            "requested_reviewers": [{ "login": "rev[bot]" }],
+        })))
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -117,7 +121,14 @@ async fn reads_user_and_head() {
         .mount(&server)
         .await;
     assert_eq!(github.current_user().await.unwrap(), "me");
-    assert_eq!(github.head_sha(&pr()).await.unwrap(), "abc");
+    assert_eq!(
+        github.pull(&pr()).await.unwrap(),
+        Pull {
+            head: "abc".to_owned(),
+            labels: vec!["bug".to_owned()],
+            reviewers: vec!["rev[bot]".to_owned()],
+        }
+    );
     assert_eq!(
         github.commit_time(&pr(), "abc").await.unwrap().to_string(),
         "2026-12-11T12:00:00Z"
@@ -151,6 +162,22 @@ async fn writes_replies_and_resolves() {
         .expect(1)
         .mount(&server)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/pulls/7/requested_reviewers"))
+        .and(body_partial_json(json!({ "reviewers": ["rev[bot]"] })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "number": 7 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/labels"))
+        .and(body_partial_json(json!({ "labels": ["review"] })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{ "name": "review" }])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    github.request_reviewer(&pr(), "rev[bot]").await.unwrap();
+    github.add_label(&pr(), "review").await.unwrap();
     github.reply_in_thread(&pr(), 5, "reply").await.unwrap();
     github.post_comment(&pr(), "comment").await.unwrap();
     github.resolve_thread("T1").await.unwrap();
@@ -197,7 +224,7 @@ async fn reports_errors() {
         "GitHub refused to read the current user: 401 Unauthorized: Bad credentials"
     );
     assert_eq!(
-        err(github.head_sha(&pr()).await),
+        err(github.pull(&pr()).await),
         "GitHub refused to read octo/repo#7: 502 Bad Gateway: no message"
     );
     assert!(

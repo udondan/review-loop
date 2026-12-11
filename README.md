@@ -41,6 +41,11 @@ rlp list <url> --json       # the same as JSON lines
 # What each bot came to for the head of the pull request, and the open
 # review threads. With --json, one JSON object.
 rlp status owner/repo#123
+
+# Ask the bots for a review of the head, for example after a push. Prints
+# REQUESTED, SKIPPED or, with --dry-run, WOULD_REQUEST for each bot.
+rlp request owner/repo#123
+rlp request owner/repo#123 --bot codex,sourcery --dry-run
 ```
 
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
@@ -66,6 +71,13 @@ open review thread. The state is the bot's latest result for the head:
 describe its results. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
 
+`request` asks every bot that took part, or the bots given with `--bot`, the
+way `[bots.<name>.request]` says. It skips a bot that reviews every push by
+itself (mode `auto`, the default), that is turned off (`off`), whose result
+for the head is `clean` or `findings`, or that was already asked: by the same
+comment since the head was committed, as a pending reviewer, or with the
+label on the pull request.
+
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
 
@@ -79,8 +91,8 @@ key by key:
    Linux, `~/Library/Application Support/review-loop` on macOS), or the file
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
-   set `bots` and `replies`, so a repository can't choose the command that
-   prints your token.
+   set `bots` and `replies`, and not `request` of a bot, so a repository
+   can't choose the command that prints your token or what `request` writes.
 
 ```toml
 [forge.github]
@@ -150,6 +162,16 @@ in = "issue_comments"
 when = { body_regex = "No issues found" }
 state = "clean"
 commit = 'Reviewed commit: (?P<commit>[0-9a-f]+)'
+
+# How `request` asks the bot for a review. mode is auto (default: it reviews
+# every push by itself), off, comment, reviewer or label.
+[bots.my-reviewer.request]
+mode = "comment"
+comment = "@my-reviewer review"
+# mode = "reviewer"
+# reviewer = "my-reviewer[bot]"
+# mode = "label"
+# label = "review"
 ```
 
 The built-in bots are defined in

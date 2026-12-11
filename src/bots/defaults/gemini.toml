@@ -7,3 +7,8 @@ not_finding = { any = [
   { body_regex = "(?i)reached your daily quota limit" },
   { body_regex = "(?i)^> \\[!WARNING\\]" },
 ] }
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "/gemini review"

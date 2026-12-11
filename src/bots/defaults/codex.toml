@@ -35,3 +35,8 @@ state = "quota"
 in = "issue_comments"
 when = { body_regex = "Codex Review: Something went wrong" }
 state = "error"
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "@codex review"
