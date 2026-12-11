@@ -8,9 +8,10 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
-use crate::app::{self, Ctx};
+use crate::app::{self, Checked, Ctx};
 use crate::config::{Config, UserFile};
 use crate::forge::github::GitHub;
+use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
 
@@ -76,6 +77,18 @@ pub enum Command {
         /// The reason. Default for a review thread: your last reply in it.
         #[arg(long)]
         reason: Option<String>,
+    },
+    /// Find the findings that repeat a rejected one, answer them like it,
+    /// resolve and record them.
+    Check {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+        /// The findings. Default: the open findings of bots that are not
+        /// recorded yet.
+        ids: Vec<u64>,
+        /// Only report what would happen; write nothing.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// List the recorded findings of a pull request.
     List {
@@ -168,6 +181,21 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     });
     let (pr, entries) = match command {
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
+        Command::Check { pr, ids, dry_run } => {
+            let llm = templates::backend(&config.llm)?;
+            let forge = github(env, &config).await?;
+            let report = app::check(
+                &ctx(&forge, &store, &config, pr),
+                llm.as_ref(),
+                ids,
+                *dry_run,
+            )
+            .await?;
+            if let Some(warning) = &report.warning {
+                eprintln!("rlp: warning: {}", one_line(warning));
+            }
+            return print_checked(&report.checked, *dry_run, cli.json, out);
+        }
         Command::Reject {
             pr,
             id,
@@ -253,11 +281,67 @@ fn print(all: &[Entry], shown: Option<&[Entry]>, json: bool, out: &mut dyn Write
     Ok(())
 }
 
-/// One line of text about an entry. Stored texts come from pull requests, so
-/// line breaks and control characters can't get through to the terminal.
+/// Prints the verdicts of `check`.
+fn print_checked(
+    checked: &[Checked],
+    dry_run: bool,
+    json: bool,
+    out: &mut dyn Write,
+) -> Result<()> {
+    #[derive(serde::Serialize)]
+    struct Line<'a> {
+        verdict: &'a str,
+        #[serde(flatten)]
+        checked: &'a Checked,
+    }
+    for checked in checked {
+        let verdict = match (&checked.same_as, dry_run) {
+            (None, _) => "NEW",
+            (Some(_), false) => "REPEAT",
+            (Some(_), true) => "WOULD_REPEAT",
+        };
+        if json {
+            let line = Line {
+                verdict: &verdict.to_lowercase(),
+                checked,
+            };
+            writeln!(out, "{}", serde_json::to_string(&line)?)?;
+            continue;
+        }
+        let head = format!(
+            "{verdict} {} {}",
+            checked.id,
+            location(checked.path.as_deref(), checked.line)
+        );
+        let text = match &checked.same_as {
+            Some(same_as) => format!(
+                "{head} same as {same_as}: {}",
+                checked.reason.as_deref().unwrap_or_default()
+            ),
+            None => head,
+        };
+        writeln!(out, "{}", one_line(&text))?;
+    }
+    Ok(())
+}
+
+fn location(path: Option<&str>, line: Option<u64>) -> String {
+    match (path, line) {
+        (Some(path), Some(line)) => format!("{path}:{line}"),
+        (Some(path), None) => path.to_owned(),
+        (None, _) => "-".to_owned(),
+    }
+}
+
+/// One line of text about an entry.
 fn describe(entries: &[Entry], entry: &Entry) -> String {
-    describe_raw(entries, entry)
-        .split_whitespace()
+    one_line(&describe_raw(entries, entry))
+}
+
+/// `text` on one line. Texts come from pull requests, so line breaks and
+/// control characters can't get through to the terminal.
+fn one_line(text: &str) -> String {
+    text.split_whitespace()
         .map(|word| word.replace(unsafe_char, "?"))
         .collect::<Vec<_>>()
         .join(" ")
@@ -270,11 +354,7 @@ fn unsafe_char(c: char) -> bool {
 }
 
 fn describe_raw(entries: &[Entry], entry: &Entry) -> String {
-    let location = match (&entry.path, entry.line) {
-        (Some(path), Some(line)) => format!("{path}:{line}"),
-        (Some(path), None) => path.clone(),
-        (None, _) => "-".to_owned(),
-    };
+    let location = location(entry.path.as_deref(), entry.line);
     let reason = |e: &Entry| e.reason.clone().unwrap_or_default();
     let head = format!("{} {location}", entry.id);
     match (entry.kind, &entry.same_as) {
