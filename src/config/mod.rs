@@ -35,6 +35,7 @@ pub struct Config {
     pub forge: ForgeConfig,
     pub llm: LlmConfig,
     pub replies: Replies,
+    pub watch: WatchConfig,
     pub bots: BTreeMap<String, BotSpec>,
 }
 
@@ -57,6 +58,16 @@ pub struct GitHubConfig {
     pub api_url: String,
     /// The command that prints a token, used when the environment has none.
     pub token_command: Vec<String>,
+}
+
+/// How `rlp watch` works.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchConfig {
+    /// The seconds between two polls.
+    pub interval_secs: u64,
+    /// Whether to ask the bots for a review of each head.
+    pub request: bool,
 }
 
 /// The language model that recognizes repeated findings by meaning.

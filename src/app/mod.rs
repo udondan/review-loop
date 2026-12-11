@@ -4,8 +4,9 @@ mod finding;
 pub mod ready;
 pub mod request;
 pub mod status;
+pub mod watch;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
@@ -265,6 +266,30 @@ pub async fn check<F: Forge, L: LlmBackend>(
 ) -> Result<Report> {
     let entries = ctx.store.load(ctx.pr)?;
     let findings = to_check(ctx, &entries, ids).await?;
+    check_findings(ctx, llm, &entries, &findings, dry_run).await
+}
+
+/// Like `check` without IDs, but skips the findings in `seen`.
+pub async fn check_new<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    seen: &BTreeSet<String>,
+    dry_run: bool,
+) -> Result<Report> {
+    let entries = ctx.store.load(ctx.pr)?;
+    let mut findings = to_check(ctx, &entries, &[]).await?;
+    findings.retain(|f| !seen.contains(&f.id()));
+    check_findings(ctx, llm, &entries, &findings, dry_run).await
+}
+
+/// Checks `findings` against the rejected ones among `entries`.
+async fn check_findings<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    entries: &[Entry],
+    findings: &[Finding],
+    dry_run: bool,
+) -> Result<Report> {
     let candidates: Vec<&Entry> = entries
         .iter()
         .filter(|e| {
@@ -274,7 +299,7 @@ pub async fn check<F: Forge, L: LlmBackend>(
 
     // The candidate each repeat repeats, and why.
     let mut repeats: BTreeMap<String, (&Entry, String)> = BTreeMap::new();
-    for finding in &findings {
+    for finding in findings {
         let text = normalize(finding.text());
         // An empty text says nothing, so it repeats nothing.
         let same = |c: &&&Entry| !text.is_empty() && normalize(&c.finding) == text;
@@ -307,7 +332,7 @@ pub async fn check<F: Forge, L: LlmBackend>(
     }
 
     let mut checked = Vec::new();
-    for finding in &findings {
+    for finding in findings {
         let comment = finding.comment();
         let (path, line) = finding.place();
         let id = finding.id();

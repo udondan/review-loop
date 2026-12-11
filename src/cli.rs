@@ -3,16 +3,19 @@
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
-use crate::app::ready::Readiness;
+use crate::app::ready::{BotReady, Readiness};
 use crate::app::request::Asked;
 use crate::app::status::{OpenThread, Status};
+use crate::app::watch::{End, Event};
 use crate::app::{self, Checked, Ctx, FindingId};
 use crate::config::{Config, UserFile};
+use crate::forge::Check;
 use crate::forge::github::GitHub;
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
@@ -128,11 +131,43 @@ pub enum Command {
         #[arg(long, value_parser = streak)]
         clean_streak: Vec<(String, u32)>,
     },
+    /// Watch a pull request until it is ready to merge, closed or the time is
+    /// up: answer findings that repeat rejected ones, ask the bots for
+    /// reviews if wanted and print a line for each change. Exits with 1 if it
+    /// does not get ready.
+    Watch(WatchArgs),
     /// List the recorded findings of a pull request.
     List {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
     },
+}
+
+/// The arguments of `watch`.
+#[derive(Debug, Args)]
+pub struct WatchArgs {
+    /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+    pub pr: PrRef,
+    /// The required bots, by name. Default: every bot that took part,
+    /// unless its configuration says otherwise.
+    #[arg(long, value_delimiter = ',')]
+    pub bot: Vec<String>,
+    /// How many reviews of the head a bot needs, as bot=n. Repeatable.
+    #[arg(long, value_parser = streak)]
+    pub clean_streak: Vec<(String, u32)>,
+    /// The seconds between two polls. Default: `watch.interval_secs`.
+    #[arg(long, value_name = "SECS")]
+    pub interval: Option<u64>,
+    /// Stop after this many seconds. Default: never.
+    #[arg(long, value_name = "SECS")]
+    pub timeout: Option<u64>,
+    /// Ask the bots for a review of each head, like `request`. Default:
+    /// `watch.request`.
+    #[arg(long)]
+    pub request: bool,
+    /// Only report what would happen; write nothing.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// What a command needs from its surroundings.
@@ -245,6 +280,10 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
             }
             (pr, None)
         }
+        Command::Watch(args) => {
+            let forge = github(env, &config).await?;
+            return watch(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await;
+        }
         Command::Request { pr, bot, dry_run } => {
             let forge = github(env, &config).await?;
             let ctx = ctx(&forge, &store, &config, pr);
@@ -299,6 +338,33 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     match entries {
         Some(entries) => print(&store.load(pr)?, Some(&entries), cli.json, out),
         None => Ok(()),
+    }
+}
+
+/// Watches a pull request until it is ready; fails with [`NotReady`] if it
+/// does not get there.
+async fn watch(
+    args: &WatchArgs,
+    json: bool,
+    ctx: &Ctx<'_, GitHub>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let config = ctx.config;
+    let llm = templates::backend(&config.llm)?;
+    let options = app::watch::Options {
+        ready: app::ready::Options {
+            bots: &args.bot,
+            clean_streak: &args.clean_streak,
+        },
+        interval: Duration::from_secs(args.interval.unwrap_or(config.watch.interval_secs)),
+        timeout: args.timeout.map(Duration::from_secs),
+        request: args.request || config.watch.request,
+        dry_run: args.dry_run,
+    };
+    let mut emit = |event: &Event| print_event(event, json, &mut *out);
+    match app::watch::watch(ctx, llm.as_ref(), &options, &mut emit).await? {
+        End::Ready => Ok(()),
+        End::Closed | End::Timeout => Err(NotReady.into()),
     }
 }
 
@@ -382,21 +448,26 @@ fn print_checked(
             writeln!(out, "{}", serde_json::to_string(&line)?)?;
             continue;
         }
-        let head = format!(
-            "{verdict} {} {}",
-            checked.id,
-            location(checked.path.as_deref(), checked.line)
-        );
-        let text = match &checked.same_as {
-            Some(same_as) => format!(
-                "{head} same as {same_as}: {}",
-                checked.reason.as_deref().unwrap_or_default()
-            ),
-            None => head,
-        };
-        writeln!(out, "{}", one_line(&text))?;
+        writeln!(out, "{}", checked_line(verdict, checked))?;
     }
     Ok(())
+}
+
+/// A line about a finding that `check` looked at.
+fn checked_line(verdict: &str, checked: &Checked) -> String {
+    let head = format!(
+        "{verdict} {} {}",
+        checked.id,
+        location(checked.path.as_deref(), checked.line)
+    );
+    let text = match &checked.same_as {
+        Some(same_as) => format!(
+            "{head} same as {same_as}: {}",
+            checked.reason.as_deref().unwrap_or_default()
+        ),
+        None => head,
+    };
+    one_line(&text)
 }
 
 /// Prints the status of a pull request: its head, then a line per bot and
@@ -418,20 +489,23 @@ fn print_status(status: &Status, json: bool, out: &mut dyn Write) -> Result<()> 
 /// Prints a line per open review thread.
 fn print_open(threads: &[OpenThread], out: &mut dyn Write) -> Result<()> {
     for thread in threads {
-        let who = thread
-            .bot
-            .as_deref()
-            .or(thread.author.as_deref())
-            .unwrap_or("-");
-        let text = format!(
-            "OPEN {} {who} {} {}",
-            thread.id,
-            location(thread.path.as_deref(), thread.line),
-            thread.url
-        );
-        writeln!(out, "{}", one_line(&text))?;
+        writeln!(out, "{}", thread_line("OPEN", thread))?;
     }
     Ok(())
+}
+
+fn thread_line(what: &str, thread: &OpenThread) -> String {
+    let who = thread
+        .bot
+        .as_deref()
+        .or(thread.author.as_deref())
+        .unwrap_or("-");
+    one_line(&format!(
+        "{what} {} {who} {} {}",
+        thread.id,
+        location(thread.path.as_deref(), thread.line),
+        thread.url
+    ))
 }
 
 /// The pull request is not ready to merge; `ready` printed why.
@@ -465,26 +539,11 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
     }
     writeln!(out, "HEAD {}", one_line(&readiness.head))?;
     for bot in &readiness.bots {
-        let text = format!(
-            "BOT {} {} {} {}/{} {}",
-            bot.bot,
-            if bot.ready { "ready" } else { "waiting" },
-            bot.state.as_str(),
-            bot.passes,
-            bot.needed,
-            bot.url.as_deref().unwrap_or("-")
-        );
-        writeln!(out, "{}", one_line(&text))?;
+        writeln!(out, "{}", bot_line(bot))?;
     }
     print_open(&readiness.open_threads, out)?;
     for check in &readiness.checks {
-        let text = format!(
-            "CHECK {} {} {}",
-            check.state.as_str(),
-            check.name,
-            check.url.as_deref().unwrap_or("-")
-        );
-        writeln!(out, "{}", one_line(&text))?;
+        writeln!(out, "{}", check_line(check))?;
     }
     let verdict = if readiness.ready {
         "READY"
@@ -492,6 +551,55 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
         "NOT_READY"
     };
     writeln!(out, "{verdict}")?;
+    Ok(())
+}
+
+fn bot_line(bot: &BotReady) -> String {
+    one_line(&format!(
+        "BOT {} {} {} {}/{} {}",
+        bot.bot,
+        if bot.ready { "ready" } else { "waiting" },
+        bot.state.as_str(),
+        bot.passes,
+        bot.needed,
+        bot.url.as_deref().unwrap_or("-")
+    ))
+}
+
+fn check_line(check: &Check) -> String {
+    one_line(&format!(
+        "CHECK {} {} {}",
+        check.state.as_str(),
+        check.name,
+        check.url.as_deref().unwrap_or("-")
+    ))
+}
+
+/// Prints a line about something `watch` saw change.
+fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
+    let line = match event {
+        _ if json => serde_json::to_string(event)?,
+        Event::Head { sha } => one_line(&format!("HEAD {sha}")),
+        Event::Finding(checked) => format!(
+            "{} {}",
+            checked_line("FINDING", checked),
+            one_line(&checked.url)
+        ),
+        Event::Repeat(checked) => checked_line("REPEAT", checked),
+        Event::WouldRepeat(checked) => checked_line("WOULD_REPEAT", checked),
+        Event::Requested { bot, detail } => one_line(&format!("REQUESTED {bot} {detail}")),
+        Event::WouldRequest { bot, detail } => one_line(&format!("WOULD_REQUEST {bot} {detail}")),
+        Event::Bot(bot) => bot_line(bot),
+        Event::Thread(thread) => thread_line("THREAD", thread),
+        Event::Check(check) => check_line(check),
+        Event::Warning { message } => one_line(&format!("WARNING {message}")),
+        Event::Error { message } => one_line(&format!("ERROR {message}")),
+        Event::Ready => "READY".to_owned(),
+        Event::Closed => "CLOSED".to_owned(),
+        Event::Timeout => "TIMEOUT".to_owned(),
+    };
+    writeln!(out, "{line}")?;
+    out.flush()?;
     Ok(())
 }
 

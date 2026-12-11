@@ -51,6 +51,10 @@ rlp request owner/repo#123 --bot codex,sourcery --dry-run
 # exits with 0 or 1. With --json, one JSON object.
 rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
+
+# Watch the pull request until it is ready, closed or the time is up: answer
+# repeated findings, ask the bots for reviews and print a line per change.
+rlp watch owner/repo#123 --request --timeout 3600
 ```
 
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
@@ -95,6 +99,23 @@ ones given with `--bot`, or else every bot that took part, whose results
 changes that. Without a required bot, a pull request is never ready.
 `--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
 code 2 means an error.
+
+`watch` polls the pull request every `--interval` seconds (default
+`watch.interval_secs`, 60) and prints a line for each change: `HEAD <sha>`
+at the start and after a push, `FINDING <id> <path:line> <url>` for a new
+finding of a bot, `REPEAT` (or, with `--dry-run`, `WOULD_REPEAT`) like
+`check` for a finding it answered as a repeat, `REQUESTED` or
+`WOULD_REQUEST` like `request`, the `BOT` and `CHECK` lines of `ready` when
+they change (a check that passes again shows as `success`), `THREAD`, like
+`OPEN`, for a review thread a person opened, `WARNING` when the language
+model failed, and `ERROR` when a poll failed. It ends with `READY` (exit code
+0), `CLOSED` when the pull request was closed or merged, or `TIMEOUT` after
+`--timeout` seconds (both exit code 1). After five failed polls in a row it
+gives up with exit code 2. With `--request` (or `watch.request = true`), it
+asks each bot once for each head, like `request`; a bot that should review a
+head more than once (`clean_streak` above 1) has to do that by itself. It
+takes `--bot` and `--clean-streak` like `ready`. With `--json`, each line is
+a JSON object whose `event` says what it is.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
@@ -142,6 +163,11 @@ timeout_secs = 300
 # template = "command"
 # command = ["my-model", "--schema", "{schema}"]
 # output_pointer = ""
+
+[watch]
+interval_secs = 60
+# Ask the bots for a review of each head, like `rlp watch --request`.
+request = false
 
 [replies]
 rejected = "{reason}"

@@ -17,6 +17,12 @@ timeout_secs = 300
 command = []
 output_pointer = ""
 
+[watch]
+# The seconds between two polls of `rlp watch`.
+interval_secs = 60
+# Whether `rlp watch` asks the bots for a review of each head.
+request = false
+
 [replies]
 rejected = "{reason}"
 repeat = "Same as {url}: {reason}"

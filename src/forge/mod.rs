@@ -44,6 +44,8 @@ pub struct Pull {
     /// The logins of the users and bots that are asked for a review and
     /// have not given it yet.
     pub reviewers: Vec<String>,
+    /// Whether it is open: not closed or merged.
+    pub open: bool,
 }
 
 /// A check of a commit: a check run or a commit status.

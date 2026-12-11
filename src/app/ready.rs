@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::Ctx;
 use super::status::{OpenThread, Progress, Snapshot, summarize};
-use crate::bots::{Request, State};
+use crate::bots::{BotSpec, Request, State};
 use crate::forge::{Check, CheckState, Forge};
 
 /// Whether a pull request is ready to merge, and what it waits for.
@@ -45,19 +45,33 @@ pub struct Options<'a> {
     pub clean_streak: &'a [(String, u32)],
 }
 
-/// Whether the pull request is ready to merge. It never is while no bot is
-/// required.
-pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
-    let specs = &ctx.config.bots;
-    let named = options
-        .bots
-        .iter()
-        .chain(options.clean_streak.iter().map(|(bot, _)| bot));
-    for name in named {
+impl Options<'_> {
+    /// The bots named in the options.
+    pub fn names(&self) -> impl Iterator<Item = &String> {
+        self.bots
+            .iter()
+            .chain(self.clean_streak.iter().map(|(bot, _)| bot))
+    }
+}
+
+/// Fails unless every bot in `names` is configured and enabled.
+pub fn known<'a>(
+    specs: &BTreeMap<String, BotSpec>,
+    names: impl IntoIterator<Item = &'a String>,
+) -> Result<()> {
+    for name in names {
         if !specs.get(name).is_some_and(|s| s.enabled) {
             bail!("unknown bot {name}");
         }
     }
+    Ok(())
+}
+
+/// Whether the pull request is ready to merge. It never is while no bot is
+/// required.
+pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
+    let specs = &ctx.config.bots;
+    known(specs, options.names())?;
     let snapshot = Snapshot::read(ctx).await?;
     let checks = ctx.forge.checks(ctx.pr, &snapshot.pull.head).await?;
     let status = summarize(specs, &snapshot);

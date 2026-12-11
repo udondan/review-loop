@@ -1,0 +1,249 @@
+//! Watches a pull request until it is ready to merge, closed or the time is
+//! up: answers repeated findings, asks the bots for reviews and reports what
+//! changed.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use anyhow::Result;
+use serde::Serialize;
+use tokio::time::Instant;
+
+use super::ready::{self, BotReady};
+use super::request::{Asking, request_except};
+use super::status::{OpenThread, Progress};
+use super::{Checked, Ctx, check_new};
+use crate::forge::{Check, CheckState, Forge};
+use crate::matcher::LlmBackend;
+
+/// How many polls in a row may fail before `watch` gives up.
+pub const MAX_ERRORS: u32 = 5;
+
+/// How `watch` works.
+#[derive(Debug)]
+pub struct Options<'a> {
+    /// What the pull request must come to.
+    pub ready: ready::Options<'a>,
+    /// The time between two polls.
+    pub interval: Duration,
+    /// When to stop waiting. Default: never.
+    pub timeout: Option<Duration>,
+    /// Whether to ask the bots for reviews of each head.
+    pub request: bool,
+    /// Only report what would happen; write nothing.
+    pub dry_run: bool,
+}
+
+/// Something that changed on the pull request.
+#[derive(Debug, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+    /// The head of the pull request, at the start and when it changes.
+    Head {
+        sha: String,
+    },
+    /// A finding of a bot that repeats no rejected one.
+    Finding(Checked),
+    /// A finding that repeats a rejected one, answered like it.
+    Repeat(Checked),
+    /// A repeat that would be answered, without `dry_run`.
+    WouldRepeat(Checked),
+    /// A bot was asked for a review.
+    Requested {
+        bot: String,
+        detail: String,
+    },
+    /// A bot would be asked, without `dry_run`.
+    WouldRequest {
+        bot: String,
+        detail: String,
+    },
+    /// Where a required bot stands, when it changes.
+    Bot(BotReady),
+    /// A review thread that a person opened.
+    Thread(OpenThread),
+    /// A check, when its state changes.
+    Check(Check),
+    /// The language model failed.
+    Warning {
+        message: String,
+    },
+    /// A poll failed; `watch` tries again.
+    Error {
+        message: String,
+    },
+    Ready,
+    Closed,
+    Timeout,
+}
+
+/// Why `watch` stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    Ready,
+    Closed,
+    Timeout,
+}
+
+/// What `watch` reported so far.
+#[derive(Debug, Default)]
+struct Seen {
+    head: Option<String>,
+    findings: BTreeSet<String>,
+    /// The bots asked for a review of the head.
+    requested: BTreeSet<String>,
+    bots: BTreeMap<String, (bool, Progress, u32)>,
+    threads: BTreeSet<u64>,
+    /// The checks that did not pass, by name.
+    checks: BTreeMap<String, Check>,
+}
+
+/// Polls the pull request until it is ready, closed or `options.timeout` is
+/// up, and hands every change to `emit`. Gives up when [`MAX_ERRORS`] polls
+/// in a row fail.
+pub async fn watch<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    options: &Options<'_>,
+    emit: &mut dyn FnMut(&Event) -> Result<()>,
+) -> Result<End> {
+    ready::known(&ctx.config.bots, options.ready.names())?;
+    let start = Instant::now();
+    let mut seen = Seen::default();
+    let mut errors = 0;
+    loop {
+        match poll(ctx, llm, options, &mut seen, emit).await {
+            Ok(Some(end)) => return Ok(end),
+            Ok(None) => errors = 0,
+            Err(err) => {
+                errors += 1;
+                if errors >= MAX_ERRORS {
+                    return Err(err.context(format!("{errors} polls in a row failed")));
+                }
+                emit(&Event::Error {
+                    message: format!("{err:#}"),
+                })?;
+            }
+        }
+        if options.timeout.is_some_and(|t| start.elapsed() >= t) {
+            emit(&Event::Timeout)?;
+            return Ok(End::Timeout);
+        }
+        tokio::time::sleep(options.interval).await;
+    }
+}
+
+/// Looks at the pull request once; returns why to stop, if there is a reason.
+async fn poll<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    options: &Options<'_>,
+    seen: &mut Seen,
+    emit: &mut dyn FnMut(&Event) -> Result<()>,
+) -> Result<Option<End>> {
+    let pull = ctx.forge.pull(ctx.pr).await?;
+    if !pull.open {
+        emit(&Event::Closed)?;
+        return Ok(Some(End::Closed));
+    }
+    if seen.head.as_deref() != Some(pull.head.as_str()) {
+        emit(&Event::Head {
+            sha: pull.head.clone(),
+        })?;
+        seen.head = Some(pull.head);
+        seen.requested.clear();
+    }
+    findings(ctx, llm, options.dry_run, seen, emit).await?;
+    if options.request {
+        requests(ctx, options, seen, emit).await?;
+    }
+    let readiness = ready::ready(ctx, &options.ready).await?;
+    for bot in readiness.bots {
+        let now = (bot.ready, bot.state, bot.passes);
+        if seen.bots.insert(bot.bot.clone(), now) != Some(now) {
+            emit(&Event::Bot(bot))?;
+        }
+    }
+    for thread in readiness.open_threads {
+        // The threads of bots are findings.
+        if thread.bot.is_none() && seen.threads.insert(thread.id) {
+            emit(&Event::Thread(thread))?;
+        }
+    }
+    checks(readiness.checks, seen, emit)?;
+    if readiness.ready {
+        emit(&Event::Ready)?;
+        return Ok(Some(End::Ready));
+    }
+    Ok(None)
+}
+
+/// Checks the findings not seen yet.
+async fn findings<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    dry_run: bool,
+    seen: &mut Seen,
+    emit: &mut dyn FnMut(&Event) -> Result<()>,
+) -> Result<()> {
+    let report = check_new(ctx, llm, &seen.findings, dry_run).await?;
+    if let Some(message) = report.warning {
+        emit(&Event::Warning { message })?;
+    }
+    for checked in report.checked {
+        seen.findings.insert(checked.id.clone());
+        let event = match (&checked.same_as, dry_run) {
+            (None, _) => Event::Finding(checked),
+            (Some(_), false) => Event::Repeat(checked),
+            (Some(_), true) => Event::WouldRepeat(checked),
+        };
+        emit(&event)?;
+    }
+    Ok(())
+}
+
+/// Asks the bots that were not asked for the head yet.
+async fn requests<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    options: &Options<'_>,
+    seen: &mut Seen,
+    emit: &mut dyn FnMut(&Event) -> Result<()>,
+) -> Result<()> {
+    let asked = request_except(ctx, options.ready.bots, &seen.requested, options.dry_run).await?;
+    for asked in asked {
+        let (bot, detail) = (asked.bot.clone(), asked.detail);
+        let event = match asked.result {
+            Asking::Skipped => continue,
+            Asking::Requested => Event::Requested { bot, detail },
+            Asking::WouldRequest => Event::WouldRequest { bot, detail },
+        };
+        // Asked once for each head, even if it does not answer.
+        seen.requested.insert(asked.bot);
+        emit(&event)?;
+    }
+    Ok(())
+}
+
+/// Reports the checks that changed: `failed` are those that did not pass.
+fn checks(
+    failed: Vec<Check>,
+    seen: &mut Seen,
+    emit: &mut dyn FnMut(&Event) -> Result<()>,
+) -> Result<()> {
+    let checks: BTreeMap<String, Check> = failed.into_iter().map(|c| (c.name.clone(), c)).collect();
+    for (name, check) in &checks {
+        if seen.checks.get(name).map(|c| c.state) != Some(check.state) {
+            emit(&Event::Check(check.clone()))?;
+        }
+    }
+    for (name, check) in &seen.checks {
+        if !checks.contains_key(name) {
+            emit(&Event::Check(Check {
+                state: CheckState::Success,
+                ..check.clone()
+            }))?;
+        }
+    }
+    seen.checks = checks;
+    Ok(())
+}
