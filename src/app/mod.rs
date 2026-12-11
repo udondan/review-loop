@@ -1,19 +1,22 @@
 //! The commands that answer findings, independent of the forge.
 
-use std::collections::BTreeMap;
-use std::fmt;
-use std::str::FromStr;
+mod finding;
 
-use anyhow::{Context, Result, anyhow, bail};
+use std::collections::BTreeMap;
+
+use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 use serde::Serialize;
 
-use crate::bots::{Bots, CommentKind, Part, Place};
+use crate::bots::{Bots, CommentKind, Place};
 use crate::config::Config;
 use crate::forge::{Comment, Forge, Thread};
 use crate::matcher::{self, Candidate, FindingText, LlmBackend, MatchRequest, normalize};
 use crate::pr_ref::PrRef;
-use crate::store::{self, Entry, Kind, Source, Store, VERSION};
+use crate::store::{self, Entry, Kind, Store, VERSION};
+
+pub use finding::FindingId;
+use finding::{Finding, lookup, missing, part_of, parts};
 
 /// What a command works on.
 #[derive(Debug)]
@@ -22,112 +25,6 @@ pub struct Ctx<'a, F> {
     pub store: &'a Store,
     pub config: &'a Config,
     pub pr: &'a PrRef,
-}
-
-/// The ID of a finding: `<id>` for a review thread, by its first comment,
-/// or a comment on the conversation; `<id>.<n>` for the `n`th finding in a
-/// review or comment that holds several.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct FindingId {
-    pub comment: u64,
-    /// Counted from 1.
-    pub part: Option<usize>,
-}
-
-impl FromStr for FindingId {
-    type Err = String;
-
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let invalid = || format!("{text:?} is not a finding: use <id> or <id>.<n>");
-        let (comment, part) = match text.split_once('.') {
-            Some((comment, part)) => {
-                let part = part.parse().ok().filter(|&n| n > 0).ok_or_else(invalid)?;
-                (comment, Some(part))
-            }
-            None => (text, None),
-        };
-        let comment = comment.parse().map_err(|_| invalid())?;
-        Ok(Self { comment, part })
-    }
-}
-
-impl fmt::Display for FindingId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.part {
-            Some(n) => write!(f, "{}.{n}", self.comment),
-            None => write!(f, "{}", self.comment),
-        }
-    }
-}
-
-/// A finding on the pull request.
-#[derive(Debug, Clone)]
-enum Finding {
-    /// A review thread, found by its first comment.
-    Thread(Thread),
-    /// A comment on the conversation.
-    Comment(Comment),
-    /// One finding in a review or comment that holds several.
-    Part {
-        comment: Comment,
-        place: Place,
-        n: usize,
-        part: Part,
-    },
-}
-
-impl Finding {
-    fn comment(&self) -> &Comment {
-        match self {
-            Self::Thread(thread) => &thread.comments[0],
-            Self::Comment(comment) | Self::Part { comment, .. } => comment,
-        }
-    }
-
-    fn id(&self) -> String {
-        match self {
-            Self::Part { comment, n, .. } => format!("{}.{n}", comment.id),
-            _ => self.comment().id.to_string(),
-        }
-    }
-
-    fn text(&self) -> &str {
-        match self {
-            Self::Part { part, .. } => &part.text,
-            _ => &self.comment().body,
-        }
-    }
-
-    fn place(&self) -> (Option<String>, Option<u64>) {
-        match self {
-            Self::Thread(thread) => (thread.path.clone(), thread.line),
-            Self::Comment(_) => (None, None),
-            Self::Part { part, .. } => (part.path.clone(), part.line),
-        }
-    }
-}
-
-/// The findings in `comment` by the split rules of its bot, as `place`.
-fn parts(bots: Bots<'_>, comment: &Comment, place: Place) -> Vec<Finding> {
-    let Some((_, spec)) = comment.author.as_deref().and_then(|a| bots.identify(a)) else {
-        return Vec::new();
-    };
-    spec.parts(place, &comment.body)
-        .into_iter()
-        .zip(1..)
-        .map(|(part, n)| Finding::Part {
-            comment: comment.clone(),
-            place,
-            n,
-            part,
-        })
-        .collect()
-}
-
-/// The `n`th finding of the review or comment `id`.
-fn part_of(bots: Bots<'_>, comments: &[Comment], place: Place, id: FindingId) -> Option<Finding> {
-    let comment = comments.iter().find(|c| c.id == id.comment)?;
-    parts(bots, comment, place).into_iter().nth(id.part? - 1)
 }
 
 /// What a finding is answered with.
@@ -165,18 +62,6 @@ async fn find<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId) -> Result<Finding> {
     part_of(bots, &reviews, Place::Reviews, id).ok_or_else(|| missing(ctx.pr, id))
 }
 
-fn missing(pr: &PrRef, id: FindingId) -> anyhow::Error {
-    match id.part {
-        None => {
-            anyhow!("{pr} has no review thread that starts with comment {id} and no comment {id}")
-        }
-        Some(n) => anyhow!(
-            "{pr} has no comment or review {} with a finding {n}",
-            id.comment
-        ),
-    }
-}
-
 fn not_recorded(store: &Store, pr: &PrRef, id: FindingId) -> Result<()> {
     not_in(&store.load(pr)?, id)
 }
@@ -198,18 +83,7 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
     let bot = Bots::new(&config.bots)
         .identify(&author)
         .map(|(name, _)| name.to_owned());
-    let source = match finding {
-        Finding::Thread(_) => Source::Thread,
-        Finding::Comment(_)
-        | Finding::Part {
-            place: Place::IssueComments,
-            ..
-        } => Source::IssueComment,
-        Finding::Part {
-            place: Place::Reviews,
-            ..
-        } => Source::ReviewBody,
-    };
+    let source = finding.source();
     let (path, line) = finding.place();
     let (kind, reason, fixed_sha) = match answer {
         Answer::Rejected { reason } => (Kind::Rejected, Some(reason.to_owned()), None),
@@ -481,18 +355,7 @@ async fn to_check<F: Forge>(
                 continue;
             }
             not_in(entries, id)?;
-            let found = match id.part {
-                None => threads
-                    .iter()
-                    .find(|t| t.comments.first().is_some_and(|c| c.id == id.comment))
-                    .map(|t| Finding::Thread(t.clone()))
-                    .or_else(|| {
-                        let comment = comments.iter().find(|c| c.id == id.comment)?;
-                        Some(Finding::Comment(comment.clone()))
-                    }),
-                Some(_) => part_of(bots, &comments, Place::IssueComments, id)
-                    .or_else(|| part_of(bots, &reviews, Place::Reviews, id)),
-            };
+            let found = lookup(bots, &threads, &comments, &reviews, id);
             findings.push(found.ok_or_else(|| missing(ctx.pr, id))?);
         }
         return Ok(findings);
