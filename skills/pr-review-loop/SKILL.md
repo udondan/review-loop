@@ -87,7 +87,10 @@ the reason with `--reason`.
   done with the head, no review thread is open and every check passed. Never
   merge when it says `NOT_READY`, and merge the head it checked.
 - `rlp report owner/repo#123` lists every finding and how it was handled.
-  Show it to the user with the pull request link.
+  Its `OPEN` lines are findings of bots that nobody answered yet, such as a
+  finding in a comment on the conversation, which doesn't keep the pull
+  request from being ready: handle them before the merge. Show the report to
+  the user with the pull request link.
 
 ## Rules
 
