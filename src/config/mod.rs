@@ -104,8 +104,9 @@ impl Config {
         {
             if let Some(key) = repo.keys().find(|k| !REPO_KEYS.contains(&k.as_str())) {
                 bail!(
-                    "{}: `{key}` can't be set in a repository; only {} can",
+                    "{}: `{}` can't be set in a repository; only {} can",
                     path.display(),
+                    key.escape_debug(),
                     REPO_KEYS.join(" and ")
                 );
             }
@@ -250,6 +251,9 @@ mod tests {
                 "{err:#}"
             );
         }
+        write(dir.path(), REPO_FILE, "\"a\\u001bb\" = 1");
+        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("`a\\u{1b}b`"), "{err:#}");
         write(dir.path(), REPO_FILE, "bots.codex.enabled = false");
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
         assert!(!config.bots["codex"].enabled);
