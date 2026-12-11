@@ -215,7 +215,9 @@ async fn findings<F: Forge, L: LlmBackend>(
         if !failed || checked.same_as.is_some() {
             seen.findings.insert(checked.id.clone());
         }
-        if !seen.reported.insert(checked.id.clone()) {
+        // A finding the model recognizes later is reported again as a
+        // repeat.
+        if !seen.reported.insert(checked.id.clone()) && checked.same_as.is_none() {
             continue;
         }
         let event = match (&checked.same_as, dry_run) {

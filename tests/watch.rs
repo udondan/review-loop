@@ -250,6 +250,7 @@ async fn gives_up_after_failed_polls() {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(502))
+        .expect(5)
         .mount(&server)
         .await;
     let setup = Setup::new(&server.uri());
@@ -312,21 +313,19 @@ async fn reports_what_it_would_do() {
         "--interval",
         "1",
         "--timeout",
-        "2",
+        "3",
     ];
     let (result, text) = setup.run_out(&args).await;
     assert!(result.unwrap_err().is::<NotReady>());
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines[0], format!("HEAD {HEAD}"));
-    // The model is asked again on the next poll, which reports nothing new.
-    for i in [1, 6] {
-        assert!(
-            lines[i].starts_with("WARNING the language model failed"),
-            "{text}"
-        );
-    }
+    // The model is asked again on each poll, which reports nothing new.
+    let (warnings, rest): (Vec<&str>, Vec<&str>) = lines[1..]
+        .iter()
+        .partition(|l| l.starts_with("WARNING the language model failed"));
+    assert!(warnings.len() >= 2, "{text}");
     assert_eq!(
-        lines[2..6].join("\n") + "\n" + lines[7] + "\n",
+        rest.join("\n") + "\n",
         format!(
             "WOULD_REPEAT 31 src/lib.rs:31 same as 100: Not a bug.\n\
              FINDING 32 src/lib.rs:32 {}\n\
@@ -413,7 +412,7 @@ async fn answers_a_repeat_once_if_resolving_fails() {
         "--bot",
         "codex",
         "--timeout",
-        "2",
+        "3",
         "--interval",
         "1",
     ];
