@@ -1,0 +1,40 @@
+[tools]
+# The PR test workflow lints the workflows with these.
+actionlint = "1.7.12"
+# The runner's own shellcheck is older and reports differently. actionlint runs it over every `run:` block.
+shellcheck = "0.12.0"
+zizmor = "1.33.1"
+
+# The cargo tasks run with the latest stable Rust of rustup first in PATH, like
+# CI; see scripts/stable-toolchain.sh.
+[tasks.build]
+description = "Build the crate"
+run = "scripts/stable-toolchain.sh cargo build"
+
+[tasks.release]
+description = "Build the rlp binary in release mode"
+run = "scripts/stable-toolchain.sh cargo build --release"
+
+[tasks.run]
+description = "Run the rlp binary, with the arguments after --"
+run = "scripts/stable-toolchain.sh cargo run --"
+
+[tasks.test]
+description = "Run all tests"
+run = "scripts/stable-toolchain.sh cargo test"
+
+[tasks.lint]
+description = "Check the formatting and run clippy with warnings as errors"
+run = [
+  "scripts/stable-toolchain.sh cargo fmt --all -- --check",
+  "scripts/stable-toolchain.sh cargo clippy --all-targets -- -D warnings",
+]
+
+# Like the patch status of Codecov.
+[tasks.coverage]
+description = "Check that the tests cover every line changed against origin/main"
+run = ".githooks/pre-push"
+
+[tasks.hooks]
+description = "Install the git hooks that run the checks of CI"
+run = "scripts/install-hooks.sh"
