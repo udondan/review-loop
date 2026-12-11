@@ -100,9 +100,10 @@ impl Config {
         if let Some(user) = user {
             merge(&mut table, user);
         }
-        if let Some(path) = repo_file(cwd)
-            && let Some(repo) = read_repo(&path)?
+        if let Some(root) = repo_root(cwd)
+            && let Some(repo) = read_repo(&root)?
         {
+            let path = root.join(REPO_FILE);
             if let Some(key) = repo.keys().find(|k| !REPO_KEYS.contains(&k.as_str())) {
                 bail!(
                     "{}: `{}` can't be set in a repository; only {} can",
@@ -150,13 +151,19 @@ fn read(path: &Path, required: bool) -> Result<Option<Table>> {
     Ok(Some(table))
 }
 
-/// Reads the repository file. A repository can't point it at another file
-/// through a link, so its content never comes from outside the checkout.
-fn read_repo(path: &Path) -> Result<Option<Table>> {
-    if path.is_symlink() {
+/// Reads the configuration file of the repository at `root`. A repository
+/// can't point it, or its folder, elsewhere through a link, so its content
+/// never comes from outside the checkout.
+fn read_repo(root: &Path) -> Result<Option<Table>> {
+    let path = root.join(REPO_FILE);
+    let resolved = match path.canonicalize() {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        other => other.with_context(|| format!("can't read {}", path.display()))?,
+    };
+    if resolved != root.canonicalize()?.join(REPO_FILE) {
         bail!("{}: can't be a link", path.display());
     }
-    read(path, false)
+    read(&path, false)
 }
 
 fn read_limited(path: &Path) -> io::Result<String> {
@@ -171,10 +178,10 @@ fn read_limited(path: &Path) -> io::Result<String> {
 }
 
 /// The repository configuration file of the repository that contains `cwd`.
-fn repo_file(cwd: &Path) -> Option<PathBuf> {
+fn repo_root(cwd: &Path) -> Option<PathBuf> {
     cwd.ancestors()
         .find(|dir| dir.join(".git").exists())
-        .map(|root| root.join(REPO_FILE))
+        .map(Path::to_path_buf)
 }
 
 /// Merges `over` into `base`: tables merge key by key, other values replace.
@@ -267,6 +274,7 @@ mod tests {
     fn repository_may_only_set_bots_and_replies() {
         let dir = TempDir::new().unwrap();
         fs::create_dir(dir.path().join(".git")).unwrap();
+        assert!(Config::load(UserFile::Default(None), dir.path()).is_ok());
         for key in ["llm.template = \"command\"", "store.dir = \"/tmp\""] {
             write(dir.path(), REPO_FILE, key);
             let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
@@ -285,6 +293,13 @@ mod tests {
         let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("can't be a link"), "{err:#}");
         fs::remove_file(dir.path().join(REPO_FILE)).unwrap();
+        let outside = TempDir::new().unwrap();
+        write(outside.path(), "review-loop.toml", "replies.fixed = \"x\"");
+        fs::rename(dir.path().join(".github"), dir.path().join("old")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join(".github")).unwrap();
+        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("can't be a link"), "{err:#}");
+        fs::remove_file(dir.path().join(".github")).unwrap();
         write(dir.path(), REPO_FILE, "bots.codex.enabled = false");
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
         assert!(!config.bots["codex"].enabled);
