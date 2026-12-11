@@ -64,6 +64,10 @@ rlp ready owner/repo#123 --bot codex --clean-streak codex=2
 # Watch the pull request until it is ready, closed or the time is up: answer
 # repeated findings, ask the bots for reviews and print a line per change.
 rlp watch owner/repo#123 --request --timeout 3600
+
+# How the findings were handled, for example before or after the merge.
+# With --json, one JSON object.
+rlp report owner/repo#123
 ```
 
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
@@ -140,6 +144,12 @@ asks each bot once for each head, like `request`; a bot that should review a
 head more than once (`clean_streak` above 1) has to do that by itself. It
 takes `--bot` and `--clean-streak` like `ready`. With `--json`, each line is
 a JSON object whose `event` says what it is.
+
+`report` prints `PR <url> open|merged|closed`, with the merge commit of a
+merged pull request, then a line per recorded finding like `list`
+(`FIXED`, `REJECTED`, `REPEAT` or `RULE`), `OPEN <id> <bot> <path:line>
+<url>` for every open finding of a bot that is not recorded, and finally
+`TOTAL` with how many there are of each.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.

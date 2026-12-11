@@ -149,7 +149,7 @@ async fn answer_match<F: Forge>(
 /// The findings `check` looks at: `ids`, or every open finding of a bot that
 /// is not recorded. A comment or review that holds several findings stands
 /// for its parts.
-async fn to_check<F: Forge>(
+pub(super) async fn to_check<F: Forge>(
     ctx: &Ctx<'_, F>,
     entries: &[Entry],
     ids: &[FindingId],

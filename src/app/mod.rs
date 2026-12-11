@@ -4,6 +4,7 @@ mod check;
 mod finding;
 mod matching;
 pub mod ready;
+pub mod report;
 pub mod request;
 pub mod status;
 pub mod watch;
