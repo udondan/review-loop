@@ -1,6 +1,8 @@
 //! Asks the bots for a review of the head of a pull request.
 
-use anyhow::{Result, bail};
+use std::collections::BTreeSet;
+
+use anyhow::Result;
 use serde::Serialize;
 
 use super::Ctx;
@@ -37,8 +39,8 @@ impl Asking {
     }
 }
 
-/// Asks `bots`, by default every bot that took part, for a review of the
-/// head. A bot is skipped if it reviews by itself, has a result for the head
+/// Asks `bots`, by default every bot that took part or is required, for a
+/// review of the head. A bot is skipped if it reviews by itself, has a result for the head
 /// or was asked since the head was committed. With `dry_run`, nothing is
 /// written.
 pub async fn request<F: Forge>(
@@ -46,22 +48,36 @@ pub async fn request<F: Forge>(
     bots: &[String],
     dry_run: bool,
 ) -> Result<Vec<Asked>> {
+    request_except(ctx, bots, &BTreeSet::new(), dry_run).await
+}
+
+/// Like `request`, but leaves out the bots in `except`.
+pub async fn request_except<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    bots: &[String],
+    except: &BTreeSet<String>,
+    dry_run: bool,
+) -> Result<Vec<Asked>> {
     let specs = &ctx.config.bots;
-    for name in bots {
-        if !specs.get(name).is_some_and(|s| s.enabled) {
-            bail!("unknown bot {name}");
-        }
-    }
+    super::ready::known(specs, bots)?;
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(specs, &snapshot);
     let mut names: Vec<&str> = if bots.is_empty() {
-        status.bots.iter().map(|b| b.bot.as_str()).collect()
+        // The bots that took part, and those `ready` waits for in any case.
+        let required = specs
+            .iter()
+            .filter(|(_, spec)| spec.enabled && spec.ready.required == Some(true))
+            .map(|(name, _)| name.as_str());
+        let mut names: Vec<&str> = status.bots.iter().map(|b| b.bot.as_str()).collect();
+        names.extend(required);
+        names.sort_unstable();
+        names
     } else {
         bots.iter().map(String::as_str).collect()
     };
     // A bot named twice is asked once.
-    let mut seen = std::collections::BTreeSet::new();
-    names.retain(|name| seen.insert(*name));
+    let mut seen = BTreeSet::new();
+    names.retain(|name| !except.contains(*name) && seen.insert(*name));
     let mut asked = Vec::new();
     for name in names {
         let spec = &specs[name];

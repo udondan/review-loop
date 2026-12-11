@@ -278,6 +278,7 @@ struct PullRequest {
     labels: Vec<Label>,
     #[serde(default)]
     requested_reviewers: Vec<Login>,
+    state: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -405,6 +406,7 @@ impl Forge for GitHub {
                 .into_iter()
                 .map(|r| r.login)
                 .collect(),
+            open: pull.state.as_deref() != Some("closed"),
         })
     }
 

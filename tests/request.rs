@@ -145,6 +145,22 @@ async fn asks_the_bots_that_took_part() {
     assert_eq!(done, expected("REQUESTED"));
 }
 
+/// A bot configured as required is asked, even if it did not take part yet.
+#[tokio::test]
+async fn asks_the_required_bots() {
+    let server = serve(0).await;
+    let setup = setup(&server);
+    setup.configure("bots.gemini.ready.required = true\n");
+    let out = setup
+        .run(&["request", "octo/repo#7", "--dry-run"])
+        .await
+        .unwrap();
+    assert!(
+        out.contains("\nWOULD_REQUEST gemini comment /gemini review\n"),
+        "{out}"
+    );
+}
+
 /// `--bot` names the bots, also ones that did not take part yet.
 #[tokio::test]
 async fn asks_the_named_bots() {
