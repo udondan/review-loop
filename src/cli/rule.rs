@@ -170,7 +170,13 @@ fn promoted(store: &Store, args: &PromoteArgs) -> Result<Rule> {
         bail!("can't find the finding that {finding} repeats");
     };
     let reason = root.reason.clone().unwrap_or_default();
-    let bot = if *any_bot { None } else { root.bot.clone() };
+    let bot = if *any_bot || only.bot.is_some() {
+        None
+    } else if root.bot.is_none() {
+        bail!("finding {finding} is not of a known bot: name one with --bot, or use --any-bot");
+    } else {
+        root.bot.clone()
+    };
     Ok(Rule {
         id: id.to_owned(),
         description: description.clone().unwrap_or_else(|| reason.clone()),

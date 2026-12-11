@@ -42,6 +42,10 @@ fn setup() -> Setup {
         entry("3", Kind::Fixed, None, None),
         entry("4", Kind::Rejected, None, Some("old")),
         entry("5", Kind::Rejected, Some("9"), None),
+        Entry {
+            bot: None,
+            ..entry("7", Kind::Rejected, None, None)
+        },
     ] {
         store.append(&pr, &e).unwrap();
     }
@@ -191,12 +195,21 @@ async fn promotes_rejected_findings() {
         .await
         .unwrap();
     assert_eq!(out, "RULE third user sourcery -: Reason 1.\n");
+    let out = setup
+        .run(&["rule", "promote", PR, "7", "fourth", "--any-bot"])
+        .await
+        .unwrap();
+    assert_eq!(out, "RULE fourth user - -: Reason 7.\n");
 
     for (id, message) in [
         ("3", "finding 3 is not a rejected finding of its own"),
         ("4", "finding 4 is not a rejected finding of its own"),
         ("5", "can't find the finding that 5 repeats"),
         ("6", "finding 6 of octo/repo#7 is not recorded"),
+        (
+            "7",
+            "finding 7 is not of a known bot: name one with --bot, or use --any-bot",
+        ),
     ] {
         assert_eq!(
             err(&setup, &["rule", "promote", PR, id, "x"]).await,
