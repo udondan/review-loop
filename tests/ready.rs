@@ -198,7 +198,8 @@ async fn follows_the_configuration() {
     let setup = Setup::new(&server.uri());
     setup.configure(
         "bots.coderabbit.ready = { required = true }\n\
-         bots.sourcery.ready = { required = false, clean_streak = 2 }\n",
+         bots.codex.ready = { required = false }\n\
+         bots.sourcery.ready = { clean_streak = 2 }\n",
     );
     let (result, text) = setup.run_out(&["--json", "ready", "octo/repo#7"]).await;
     assert!(result.unwrap_err().is::<NotReady>());
@@ -211,12 +212,32 @@ async fn follows_the_configuration() {
             "bots": [
                 { "bot": "coderabbit", "ready": false, "state": "unknown", "passes": 0,
                   "needed": 1, "url": null },
-                { "bot": "codex", "ready": true, "state": "clean", "passes": 1, "needed": 1,
-                  "url": url(12) },
+                { "bot": "sourcery", "ready": false, "state": "findings", "passes": 1,
+                  "needed": 2, "url": url(22) },
             ],
             "open_threads": [],
             "checks": [],
         })
+    );
+}
+
+/// A check that did not pass blocks a pull request that is ready otherwise.
+#[tokio::test]
+async fn not_ready_while_a_check_runs() {
+    let server = serve(Pull {
+        statuses: json!([{ "context": "deploy", "state": "pending", "target_url": null }]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(
+        text.ends_with(
+            "BOT sourcery ready findings 1/1 https://github.com/octo/repo/pull/7#c22\n\
+                        CHECK pending deploy -\nNOT_READY\n"
+        ),
+        "{text}"
     );
 }
 
