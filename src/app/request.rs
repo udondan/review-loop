@@ -54,11 +54,14 @@ pub async fn request<F: Forge>(
     }
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(specs, &snapshot);
-    let names: Vec<&str> = if bots.is_empty() {
+    let mut names: Vec<&str> = if bots.is_empty() {
         status.bots.iter().map(|b| b.bot.as_str()).collect()
     } else {
         bots.iter().map(String::as_str).collect()
     };
+    // A bot named twice is asked once.
+    let mut seen = std::collections::BTreeSet::new();
+    names.retain(|name| seen.insert(*name));
     let mut asked = Vec::new();
     for name in names {
         let spec = &specs[name];
