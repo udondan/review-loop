@@ -75,13 +75,17 @@ Both reply to the bot, resolve the thread and record the finding. Do not
 answer findings by other means, or `rlp` can't recognize them when they come
 back. If you rejected one by hand, record it with
 `rlp record owner/repo#123 <id>`; `record` stores it as rejected, with your
-last reply as the reason, so never use it for a finding you fixed.
+last reply in its review thread as the reason, so never use it for a finding
+you fixed. A finding in a comment on the conversation has no thread: give
+the reason with `--reason`.
 
 ## Before a merge
 
-- `rlp ready owner/repo#123` prints `READY` and exits with 0 only if every
-  required bot is done with the head, no review thread is open and every
-  check passed. Never merge when it says `NOT_READY`.
+- Right before the merge, run `rlp ready owner/repo#123 --bot codex,sourcery`
+  (the bots you watch with) again: someone may have pushed since the watch
+  ended. It prints `READY` and exits with 0 only if every required bot is
+  done with the head, no review thread is open and every check passed. Never
+  merge when it says `NOT_READY`, and merge the head it checked.
 - `rlp report owner/repo#123` lists every finding and how it was handled.
   Show it to the user with the pull request link.
 
