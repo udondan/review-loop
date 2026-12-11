@@ -247,7 +247,8 @@ struct IssueComment {
     created_at: Timestamp,
 }
 
-/// A review; one that is still pending has no `submitted_at`.
+/// A review; one that is still pending has no `submitted_at`. A dismissed
+/// one no longer counts.
 #[derive(Deserialize)]
 struct Review {
     id: u64,
@@ -256,6 +257,8 @@ struct Review {
     html_url: String,
     submitted_at: Option<Timestamp>,
     commit_id: Option<String>,
+    #[serde(default)]
+    state: String,
 }
 
 #[derive(Deserialize)]
@@ -368,6 +371,7 @@ impl Forge for GitHub {
             .await?;
         Ok(reviews
             .into_iter()
+            .filter(|r| r.state != "DISMISSED")
             .filter_map(|r| {
                 Some(Comment {
                     id: r.id,

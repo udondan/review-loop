@@ -356,10 +356,14 @@ async fn answers_findings_in_reviews_and_comments_with_several() {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[1].bot.as_deref(), Some("copilot"));
     assert_eq!(entries[1].line, Some(143));
-    assert!(
-        entries[1]
-            .finding
-            .starts_with("Guard retained hooks against panics on all exit paths\n\n")
+    assert_eq!(
+        entries[1].finding,
+        "Guard retained hooks against panics on all exit paths\n\n\
+         Both scheduler paths drop this bare `Arc` without containment on shutdown rejection or \
+         an early `?` exit. If shutdown detaches the registry while an observer factory is \
+         running, that can destroy the last hook reference; a panicking capture destructor then \
+         poisons the pool and makes submission panic. Return a retained-hook guard whose \
+         destructor contains callback destruction on every exit path."
     );
     assert_eq!(
         err(setup
@@ -384,7 +388,7 @@ async fn rejects_a_finding_in_a_comment_with_several() {
         .and(path("/repos/AgentWorkforce/relay/issues/2336/comments"))
         // As JSON, with its line breaks escaped.
         .and(body_string_contains(
-            r"\n\n> Restore temporary-directory cleanup after the old runner settles.\n\nNo.",
+            r"https://github.com/AgentWorkforce/relay/pull/2336#issuecomment-7372452852\n\n> Restore temporary-directory cleanup after the old runner settles.\n\nNo.",
         ))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
         .expect(1)
@@ -401,4 +405,17 @@ async fn rejects_a_finding_in_a_comment_with_several() {
     );
     let entries = setup.store().load(&pr.parse().unwrap()).unwrap();
     assert_eq!(entries[0].source, review_loop::store::Source::IssueComment);
+    assert_eq!(
+        entries[0].finding,
+        "**Restore temporary-directory cleanup after the old runner settles.**\n\n\
+         If `edit_stopped_state` panics, the old runner has already settled and no replacement \
+         has started. But `settle_runner` left cleanup disabled, so the temporary directory \
+         remains after the harness unwinds. Restore cleanup for the stopped interval immediately \
+         after successful settlement. Keep the directory retained if settlement fails or a \
+         replacement still owns it.\n\n\
+         Based on learnings, Rust workspace tests should use \u{201c}isolated temporary \
+         directories with cleanup,\u{201d} and harness state must not be reused after failed \
+         settlement.\n\
+         <!-- coderabbit-global-learning v1 gid=3afc8c80709ec324 scope=practice -->"
+    );
 }

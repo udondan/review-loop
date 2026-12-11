@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 pub use condition::{Condition, Pattern};
-pub use split::{Groups, Part, Place, Split};
+pub use split::{Groups, Item, Part, Place, Split};
 
 /// The built-in adapters, by name.
 pub const DEFAULTS: &[(&str, &str)] = &[

@@ -168,6 +168,10 @@ async fn start(llm: &str) -> (MockServer, Setup) {
             review(21, codex, "Nothing to split."),
             json!({ "id": 22, "user": null, "body": "Pending.", "html_url": review_url(22),
                     "submitted_at": null, "commit_id": null }),
+            json!({ "id": 23, "user": { "login": "claude[bot]" }, "html_url": review_url(23),
+                    "body": "**Additional findings**\n- `src/d.rs` — Dismissed.\n",
+                    "submitted_at": "2026-12-11T12:00:00Z", "commit_id": "c0ffee",
+                    "state": "DISMISSED" }),
         ])))
         .mount(&server)
         .await;

@@ -133,7 +133,9 @@ pub(super) fn part_of(
     id: FindingId,
 ) -> Option<Finding> {
     let comment = comments.iter().find(|c| c.id == id.comment)?;
-    parts(bots, comment, place).into_iter().nth(id.part? - 1)
+    parts(bots, comment, place)
+        .into_iter()
+        .nth(id.part?.checked_sub(1)?)
 }
 
 /// The finding `id` among what was read from the pull request.

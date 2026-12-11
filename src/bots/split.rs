@@ -43,7 +43,7 @@ pub struct Split {
     #[serde(default)]
     pub unquote: bool,
     pub section: Option<Groups>,
-    pub item: Groups,
+    pub item: Item,
 }
 
 /// A regular expression with named groups, compiled when the configuration
@@ -57,6 +57,29 @@ impl TryFrom<String> for Groups {
 
     fn try_from(source: String) -> Result<Self, Self::Error> {
         Regex::new(&source).map(Self)
+    }
+}
+
+/// The expression of one finding: [`Groups`] with a group `text` or `title`,
+/// so that every finding it matches has a text.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Item(Regex);
+
+impl TryFrom<String> for Item {
+    type Error = String;
+
+    fn try_from(source: String) -> Result<Self, Self::Error> {
+        let regex = Regex::new(&source).map_err(|e| e.to_string())?;
+        if regex
+            .capture_names()
+            .flatten()
+            .any(|name| name == "text" || name == "title")
+        {
+            Ok(Self(regex))
+        } else {
+            Err(format!("{source:?} has no group `text` or `title`"))
+        }
     }
 }
 
@@ -202,5 +225,9 @@ mod tests {
             }
         );
         assert!(toml::from_str::<Split>("in = \"reviews\"\nitem = '('").is_err());
+        let error = toml::from_str::<Split>("in = \"reviews\"\nitem = '(?P<path>.+)'")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("has no group `text` or `title`"), "{error}");
     }
 }
