@@ -26,6 +26,9 @@ pub struct Replies {
     /// Placeholders: `{url}` of the review or comment, the `{title}` of the
     /// finding, which is its first line, and the `{reply}`.
     pub part: String,
+    /// A finding that a rule covers. Placeholders: the `{reply}` of the rule
+    /// and its ID, `{rule}`.
+    pub rule: String,
 }
 
 impl Replies {
@@ -47,6 +50,10 @@ impl Replies {
 
     pub fn comment(&self, url: &str, reply: &str) -> String {
         render(&self.comment, &[("url", url), ("reply", reply)])
+    }
+
+    pub fn rule(&self, reply: &str, id: &str) -> String {
+        render(&self.rule, &[("reply", reply), ("rule", id)])
     }
 
     pub fn part(&self, url: &str, finding: &str, reply: &str) -> String {
@@ -90,6 +97,7 @@ mod tests {
             fixed: "Fixed in {sha}.{note} {unknown}".into(),
             comment: "{url}\n\n{reply}".into(),
             part: "{url}\n\n> {title}\n\n{reply}".into(),
+            rule: "{reply} ({rule})".into(),
         }
     }
 
@@ -117,5 +125,6 @@ mod tests {
         );
         assert_eq!(r.part("u", "**Bad**.", "No."), "u\n\n> **Bad**.\n\nNo.");
         assert_eq!(r.part("u", "", "No."), "u\n\n> \n\nNo.");
+        assert_eq!(r.rule("Fine {url}.", "tests"), "Fine {url}. (tests)");
     }
 }

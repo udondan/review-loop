@@ -118,6 +118,7 @@ fn rejected(id: &str, finding: &str) -> Entry {
         reason: Some("Not a bug.".into()),
         fixed_sha: None,
         same_as: None,
+        rule: None,
         at: "2026-12-11T10:00:00Z".parse().unwrap(),
     }
 }
@@ -279,28 +280,39 @@ async fn refuses_unknown_bots() {
 
 /// Codex has no result yet: it is asked once for the head. A finding that
 /// repeats a rejected one is answered like it.
-async fn serve_waiting(server: &MockServer, setup: &Setup) {
+async fn serve_waiting(server: &MockServer, setup: &Setup, more: &[Value]) {
     let pr: PrRef = "octo/repo#7".parse().unwrap();
     setup
         .store()
         .append(&pr, &rejected("100", "Same old."))
         .unwrap();
+    let mut threads = vec![
+        thread(31, "sourcery-ai[bot]", "Same old.", false),
+        thread(32, "sourcery-ai[bot]", "Something else.", false),
+    ];
+    threads.extend_from_slice(more);
     let pull = Pull {
-        threads: json!([
-            thread(31, "sourcery-ai[bot]", "Same old.", false),
-            thread(32, "sourcery-ai[bot]", "Something else.", false),
-        ]),
+        threads: Value::Array(threads),
         comments: json!([]),
         ..Pull::default()
     };
     serve(server, pull).await;
 }
 
+/// A rule that covers the finding 32 by its text.
+fn add_rule(setup: &Setup) {
+    let rule = "[[rule]]\nid = \"else\"\ndescription = \"Something else.\"\n\
+                reply = \"Covered.\"\nexample = \"Something else.\"\n";
+    std::fs::write(setup.dir.path().join("rules.toml"), rule).unwrap();
+}
+
 #[tokio::test]
 async fn reports_what_it_would_do() {
     let server = MockServer::start().await;
     let setup = Setup::new(&server.uri());
-    serve_waiting(&server, &setup).await;
+    let third = thread(33, "sourcery-ai[bot]", "A third one.", false);
+    serve_waiting(&server, &setup, &[third]).await;
+    add_rule(&setup);
     // The language model fails: only the same text is a repeat.
     setup.configure("llm = { template = \"command\", command = [\"false\"] }\n");
     let args = [
@@ -328,11 +340,12 @@ async fn reports_what_it_would_do() {
         rest.join("\n") + "\n",
         format!(
             "WOULD_REPEAT 31 src/lib.rs:31 same as 100: Not a bug.\n\
-             FINDING 32 src/lib.rs:32 {}\n\
+             WOULD_RULE 32 src/lib.rs:32 rule else: Covered.\n\
+             FINDING 33 src/lib.rs:33 {}\n\
              WOULD_REQUEST codex comment @codex review\n\
              BOT codex waiting waiting 0/1 -\n\
              TIMEOUT\n",
-            url(32)
+            url(33)
         )
     );
     let requests = server.received_requests().await.unwrap();
@@ -351,12 +364,19 @@ async fn answers_repeats_and_asks_for_reviews() {
         .mount(&server)
         .await;
     Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/pulls/7/comments/32/replies"))
+        .and(body_json(json!({ "body": "Covered." })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("resolveReviewThread"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!({ "data": { "resolveReviewThread": { "thread": { "id": "T31" } } } }),
         ))
-        .expect(1)
+        .expect(2)
         .mount(&server)
         .await;
     Mock::given(method("POST"))
@@ -367,7 +387,8 @@ async fn answers_repeats_and_asks_for_reviews() {
         .mount(&server)
         .await;
     let setup = Setup::new(&server.uri());
-    serve_waiting(&server, &setup).await;
+    serve_waiting(&server, &setup, &[]).await;
+    add_rule(&setup);
     setup.configure("watch.request = true\n");
     let args = ["watch", "octo/repo#7", "--bot", "codex", "--timeout", "0"];
     let (result, text) = setup.run_out(&args).await;
@@ -377,13 +398,15 @@ async fn answers_repeats_and_asks_for_reviews() {
         format!(
             "HEAD {HEAD}\n\
              REPEAT 31 src/lib.rs:31 same as 100: Not a bug.\n\
-             FINDING 32 src/lib.rs:32 {}\n\
+             RULE 32 src/lib.rs:32 rule else: Covered.\n\
              REQUESTED codex comment @codex review\n\
              BOT codex waiting waiting 0/1 -\n\
-             TIMEOUT\n",
-            url(32)
+             TIMEOUT\n"
         )
     );
+    let pr: PrRef = "octo/repo#7".parse().unwrap();
+    let entries = setup.store().load(&pr).unwrap();
+    assert_eq!(entries.last().unwrap().rule.as_deref(), Some("else"));
 }
 
 /// A thread that can't be resolved is answered once; `watch` waits between
@@ -405,7 +428,7 @@ async fn answers_a_repeat_once_if_resolving_fails() {
         .mount(&server)
         .await;
     let setup = Setup::new(&server.uri());
-    serve_waiting(&server, &setup).await;
+    serve_waiting(&server, &setup, &[]).await;
     let args = [
         "watch",
         "octo/repo#7",

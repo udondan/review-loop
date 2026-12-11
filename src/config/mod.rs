@@ -19,6 +19,7 @@ use toml::{Table, Value};
 
 use crate::bots::{self, BotSpec};
 use crate::replies::Replies;
+use crate::rules::{self, Scoped};
 
 const DEFAULTS: &str = include_str!("defaults.toml");
 
@@ -37,6 +38,12 @@ pub struct Config {
     pub replies: Replies,
     pub watch: WatchConfig,
     pub bots: BTreeMap<String, BotSpec>,
+    /// The rules, yours first; see [`crate::rules`].
+    #[serde(skip)]
+    pub rules: Vec<Scoped>,
+    /// Where the rules are.
+    #[serde(skip)]
+    pub rule_files: rules::Files,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -106,15 +113,16 @@ impl Config {
     /// Loads the configuration for a command that runs in `cwd`.
     pub fn load(user: UserFile<'_>, cwd: &Path) -> Result<Self> {
         let mut table = builtin();
-        let user = match user {
-            UserFile::Default(path) => path.map(|p| read(p, false)).transpose()?.flatten(),
-            UserFile::Explicit(path) => read(path, true)?,
+        let (user_path, user) = match user {
+            UserFile::Default(path) => (path, path.map(|p| read(p, false)).transpose()?.flatten()),
+            UserFile::Explicit(path) => (Some(path), read(path, true)?),
         };
         if let Some(user) = user {
             merge(&mut table, user);
         }
-        if let Some(root) = repo_root(cwd)
-            && let Some(repo) = read_repo(&root)?
+        let root = repo_root(cwd);
+        if let Some(root) = &root
+            && let Some(repo) = read_in_repo(root, REPO_FILE)?
         {
             let path = root.join(REPO_FILE);
             if let Some(key) = repo.keys().find(|k| !REPO_KEYS.contains(&k.as_str())) {
@@ -135,9 +143,15 @@ impl Config {
             }
             merge(&mut table, repo);
         }
-        Value::Table(table)
+        let mut config: Self = Value::Table(table)
             .try_into()
-            .context("invalid configuration")
+            .context("invalid configuration")?;
+        config.rule_files = rules::Files {
+            user: user_path.map(|p| p.with_file_name(rules::USER_FILE)),
+            repo: root,
+        };
+        config.rules = config.rule_files.load()?;
+        Ok(config)
     }
 }
 
@@ -178,7 +192,7 @@ fn builtin() -> Table {
 /// file anywhere, for example at an endless device.
 const MAX_SIZE: u64 = 1 << 20;
 
-fn read(path: &Path, required: bool) -> Result<Option<Table>> {
+pub(crate) fn read(path: &Path, required: bool) -> Result<Option<Table>> {
     let text = match read_limited(path) {
         Err(e) if e.kind() == ErrorKind::NotFound && !required => return Ok(None),
         other => other.with_context(|| format!("can't read {}", path.display()))?,
@@ -189,16 +203,16 @@ fn read(path: &Path, required: bool) -> Result<Option<Table>> {
     Ok(Some(table))
 }
 
-/// Reads the configuration file of the repository at `root`. A repository
-/// can't point it, or its folder, elsewhere through a link, so its content
-/// never comes from outside the checkout.
-fn read_repo(root: &Path) -> Result<Option<Table>> {
-    let path = root.join(REPO_FILE);
+/// Reads the file `file` of the repository at `root`. A repository can't
+/// point it, or its folder, elsewhere through a link, so its content never
+/// comes from outside the checkout.
+pub(crate) fn read_in_repo(root: &Path, file: &str) -> Result<Option<Table>> {
+    let path = root.join(file);
     let resolved = match path.canonicalize() {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         other => other.with_context(|| format!("can't read {}", path.display()))?,
     };
-    if resolved != root.canonicalize()?.join(REPO_FILE) {
+    if resolved != root.canonicalize()?.join(file) {
         bail!("{}: can't be a link", path.display());
     }
     read(&path, false)

@@ -1,16 +1,18 @@
 //! Finds the findings that repeat a rejected one and answers them like it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use anyhow::Result;
 use serde::Serialize;
 
 use super::finding::{Finding, lookup, missing, parts};
+use super::matching::{Matches, Source, matches};
 use super::{Answer, Ctx, FindingId, entry, not_in, post_reply, resolve};
 use crate::bots::{Bots, CommentKind, Place};
 use crate::forge::{Comment, Forge};
-use crate::matcher::{self, Candidate, FindingText, LlmBackend, MatchRequest, normalize};
-use crate::store::{self, Entry, Kind};
+use crate::matcher::LlmBackend;
+use crate::rules;
+use crate::store::{self, Entry};
 
 /// What `check` found out about a finding.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -19,12 +21,22 @@ pub struct Checked {
     pub url: String,
     pub path: Option<String>,
     pub line: Option<u64>,
-    /// The rejected finding this one repeats; `None` for a new finding.
+    /// The rejected finding this one repeats.
     pub same_as: Option<String>,
-    /// The reason the repeated finding was rejected with.
+    /// The rule that covers the finding.
+    pub rule: Option<String>,
+    /// The reason the repeated finding was rejected with, or the reply of
+    /// the rule.
     pub reason: Option<String>,
     /// Why the finding is a repeat.
     pub why: Option<String>,
+}
+
+impl Checked {
+    /// Whether the finding repeats a rejected one or a rule covers it.
+    pub fn answered(&self) -> bool {
+        self.same_as.is_some() || self.rule.is_some()
+    }
 }
 
 /// The result of `check`.
@@ -36,7 +48,7 @@ pub struct Report {
     pub warning: Option<String>,
 }
 
-/// Checks findings against the rejected ones: by default the open threads
+/// Checks findings against the rejected ones and the rules: by default the open threads
 /// and conversation comments of bots that are not recorded yet. A finding
 /// that repeats a rejected one is answered like it, resolved and recorded;
 /// with `dry_run`, nothing is written.
@@ -64,7 +76,8 @@ pub async fn check_new<F: Forge, L: LlmBackend>(
     check_findings(ctx, llm, &entries, &findings, dry_run).await
 }
 
-/// Checks `findings` against the rejected ones among `entries`.
+/// Checks `findings` against the rejected ones among `entries` and the
+/// rules.
 async fn check_findings<F: Forge, L: LlmBackend>(
     ctx: &Ctx<'_, F>,
     llm: Option<&L>,
@@ -72,81 +85,65 @@ async fn check_findings<F: Forge, L: LlmBackend>(
     findings: &[Finding],
     dry_run: bool,
 ) -> Result<Report> {
-    let candidates: Vec<&Entry> = entries
-        .iter()
-        .filter(|e| {
-            e.kind == Kind::Rejected && e.same_as.is_none() && !normalize(&e.finding).is_empty()
-        })
-        .collect();
-
-    // The candidate each repeat repeats, and why.
-    let mut repeats: BTreeMap<String, (&Entry, String)> = BTreeMap::new();
-    for finding in findings {
-        let text = normalize(finding.text());
-        // An empty text says nothing, so it repeats nothing.
-        let same = |c: &&&Entry| !text.is_empty() && normalize(&c.finding) == text;
-        if let Some(candidate) = candidates.iter().find(same) {
-            repeats.insert(finding.id(), (candidate, "same text".to_owned()));
-        }
-    }
-    let rest: Vec<&Finding> = findings
-        .iter()
-        .filter(|f| !repeats.contains_key(&f.id()))
-        .filter(|f| !normalize(f.text()).is_empty())
-        .collect();
-    let mut warning = None;
-    if let Some(llm) = llm.filter(|_| !rest.is_empty() && !candidates.is_empty()) {
-        let request = request(&candidates, &rest);
-        match llm.match_findings(&request).await {
-            Ok(response) => {
-                let answered = matcher::repeats(&request, &response);
-                repeats.extend(answered.into_iter().filter_map(|(finding, (id, why))| {
-                    let candidate = candidates.iter().find(|c| c.id == id)?;
-                    Some((finding, (*candidate, why)))
-                }));
-            }
-            Err(err) => {
-                warning = Some(format!(
-                    "the language model failed, so only findings with the same text are repeats: {err:#}"
-                ));
-            }
-        }
-    }
-
+    let bots = Bots::new(&ctx.config.bots);
+    let rules = rules::effective(&ctx.config.rules);
+    let Matches { found, warning } = matches(bots, llm, entries, &rules, findings).await;
     let mut checked = Vec::new();
     for finding in findings {
-        let comment = finding.comment();
         let (path, line) = finding.place();
         let id = finding.id();
-        let repeat = repeats.get(&id);
         let mut result = Checked {
-            id,
-            url: comment.url.clone(),
+            url: finding.comment().url.clone(),
             path,
             line,
             same_as: None,
+            rule: None,
             reason: None,
             why: None,
+            id,
         };
-        if let Some((root, why)) = repeat {
-            let reason = root.reason.clone().unwrap_or_default();
-            if !dry_run {
-                let reply = ctx.config.replies.repeat(&root.url, &reason);
-                post_reply(ctx, finding, &reply).await?;
-                let mut entry = entry(ctx.config, finding, Answer::Rejected { reason: &reason });
-                entry.same_as = Some(root.id.clone());
-                // Recorded before the thread is resolved, so a failure there
-                // does not answer it again.
-                ctx.store.append(ctx.pr, &entry)?;
-                resolve(ctx, finding).await?;
-            }
-            result.same_as = Some(root.id.clone());
-            result.reason = Some(reason);
+        if let Some((source, why)) = found.get(&result.id) {
+            answer_match(ctx, finding, *source, dry_run, &mut result).await?;
             result.why = Some(why.clone());
         }
         checked.push(result);
     }
     Ok(Report { checked, warning })
+}
+
+/// Answers `finding` like what it repeats, unless `dry_run`, and notes it in
+/// `result`.
+async fn answer_match<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    finding: &Finding,
+    source: Source<'_>,
+    dry_run: bool,
+    result: &mut Checked,
+) -> Result<()> {
+    let replies = &ctx.config.replies;
+    let (reply, reason) = match source {
+        Source::Rejected(root) => {
+            let reason = root.reason.clone().unwrap_or_default();
+            result.same_as = Some(root.id.clone());
+            (replies.repeat(&root.url, &reason), reason)
+        }
+        Source::Rule(rule) => {
+            result.rule = Some(rule.id.clone());
+            (replies.rule(&rule.reply, &rule.id), rule.reply.clone())
+        }
+    };
+    if !dry_run {
+        post_reply(ctx, finding, &reply).await?;
+        let mut entry = entry(ctx.config, finding, Answer::Rejected { reason: &reason });
+        entry.same_as.clone_from(&result.same_as);
+        entry.rule.clone_from(&result.rule);
+        // Recorded before the thread is resolved, so a failure there does
+        // not answer it again.
+        ctx.store.append(ctx.pr, &entry)?;
+        resolve(ctx, finding).await?;
+    }
+    result.reason = Some(reason);
+    Ok(())
 }
 
 /// The findings `check` looks at: `ids`, or every open finding of a bot that
@@ -194,31 +191,4 @@ async fn to_check<F: Forge>(
     }
     findings.retain(|f| store::find(entries, &f.id()).is_none());
     Ok(findings)
-}
-
-fn request(candidates: &[&Entry], findings: &[&Finding]) -> MatchRequest {
-    MatchRequest {
-        candidates: candidates
-            .iter()
-            .map(|e| Candidate {
-                id: e.id.clone(),
-                path: e.path.clone(),
-                line: e.line,
-                finding: e.finding.clone(),
-                reason: e.reason.clone().unwrap_or_default(),
-            })
-            .collect(),
-        findings: findings
-            .iter()
-            .map(|f| {
-                let (path, line) = f.place();
-                FindingText {
-                    id: f.id(),
-                    path,
-                    line,
-                    finding: f.text().to_owned(),
-                }
-            })
-            .collect(),
-    }
 }

@@ -40,6 +40,9 @@ pub struct Entry {
     pub fixed_sha: Option<String>,
     /// The finding this one repeats.
     pub same_as: Option<String>,
+    /// The rule the finding was answered by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
     pub at: Timestamp,
 }
 
@@ -179,6 +182,7 @@ mod tests {
             reason: Some("reason".into()),
             fixed_sha: None,
             same_as: same_as.map(Into::into),
+            rule: None,
             at: "2026-12-11T12:00:00Z".parse().unwrap(),
         }
     }

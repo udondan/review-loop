@@ -73,6 +73,7 @@ fn entry(id: &str, kind: Kind, finding: &str, reason: &str, same_as: Option<&str
         reason: Some(reason.into()),
         fixed_sha: None,
         same_as: same_as.map(Into::into),
+        rule: None,
         at: "2026-12-11T10:00:00Z".parse().unwrap(),
     }
 }
@@ -525,5 +526,96 @@ async fn runs_the_model_command() {
     assert_eq!(
         err(ask(&["sleep", "10"], "", Duration::from_millis(100)).await),
         "sleep took longer than 0s"
+    );
+}
+
+#[tokio::test]
+async fn answers_findings_a_rule_covers() {
+    let answer = json!({ "results": [
+        { "finding": "2", "candidate": "101", "certain": true, "why": "Same." },
+        { "finding": "11.1", "candidate": "rule:coded", "certain": true, "why": "Not codex." },
+        { "finding": "20.2", "candidate": "rule:new", "certain": true, "why": "New things." },
+    ] });
+    let dir = tempfile::TempDir::new().unwrap();
+    let file = dir.path().join("answer.json");
+    fs::write(&file, answer.to_string()).unwrap();
+    let (server, setup) = start(&command_llm(&["cat", file.to_str().unwrap()], "")).await;
+    fs::write(
+        setup.dir.path().join("rules.toml"),
+        r#"
+        [[rule]]
+        id = "new"
+        description = "New things."
+        reply = "Later."
+        path = "src/*.rs"
+
+        [[rule]]
+        id = "coded"
+        description = "Anything."
+        reply = "No."
+        bot = "codex"
+
+        [[rule]]
+        id = "exact"
+        description = "Something new."
+        reply = "Not now."
+        bot = "codex"
+        example = "Something new."
+        "#,
+    )
+    .unwrap();
+    let out = setup.run(&["check", PR, "--dry-run"]).await.unwrap();
+    assert_eq!(
+        out,
+        "WOULD_REPEAT 1 src/lib.rs:1 same as 100: Deliberate.\n\
+         WOULD_REPEAT 2 src/lib.rs:2 same as 101: Has one.\n\
+         WOULD_RULE 6 src/lib.rs:6 rule exact: Not now.\n\
+         NEW 10 src/lib.rs:10\n\
+         WOULD_REPEAT 8 - same as 100: Deliberate.\n\
+         NEW 11.1 src/c.rs:5\n\
+         WOULD_REPEAT 20.1 src/a.rs:3 same as 100: Deliberate.\n\
+         WOULD_RULE 20.2 src/b.rs rule new: Later.\n"
+    );
+    let out = setup
+        .run(&["--json", "check", PR, "--dry-run", "20.2"])
+        .await
+        .unwrap();
+    let line: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        (&line["verdict"], &line["rule"], &line["why"]),
+        (&json!("would_rule"), &json!("new"), &json!("New things."))
+    );
+
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/pulls/7/comments/6/replies"))
+        .and(body_partial_json(json!({ "body": "Not now." })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_partial_json(json!({ "variables": { "id": "T6" } })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "data": { "resolveReviewThread": { "thread": { "id": "T6" } } } }),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let out = setup.run(&["check", PR, "6"]).await.unwrap();
+    assert_eq!(out, "RULE 6 src/lib.rs:6 rule exact: Not now.\n");
+    let entry = setup
+        .store()
+        .load(&PR.parse().unwrap())
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(
+        (
+            entry.id.as_str(),
+            entry.rule.as_deref(),
+            entry.reason.as_deref()
+        ),
+        ("6", Some("exact"), Some("Not now."))
     );
 }

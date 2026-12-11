@@ -11,4 +11,5 @@ pub mod forge;
 pub mod matcher;
 pub mod pr_ref;
 pub mod replies;
+pub mod rules;
 pub mod store;

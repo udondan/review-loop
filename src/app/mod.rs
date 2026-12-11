@@ -2,6 +2,7 @@
 
 mod check;
 mod finding;
+mod matching;
 pub mod ready;
 pub mod request;
 pub mod status;
@@ -106,6 +107,7 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
         reason,
         fixed_sha,
         same_as: None,
+        rule: None,
         at: Timestamp::now(),
     }
 }
