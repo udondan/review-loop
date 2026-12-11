@@ -125,7 +125,7 @@ fn describe(entries: &[Entry], entry: &Entry) -> String {
 /// Control characters, and the formatting characters that reorder text.
 fn unsafe_char(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{206f}')
 }
 
 fn describe_raw(entries: &[Entry], entry: &Entry) -> String {

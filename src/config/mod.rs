@@ -101,7 +101,7 @@ impl Config {
             merge(&mut table, user);
         }
         if let Some(path) = repo_file(cwd)
-            && let Some(repo) = read(&path, false)?
+            && let Some(repo) = read_repo(&path)?
         {
             if let Some(key) = repo.keys().find(|k| !REPO_KEYS.contains(&k.as_str())) {
                 bail!(
@@ -148,6 +148,15 @@ fn read(path: &Path, required: bool) -> Result<Option<Table>> {
         .parse()
         .with_context(|| format!("can't parse {}", path.display()))?;
     Ok(Some(table))
+}
+
+/// Reads the repository file. A repository can't point it at another file
+/// through a link, so its content never comes from outside the checkout.
+fn read_repo(path: &Path) -> Result<Option<Table>> {
+    if path.is_symlink() {
+        bail!("{}: can't be a link", path.display());
+    }
+    read(path, false)
 }
 
 fn read_limited(path: &Path) -> io::Result<String> {
@@ -270,6 +279,12 @@ mod tests {
         write(dir.path(), REPO_FILE, "\"a\\u001bb\" = 1");
         let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("`a\\u{1b}b`"), "{err:#}");
+        let secret = write(dir.path(), "secret.toml", "replies.fixed = \"x\"");
+        fs::remove_file(dir.path().join(REPO_FILE)).unwrap();
+        std::os::unix::fs::symlink(&secret, dir.path().join(REPO_FILE)).unwrap();
+        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("can't be a link"), "{err:#}");
+        fs::remove_file(dir.path().join(REPO_FILE)).unwrap();
         write(dir.path(), REPO_FILE, "bots.codex.enabled = false");
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
         assert!(!config.bots["codex"].enabled);
