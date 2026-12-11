@@ -1,0 +1,8 @@
+# Greptile. The summary comment is no finding.
+logins = ["greptile-apps[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "<!-- greptile_summary -->" },
+  { body_regex = "(?m)^#+ Greptile (Summary|Overview)" },
+] }

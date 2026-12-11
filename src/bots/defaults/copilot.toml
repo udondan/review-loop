@@ -1,0 +1,9 @@
+# GitHub Copilot code review. Review threads come from "Copilot" in the REST
+# API and from "copilot-pull-request-reviewer" in GraphQL.
+logins = ["Copilot", "copilot-pull-request-reviewer[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "Copilot was unable to review this pull request" },
+  { body_regex = "<!-- ccr-overview" },
+] }

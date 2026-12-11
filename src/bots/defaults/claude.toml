@@ -1,0 +1,8 @@
+# Claude (GitHub app). Progress and summary comments are no findings.
+logins = ["claude[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "(?i)Claude (finished|is working|encountered an error)" },
+  { body_regex = "(?i)Claude Code is working" },
+] }

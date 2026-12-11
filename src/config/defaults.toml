@@ -1,0 +1,20 @@
+# Built-in defaults. The bots come from src/bots/defaults/*.toml.
+
+[store]
+# dir = "..."  Default: the platform's state directory, or its local data
+#              directory where there is none.
+
+[forge.github]
+api_url = "https://api.github.com"
+
+[llm]
+# none: repeats are only found when their text is the same.
+template = "none"
+timeout_secs = 300
+command = []
+output_pointer = ""
+
+[replies]
+rejected = "{reason}"
+repeat = "Same as {url}: {reason}"
+fixed = "Fixed in {sha}.{note}"

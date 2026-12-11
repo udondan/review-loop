@@ -1,0 +1,9 @@
+# Qodo. Summaries and reviewer guides are no findings.
+logins = ["qodo-code-review[bot]", "qodo-merge-pro[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "PR Summary by Qodo" },
+  { body_regex = "PR Reviewer Guide" },
+  { body_regex = "(?i)Review Summary by Qodo" },
+] }

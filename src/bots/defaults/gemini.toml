@@ -1,0 +1,9 @@
+# Gemini Code Assist. Summaries and quota messages are no findings.
+logins = ["gemini-code-assist[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "(?m)^## Summary of Changes" },
+  { body_regex = "(?i)reached your daily quota limit" },
+  { body_regex = "(?i)^> \\[!WARNING\\]" },
+] }
