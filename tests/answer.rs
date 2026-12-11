@@ -220,7 +220,7 @@ async fn marks_a_comment_fixed_with_a_note() {
             "--sha",
             "abc",
             "--note",
-            "Moved the check.",
+            " Moved the check.\n",
         ])
         .await
         .unwrap();
@@ -259,9 +259,11 @@ async fn records_without_writing() {
 async fn record_needs_a_reason() {
     let (_server, setup) = start().await;
     assert_eq!(
-        err(setup.run(&["record", PR, "3"]).await),
+        err(setup.run(&["record", PR, "1", "3"]).await),
         "comment 3 is not in a thread; give --reason"
     );
+    // A failed batch records nothing, not even the valid finding before.
+    assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap(), []);
     assert_eq!(
         err(setup.run(&["record", PR, "2", "--reason", " "]).await),
         "thread 2 has no reply of yours; give --reason"

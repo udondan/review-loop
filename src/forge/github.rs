@@ -39,11 +39,20 @@ mutation($id: ID!) {
 }";
 
 /// A client for one GitHub instance.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct GitHub {
     http: Client,
     api_url: String,
     token: String,
+}
+
+// Without the token, which must not end up in logs.
+impl std::fmt::Debug for GitHub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitHub")
+            .field("api_url", &self.api_url)
+            .finish_non_exhaustive()
+    }
 }
 
 impl GitHub {

@@ -150,6 +150,8 @@ pub async fn fixed<F: Forge>(
     sha: Option<&str>,
     note: Option<&str>,
 ) -> Result<Entry> {
+    not_recorded(ctx.store, ctx.pr, id)?;
+    let note = note.map(str::trim).filter(|n| !n.is_empty());
     let sha = match sha {
         Some(sha) => sha.to_owned(),
         None => ctx.forge.head_sha(ctx.pr).await?,
@@ -190,9 +192,15 @@ pub async fn record<F: Forge>(
                 bail!("comment {id} is not in a thread; give --reason")
             }
         };
-        let entry = entry(ctx.config, &finding, Answer::Rejected { reason: &reason });
-        ctx.store.append(ctx.pr, &entry)?;
-        entries.push(entry);
+        entries.push(entry(
+            ctx.config,
+            &finding,
+            Answer::Rejected { reason: &reason },
+        ));
+    }
+    // Only a valid batch is stored, so a failed command records nothing.
+    for entry in &entries {
+        ctx.store.append(ctx.pr, entry)?;
     }
     Ok(entries)
 }

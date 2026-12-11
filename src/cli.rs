@@ -85,7 +85,7 @@ pub enum Command {
 }
 
 /// What a command needs from its surroundings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Env {
     /// The directory the command runs in.
     pub cwd: PathBuf,
@@ -93,6 +93,17 @@ pub struct Env {
     pub user_config: Option<PathBuf>,
     /// The GitHub token from the environment.
     pub token: Option<String>,
+}
+
+// Without the token, which must not end up in logs.
+impl std::fmt::Debug for Env {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Env")
+            .field("cwd", &self.cwd)
+            .field("user_config", &self.user_config)
+            .field("token", &self.token.as_ref().map(|_| "***"))
+            .finish()
+    }
 }
 
 impl Env {
@@ -321,6 +332,17 @@ mod tests {
 
     fn command(args: &[&str]) -> Vec<String> {
         args.iter().map(|&a| a.to_owned()).collect()
+    }
+
+    #[test]
+    fn debug_hides_the_token() {
+        let env = format!("{:?}", env(Some("secret")));
+        assert!(env.contains(r#"token: Some("***")"#) && !env.contains("secret"));
+        let github = GitHub::new("https://api.github.com", "secret".into()).unwrap();
+        assert_eq!(
+            format!("{github:?}"),
+            r#"GitHub { api_url: "https://api.github.com", .. }"#
+        );
     }
 
     #[tokio::test]
