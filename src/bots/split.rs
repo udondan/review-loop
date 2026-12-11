@@ -61,6 +61,13 @@ impl TryFrom<String> for Groups {
     }
 }
 
+impl Groups {
+    /// The groups of the first match in `text`.
+    pub fn captures<'t>(&self, text: &'t str) -> Option<Captures<'t>> {
+        self.0.captures(text)
+    }
+}
+
 /// The expression of one finding: [`Groups`] with a group `text` or `title`,
 /// so that every finding it matches has a text.
 #[derive(Debug, Clone, Deserialize)]

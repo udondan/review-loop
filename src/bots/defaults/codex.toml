@@ -11,3 +11,26 @@ not_finding = { any = [
   { body_regex = "<!-- codex-review-receipt" },
   { body_regex = "To use Codex here, create" },
 ] }
+
+# What a review came to. The comment or review names the reviewed commit.
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = "Didn't find any major issues" }
+state = "clean"
+commit = '\*\*Reviewed commit:\*\* `(?P<commit>[0-9a-f]+)`'
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = "<!-- codex-review-receipt" }
+state = "findings"
+commit = '\*\*Reviewed commit:\*\* `(?P<commit>[0-9a-f]+)`'
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = "(?i)Codex usage limits (for|have been reached for) code reviews" }
+state = "quota"
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = "Codex Review: Something went wrong" }
+state = "error"

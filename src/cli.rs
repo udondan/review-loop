@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
+use crate::app::status::Status;
 use crate::app::{self, Checked, Ctx, FindingId};
 use crate::config::{Config, UserFile};
 use crate::forge::github::GitHub;
@@ -91,6 +92,12 @@ pub enum Command {
         /// Only report what would happen; write nothing.
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Show what each bot came to for the head of a pull request, and the
+    /// review threads that are open.
+    Status {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
     },
     /// List the recorded findings of a pull request.
     List {
@@ -183,6 +190,11 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     });
     let (pr, entries) = match command {
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
+        Command::Status { pr } => {
+            let forge = github(env, &config).await?;
+            let status = app::status::status(&ctx(&forge, &store, &config, pr)).await?;
+            return print_status(&status, cli.json, out);
+        }
         Command::Check { pr, ids, dry_run } => {
             let llm = templates::backend(&config.llm)?;
             let forge = github(env, &config).await?;
@@ -322,6 +334,36 @@ fn print_checked(
             ),
             None => head,
         };
+        writeln!(out, "{}", one_line(&text))?;
+    }
+    Ok(())
+}
+
+/// Prints the status of a pull request: its head, then a line per bot and
+/// per open thread.
+fn print_status(status: &Status, json: bool, out: &mut dyn Write) -> Result<()> {
+    if json {
+        writeln!(out, "{}", serde_json::to_string(status)?)?;
+        return Ok(());
+    }
+    writeln!(out, "HEAD {}", one_line(&status.head))?;
+    for bot in &status.bots {
+        let url = bot.url.as_deref().unwrap_or("-");
+        let text = format!("BOT {} {} {url}", bot.bot, bot.state.as_str());
+        writeln!(out, "{}", one_line(&text))?;
+    }
+    for thread in &status.open_threads {
+        let who = thread
+            .bot
+            .as_deref()
+            .or(thread.author.as_deref())
+            .unwrap_or("-");
+        let text = format!(
+            "OPEN {} {who} {} {}",
+            thread.id,
+            location(thread.path.as_deref(), thread.line),
+            thread.url
+        );
         writeln!(out, "{}", one_line(&text))?;
     }
     Ok(())

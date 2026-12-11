@@ -37,6 +37,10 @@ rlp check owner/repo#123 --dry-run   # only report: WOULD_REPEAT or NEW
 
 rlp list owner/repo#123     # the recorded findings of a pull request
 rlp list <url> --json       # the same as JSON lines
+
+# What each bot came to for the head of the pull request, and the open
+# review threads. With --json, one JSON object.
+rlp status owner/repo#123
 ```
 
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
@@ -53,6 +57,14 @@ ignoring case, spacing and HTML comments. With a model configured in `[llm]`,
 the other findings are compared by meaning in one call; only answers the model
 is certain about count. If the model fails, `check` warns and treats them as
 new.
+
+`status` prints `HEAD <sha>`, then `BOT <bot> <state> <url>` for every bot
+that took part, then `OPEN <id> <bot or author> <path:line> <url>` for every
+open review thread. The state is the bot's latest result for the head:
+`clean`, `findings`, `quota` (its usage limit was reached) or `error`; it is
+`waiting` while there is none, and `unknown` for a bot whose adapter does not
+describe its results. A result counts for the head if it names the head
+commit, or, when it names no commit, if it came after the head was committed.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
@@ -128,6 +140,16 @@ not_finding = { any = [{ body_regex = "^## Summary" }] }
 in = "reviews"
 when = { body_regex = "Other findings" }
 item = '(?m)^- `(?P<path>[^`:]+):(?P<line>\d+)` (?P<text>.+)$'
+
+# How the bot reports a result, for `status`. The first matching rule
+# decides. `state` is clean, findings, quota or error. The group `commit` of
+# the optional `commit` pattern names the reviewed commit; without it, a
+# review counts for the commit it was made on.
+[[bots.my-reviewer.outcome]]
+in = "issue_comments"
+when = { body_regex = "No issues found" }
+state = "clean"
+commit = 'Reviewed commit: (?P<commit>[0-9a-f]+)'
 ```
 
 The built-in bots are defined in

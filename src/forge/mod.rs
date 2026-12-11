@@ -40,6 +40,8 @@ pub trait Forge {
     fn current_user(&self) -> impl Future<Output = Result<String>>;
     /// The commit at the head of the pull request.
     fn head_sha(&self, pr: &PrRef) -> impl Future<Output = Result<String>>;
+    /// When the commit `sha` of the pull request was committed.
+    fn commit_time(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Timestamp>>;
     /// Every review thread of the pull request.
     fn review_threads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Thread>>>;
     /// Every comment on the conversation of the pull request.

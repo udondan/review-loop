@@ -4,6 +4,7 @@
 //! `defaults/*.toml`, and users override or add bots in their configuration.
 
 mod condition;
+mod outcome;
 mod split;
 
 use std::collections::BTreeMap;
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 pub use condition::{Condition, Pattern};
+pub use outcome::{Outcome, State, Verdict};
 pub use split::{Groups, Item, Part, Place, Split};
 
 /// The built-in adapters, by name.
@@ -42,6 +44,9 @@ pub struct BotSpec {
     /// Comments with several findings and how to take them apart.
     #[serde(default)]
     pub split: Vec<Split>,
+    /// The comments and reviews that report what a review came to.
+    #[serde(default)]
+    pub outcome: Vec<Outcome>,
 }
 
 fn enabled() -> bool {
@@ -88,6 +93,11 @@ impl BotSpec {
             .filter(|rule| rule.place == place)
             .flat_map(|rule| rule.parts(body))
             .collect()
+    }
+
+    /// The result of a review that a comment or review at `place` reports.
+    pub fn verdict(&self, place: Place, body: &str) -> Option<Verdict> {
+        self.outcome.iter().find_map(|rule| rule.read(place, body))
     }
 }
 

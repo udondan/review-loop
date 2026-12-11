@@ -9,3 +9,16 @@ not_finding = { any = [
   { body_regex = "(?i)^(Hi|Hey) @[^!]+! 👋" },
   { body_regex = "(?i)We failed to fetch the diff" },
 ] }
+
+# What a review came to. Only the full review counts: a short "Approved."
+# and the quick security pass come before it, and its replies to answers
+# are empty reviews.
+[[outcome]]
+in = "reviews"
+when = { body_regex = "I've reviewed your changes and they look great" }
+state = "clean"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = "^Hey - I've found \\d+ issues?" }
+state = "findings"

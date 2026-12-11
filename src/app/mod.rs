@@ -1,6 +1,7 @@
 //! The commands that answer findings, independent of the forge.
 
 mod finding;
+pub mod status;
 
 use std::collections::BTreeMap;
 
