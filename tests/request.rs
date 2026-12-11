@@ -156,7 +156,7 @@ async fn asks_the_named_bots() {
             "request",
             "octo/repo#7",
             "--bot",
-            "gemini,mute",
+            "gemini,mute,gemini",
             "--dry-run",
         ])
         .await
