@@ -30,10 +30,19 @@ rlp fixed owner/repo#123 <id> [--sha <commit>] [--note "Moved the check."]
 # The reason of a thread is your last reply in it.
 rlp record owner/repo#123 <id>... [--reason "..."]
 
-# Find the open findings of bots that repeat a rejected one, answer them with
-# the earlier reason, resolve and record them. Prints REPEAT or NEW for each.
+# Find the open findings of bots that repeat a rejected one or that a rule
+# covers, answer them with the earlier reason or the rule's reply, resolve and
+# record them. Prints REPEAT, RULE or NEW for each.
 rlp check owner/repo#123 [<id>...]
-rlp check owner/repo#123 --dry-run   # only report: WOULD_REPEAT or NEW
+rlp check owner/repo#123 --dry-run   # only report: WOULD_REPEAT, WOULD_RULE or NEW
+
+# Rules: kinds of findings that are answered the same way on every pull
+# request. --repo changes the rules of the repository instead of yours.
+rlp rule add unwrap-in-tests --description "unwrap() in tests" \
+  --reply "Panicking is fine in tests." --path "tests/**" [--bot codex] [--repo]
+rlp rule promote owner/repo#123 <id> <rule-id>   # turn a rejection into a rule
+rlp rule list
+rlp rule rm unwrap-in-tests [--repo]
 
 rlp list owner/repo#123     # the recorded findings of a pull request
 rlp list <url> --json       # the same as JSON lines
@@ -72,6 +81,21 @@ the other findings are compared by meaning in one call; only answers the model
 is certain about count. If the model fails, `check` warns and treats them as
 new.
 
+After the rejections of the pull request, `check` compares findings with the
+rules. A rule has an ID, a description of the findings it covers and the
+reply they get; it can be limited to one bot (`--bot`) and to files that
+match a glob (`--path`: `*` and `?` match within a folder, `**` across
+folders, and a glob without `/` matches the file name in any folder). The
+model decides whether a finding is of the kind a rule describes; without a
+model, only a finding with the same text as the rule's `--example` matches.
+`rlp` never makes up rules: they come from `rule add`, or from `rule promote`,
+which turns a rejected finding into a rule that covers findings of the same
+bot, describes them and answers them with the reason, and keeps the finding
+as its example. Your rules are in `rules.toml` next to the user
+configuration, those of a repository in `.github/review-loop-rules.toml`;
+where both have a rule with the same ID, yours counts. `rule` rewrites these
+files, so comments in them are lost.
+
 `status` prints `HEAD <sha>`, then `BOT <bot> <state> <url>` for every bot
 that took part, then `OPEN <id> <bot or author> <path:line> <url>` for every
 open review thread. The state is the bot's latest result for the head:
@@ -103,8 +127,8 @@ code 2 means an error.
 `watch` polls the pull request every `--interval` seconds (default
 `watch.interval_secs`, 60) and prints a line for each change: `HEAD <sha>`
 at the start and after a push, `FINDING <id> <path:line> <url>` for a new
-finding of a bot, `REPEAT` (or, with `--dry-run`, `WOULD_REPEAT`) like
-`check` for a finding it answered as a repeat, `REQUESTED` or
+finding of a bot, `REPEAT` and `RULE` (or, with `--dry-run`, `WOULD_REPEAT`
+and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or
 `WOULD_REQUEST` like `request`, the `BOT` and `CHECK` lines of `ready` when
 they change (a check that passes again shows as `success`), `THREAD`, like
 `OPEN`, for a review thread a person opened, `WARNING` when the language
@@ -177,6 +201,8 @@ fixed = "Fixed in {sha}.{note}"
 comment = "{url}\n\n{reply}"
 # A reply to one of several findings in a review or comment.
 part = "{url}\n\n> {title}\n\n{reply}"
+# A finding that a rule covers: the reply of the rule and its ID, {rule}.
+rule = "{reply}"
 
 # Turn off a built-in bot, or add your own.
 [bots.codex]

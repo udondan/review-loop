@@ -52,6 +52,7 @@ fn entry(id: &str, kind: Kind, same_as: Option<&str>) -> Entry {
         reason: (kind == Kind::Rejected).then(|| "Cleared on restart.".into()),
         fixed_sha: (kind == Kind::Fixed).then(|| "abc1234".into()),
         same_as: same_as.map(Into::into),
+        rule: None,
         at: "2026-12-11T12:00:00Z".parse().unwrap(),
     }
 }

@@ -48,6 +48,10 @@ pub enum Event {
     Repeat(Checked),
     /// A repeat that would be answered, without `dry_run`.
     WouldRepeat(Checked),
+    /// A finding that a rule covers, answered with its reply.
+    Rule(Checked),
+    /// A finding a rule covers that would be answered, without `dry_run`.
+    WouldRule(Checked),
     /// A bot was asked for a review.
     Requested {
         bot: String,
@@ -212,18 +216,20 @@ async fn findings<F: Forge, L: LlmBackend>(
     }
     for checked in report.checked {
         // Without the model, a new finding is checked again next time.
-        if !failed || checked.same_as.is_some() {
+        if !failed || checked.answered() {
             seen.findings.insert(checked.id.clone());
         }
         // A finding the model recognizes later is reported again as a
         // repeat.
-        if !seen.reported.insert(checked.id.clone()) && checked.same_as.is_none() {
+        if !seen.reported.insert(checked.id.clone()) && !checked.answered() {
             continue;
         }
-        let event = match (&checked.same_as, dry_run) {
-            (None, _) => Event::Finding(checked),
-            (Some(_), false) => Event::Repeat(checked),
-            (Some(_), true) => Event::WouldRepeat(checked),
+        let event = match (checked.rule.is_some(), checked.same_as.is_some(), dry_run) {
+            (true, _, false) => Event::Rule(checked),
+            (true, _, true) => Event::WouldRule(checked),
+            (false, true, false) => Event::Repeat(checked),
+            (false, true, true) => Event::WouldRepeat(checked),
+            (false, false, _) => Event::Finding(checked),
         };
         emit(&event)?;
     }

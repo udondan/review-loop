@@ -1,5 +1,7 @@
 //! Command line parsing and output.
 
+mod rule;
+
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -20,6 +22,7 @@ use crate::forge::github::GitHub;
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
+pub use rule::RuleCommand;
 
 /// Work through the findings of AI review bots on pull requests.
 #[derive(Debug, Parser)]
@@ -137,6 +140,11 @@ pub enum Command {
     /// reviews if wanted and print a line for each change. Exits with 1 if it
     /// does not get ready.
     Watch(WatchArgs),
+    /// Manage rules: kinds of findings that are answered the same way on
+    /// every pull request. `check` and `watch` answer the findings a rule
+    /// covers with its reply.
+    #[command(subcommand)]
+    Rule(RuleCommand),
     /// List the recorded findings of a pull request.
     List {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
@@ -257,6 +265,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     });
     let (pr, entries) = match command {
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
+        Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
         Command::Status { pr } => {
             let forge = github(env, &config).await?;
             let status = app::status::status(&ctx(&forge, &store, &config, pr)).await?;
@@ -436,10 +445,12 @@ fn print_checked(
         checked: &'a Checked,
     }
     for checked in checked {
-        let verdict = match (&checked.same_as, dry_run) {
-            (None, _) => "NEW",
-            (Some(_), false) => "REPEAT",
-            (Some(_), true) => "WOULD_REPEAT",
+        let verdict = match (checked.rule.is_some(), checked.same_as.is_some(), dry_run) {
+            (true, _, false) => "RULE",
+            (true, _, true) => "WOULD_RULE",
+            (false, true, false) => "REPEAT",
+            (false, true, true) => "WOULD_REPEAT",
+            (false, false, _) => "NEW",
         };
         if json {
             let line = Line {
@@ -461,12 +472,11 @@ fn checked_line(verdict: &str, checked: &Checked) -> String {
         checked.id,
         location(checked.path.as_deref(), checked.line)
     );
-    let text = match &checked.same_as {
-        Some(same_as) => format!(
-            "{head} same as {same_as}: {}",
-            checked.reason.as_deref().unwrap_or_default()
-        ),
-        None => head,
+    let reason = checked.reason.as_deref().unwrap_or_default();
+    let text = match (&checked.rule, &checked.same_as) {
+        (Some(rule), _) => format!("{head} rule {rule}: {reason}"),
+        (None, Some(same_as)) => format!("{head} same as {same_as}: {reason}"),
+        (None, None) => head,
     };
     one_line(&text)
 }
@@ -588,6 +598,8 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
         ),
         Event::Repeat(checked) => checked_line("REPEAT", checked),
         Event::WouldRepeat(checked) => checked_line("WOULD_REPEAT", checked),
+        Event::Rule(checked) => checked_line("RULE", checked),
+        Event::WouldRule(checked) => checked_line("WOULD_RULE", checked),
         Event::Requested { bot, detail } => one_line(&format!("REQUESTED {bot} {detail}")),
         Event::WouldRequest { bot, detail } => one_line(&format!("WOULD_REQUEST {bot} {detail}")),
         Event::Bot(bot) => bot_line(bot),
@@ -649,6 +661,9 @@ fn describe_raw(entries: &[Entry], entry: &Entry) -> String {
     let location = location(entry.path.as_deref(), entry.line);
     let reason = |e: &Entry| e.reason.clone().unwrap_or_default();
     let head = format!("{} {location}", entry.id);
+    if let (Kind::Rejected, Some(rule)) = (entry.kind, &entry.rule) {
+        return format!("RULE {head} rule {rule}: {}", reason(entry));
+    }
     match (entry.kind, &entry.same_as) {
         (Kind::Fixed, _) => {
             format!("FIXED {head} {}", entry.fixed_sha.as_deref().unwrap_or("-"))
