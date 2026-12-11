@@ -21,7 +21,8 @@ commit = '\*\*Reviewed commit:\*\* `(?P<commit>[0-9a-f]+)`'
 
 [[outcome]]
 in = "reviews"
-when = { body_regex = "<!-- codex-review-receipt" }
+# Older reviews have no receipt marker, only the heading.
+when = { body_regex = "<!-- codex-review-receipt|### 💡 Codex Review" }
 state = "findings"
 commit = '\*\*Reviewed commit:\*\* `(?P<commit>[0-9a-f]+)`'
 

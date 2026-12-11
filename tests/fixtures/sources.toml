@@ -71,7 +71,7 @@ results = { "6578653044" = "clean" }
 pr = "udondan/avanti#269"
 bots = ["gemini"]
 purpose = "threads over several rounds, summary"
-results = { "4710759456" = "clean", "4710796911" = "clean", "4710890910" = "clean", "4710961212" = "clean", "4711177034" = "clean" }
+results = { "4499720919" = "findings", "4710759456" = "clean", "4710796911" = "clean", "4710890910" = "clean", "4710961212" = "clean", "4711177034" = "clean" }
 
 [[pr]]
 pr = "udondan/cdk-ec2-key-pair#1454"
