@@ -49,9 +49,10 @@ async fn serve(pull: Value) -> MockServer {
         .respond_with(ResponseTemplate::new(200).set_body_json(pull))
         .mount(&server)
         .await;
-    // 1 to 4 are recorded; 5 is open, 6 resolved, 7 not of a bot.
+    // 1 to 4 are recorded (3 still open); 5 is open, 6 resolved, 7 not of a bot.
     let threads = json!([
         thread(1, true, CODEX),
+        thread(3, false, CODEX),
         thread(5, false, CODEX),
         thread(6, true, CODEX),
         thread(7, false, "user-1"),
@@ -135,8 +136,9 @@ async fn reports_open_and_closed_pull_requests() {
             out,
             format!(
                 "{line}\n\
+                 OPEN 3 codex src/lib.rs:3 https://github.com/octo/repo/pull/7#r3\n\
                  OPEN 5 codex src/lib.rs:5 https://github.com/octo/repo/pull/7#r5\n\
-                 TOTAL 0 fixed, 0 rejected, 0 repeat, 0 rule, 1 open\n"
+                 TOTAL 0 fixed, 0 rejected, 0 repeat, 0 rule, 2 open\n"
             )
         );
     }
