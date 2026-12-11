@@ -13,6 +13,12 @@ on:
 
 permissions: {}
 
+# Two runs at once would both push to the release pull request, and the later
+# push would be rejected. The second run waits instead.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
   release-please:
     runs-on: ubuntu-latest

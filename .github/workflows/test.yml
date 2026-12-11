@@ -94,6 +94,11 @@ jobs:
             code:
               - src/**
               - tests/**
+              - benches/**
+              - examples/**
+              - build.rs
+              - .cargo/**
+              - rust-toolchain*
               - Cargo.toml
               - Cargo.lock
               - clippy.toml
