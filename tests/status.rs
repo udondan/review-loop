@@ -192,9 +192,15 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
         ])
     );
     assert_eq!(
-        json["open_threads"][1],
-        json!({ "id": 2, "bot": null, "author": "user-1", "path": "src/lib.rs", "line": 2,
-                "url": url(2) })
+        json["open_threads"],
+        json!([
+            { "id": 1, "bot": "coderabbit", "author": "coderabbitai[bot]", "path": "src/lib.rs",
+              "line": 1, "url": url(1) },
+            { "id": 2, "bot": null, "author": "user-1", "path": "src/lib.rs", "line": 2,
+              "url": url(2) },
+            { "id": 4, "bot": null, "author": null, "path": "src/lib.rs", "line": 4,
+              "url": url(4) },
+        ])
     );
 }
 
