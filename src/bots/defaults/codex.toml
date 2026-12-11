@@ -6,7 +6,8 @@ logins = ["chatgpt-codex-connector[bot]"]
 not_finding = { any = [
   { body_regex = "Didn't find any major issues" },
   { body_regex = "Codex Review: Something went wrong" },
-  { body_regex = "(?i)reached your Codex usage limits" },
+  { body_regex = "(?i)Codex usage limits" },
+  { body_regex = "<!-- codex-pull-request-review-summary" },
   { body_regex = "<!-- codex-review-receipt" },
   { body_regex = "To use Codex here, create" },
 ] }

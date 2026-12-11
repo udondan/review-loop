@@ -13,13 +13,11 @@ every finding you reject or fix, recognizes it when it comes back and answers
 it with the earlier reason, so a review loop ends instead of going in circles.
 
 > [!NOTE]
-> review-loop is in early development. So far it only lists the findings it
-> has recorded; the planned commands are still to come.
+> review-loop is in early development. It answers and records findings;
+> recognizing repeats is still to come.
 
 ## Planned
 
-- `rlp reject` and `rlp fixed`: answer a finding, resolve its thread and
-  record the decision.
 - `rlp check`: find the open findings that repeat a rejected one, exactly or,
   with a language model you configure, by meaning.
 - Bot adapters as configuration: how a bot is recognized and what counts as a
@@ -29,12 +27,28 @@ it with the earlier reason, so a review loop ends instead of going in circles.
 ## Usage
 
 ```sh
+# Reject a finding: reply with the reason, resolve its thread, record it.
+rlp reject owner/repo#123 <id> --reason "Intended: the value is checked above."
+rlp reject owner/repo#123 <id> --reason-file reason.md
+
+# Mark a finding as fixed, by default in the head of the pull request.
+rlp fixed owner/repo#123 <id> [--sha <commit>] [--note "Moved the check."]
+
+# Record findings you already answered by hand, without writing to GitHub.
+# The reason of a thread is your last reply in it.
+rlp record owner/repo#123 <id>... [--reason "..."]
+
 rlp list owner/repo#123     # the recorded findings of a pull request
 rlp list <url> --json       # the same as JSON lines
 ```
 
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
-URL.
+URL. A finding is the ID of the first comment of its review thread, or of a
+bot's comment on the conversation; the latter is answered with a new comment
+that links to it.
+
+`rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
+from `gh auth token`.
 
 ## Configuration
 
@@ -46,9 +60,15 @@ key by key:
    Linux, `~/Library/Application Support/review-loop` on macOS), or the file
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
-   set `bots` and `replies`.
+   set `bots` and `replies`, so a repository can't choose the command that
+   prints your token.
 
 ```toml
+[forge.github]
+api_url = "https://api.github.com"   # GitHub Enterprise: https://host/api/v3
+# Prints the token when GH_TOKEN and GITHUB_TOKEN are not set.
+token_command = ["gh", "auth", "token"]
+
 [store]
 # Where the records are kept. Default: the platform's state directory
 # (~/.local/state/review-loop on Linux) or its local data directory.
@@ -58,6 +78,8 @@ dir = "/path/to/records"
 rejected = "{reason}"
 repeat = "Same as {url}: {reason}"
 fixed = "Fixed in {sha}.{note}"
+# A reply to a comment on the conversation.
+comment = "{url}\n\n{reply}"
 
 # Turn off a built-in bot, or add your own.
 [bots.codex]

@@ -1,0 +1,109 @@
+//! A fake GitHub that serves the recorded fixtures, and a configuration that
+//! points `rlp` at it.
+
+#![allow(dead_code)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use clap::Parser;
+use review_loop::cli::{self, Cli, Env};
+use review_loop::store::Store;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use wiremock::matchers::{body_partial_json, body_string_contains, method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+pub fn fixture_dir(pr: &str) -> PathBuf {
+    let key = pr.replace(['/', '#'], "__").to_lowercase();
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/github")
+        .join(key)
+}
+
+pub fn fixture(pr: &str, name: &str) -> Value {
+    let file = fixture_dir(pr).join(name);
+    serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap()
+}
+
+/// The owner, repository and number of `owner/repo#n`.
+pub fn parts(pr: &str) -> (String, String, u64) {
+    let (repo, number) = pr.split_once('#').unwrap();
+    let (owner, repo) = repo.split_once('/').unwrap();
+    (owner.into(), repo.into(), number.parse().unwrap())
+}
+
+/// One page of review threads, as the GraphQL API answers.
+pub fn threads_page(nodes: &Value, next: Option<&str>) -> Value {
+    json!({ "data": { "repository": { "pullRequest": { "reviewThreads": {
+        "pageInfo": { "hasNextPage": next.is_some(), "endCursor": next },
+        "nodes": nodes,
+    } } } } })
+}
+
+/// Serves the review threads and conversation comments of a recorded pull
+/// request.
+pub async fn serve_fixture(server: &MockServer, pr: &str) {
+    let (owner, repo, number) = parts(pr);
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
+        .and(body_partial_json(json!({ "variables": {
+            "owner": owner, "repo": repo, "number": number,
+        } })))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(threads_page(&fixture(pr, "threads.json"), None)),
+        )
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/repos/{owner}/{repo}/issues/{number}/comments"
+        )))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture(pr, "issue_comments.json")))
+        .mount(server)
+        .await;
+}
+
+/// A store and a configuration in a temporary directory, with GitHub at
+/// `api_url`.
+pub struct Setup {
+    pub dir: TempDir,
+}
+
+impl Setup {
+    pub fn new(api_url: &str) -> Self {
+        let dir = TempDir::new().unwrap();
+        let config = format!(
+            "store.dir = {:?}\nforge.github.api_url = {api_url:?}\nforge.github.token_command = []\n",
+            dir.path().join("store")
+        );
+        fs::write(dir.path().join("config.toml"), config).unwrap();
+        Self { dir }
+    }
+
+    pub fn store(&self) -> Store {
+        Store::new(self.dir.path().join("store"))
+    }
+
+    pub fn env(&self) -> Env {
+        Env {
+            cwd: self.dir.path().to_path_buf(),
+            user_config: None,
+            token: Some("test-token".into()),
+        }
+    }
+
+    /// Runs `rlp` with `args` and returns what it printed.
+    pub async fn run(&self, args: &[&str]) -> anyhow::Result<String> {
+        let config = self.dir.path().join("config.toml");
+        let mut cli_args = vec!["rlp", "--config", config.to_str().unwrap()];
+        cli_args.extend_from_slice(args);
+        let cli = Cli::try_parse_from(cli_args)?;
+        let mut out = Vec::new();
+        cli::execute(&cli, &self.env(), &mut out).await?;
+        Ok(String::from_utf8(out).unwrap())
+    }
+}

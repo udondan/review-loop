@@ -1,0 +1,372 @@
+[
+  {
+    "id": "PRRT_kwDOSWnYhs6JqIMN",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 51,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415396482,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![medium](https://www.gstatic.com/codereviewagent/medium-priority.svg)\n\nTo avoid duplicating the logic for extracting the error message from the response body across multiple functions, we can extract a helper function `getErrorDetail` and reuse it.\n\n```suggestion\nasync function getErrorDetail(res: Response): Promise<string> {\n  const body = (await res.json().catch(() => null)) as {\n    message?: string;\n  } | null;\n  return body?.message ? `: ${body.message}` : '';\n}\n\nasync function githubHttpError(res: Response, context: string): Promise<Error> {\n  const detail = await getErrorDetail(res);\n  return new Error(`${context}: HTTP ${res.status}${detail}`);\n}\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415396482",
+          "createdAt": "2026-06-15T17:39:37Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        },
+        {
+          "databaseId": 3415437627,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in c03a326364dd5b1f6deb1157540b9412e4bad317. Extracted getErrorDetail() helper and refactored githubHttpError() to use it.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415437627",
+          "createdAt": "2026-06-15T17:46:27Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqIMV",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 297,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415396493,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![medium](https://www.gstatic.com/codereviewagent/medium-priority.svg)\n\nWe can reuse the `getErrorDetail` helper function here to simplify the code and avoid duplication.\n\n```typescript\n      const detail = await getErrorDetail(res);\n      throw new HttpError(\n        res.status,\n        `Failed to list tags for ${repo}: HTTP ${res.status}${detail}`,\n      );\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415396493",
+          "createdAt": "2026-06-15T17:39:37Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        },
+        {
+          "databaseId": 3415438660,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in c03a326364dd5b1f6deb1157540b9412e4bad317. Now uses getErrorDetail() helper.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415438660",
+          "createdAt": "2026-06-15T17:46:36Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqIMf",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 327,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415396505,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![medium](https://www.gstatic.com/codereviewagent/medium-priority.svg)\n\nWe can reuse the `getErrorDetail` helper function here to simplify the code and avoid duplication.\n\n```typescript\n      const detail = await getErrorDetail(res);\n      throw new HttpError(\n        res.status,\n        `Failed to list tags for ${repo}: HTTP ${res.status}${detail}`,\n      );\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415396505",
+          "createdAt": "2026-06-15T17:39:37Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        },
+        {
+          "databaseId": 3415439565,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in c03a326364dd5b1f6deb1157540b9412e4bad317. Now uses getErrorDetail() helper.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415439565",
+          "createdAt": "2026-06-15T17:46:45Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqIMm",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 583,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415396514,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![medium](https://www.gstatic.com/codereviewagent/medium-priority.svg)\n\nWe can reuse the `getErrorDetail` helper function here to simplify the code and avoid duplication.\n\n```typescript\n    const detail = await getErrorDetail(res);\n    throw new HttpError(\n      res.status,\n      `Failed to fetch release ${tag} from ${repo}: HTTP ${res.status}${detail}`,\n    );\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415396514",
+          "createdAt": "2026-06-15T17:39:37Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        },
+        {
+          "databaseId": 3415440485,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in c03a326364dd5b1f6deb1157540b9412e4bad317. Now uses getErrorDetail() helper.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415440485",
+          "createdAt": "2026-06-15T17:46:53Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqNSp",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 50,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415425640,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Apply body-message handling to ref resolution**\n\nThis helper is only applied at the edited fetch/list/tag/release-asset throw sites, but `resolveRef` still has direct GitHub API failures for `$latest` (`/releases/latest`) and `$recent` (`/tags?per_page=1`) that throw `Failed to resolve ...: HTTP ${status}` without reading the JSON body. When a user uses those sentinel refs and the API returns a final 429/5xx after retries, or uses `via: api` for a 401/403 response, they still get the bare status this change is meant to fix. Please route those ref-resolution errors through the same body-message handling.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415425640",
+          "createdAt": "2026-06-15T17:44:36Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        },
+        {
+          "databaseId": 3415453987,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in b2117828c178f7a1782f74063daa16fcb8fd3f54. Both resolveRef throw sites (latest release and recent tag) now use githubHttpError() which calls getErrorDetail() to read the body.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415453987",
+          "createdAt": "2026-06-15T17:49:19Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqNSt",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 582,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415425647,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Apply body-message handling to asset downloads**\n\nThis enriches failures for the release metadata request, but the same `fetchReleaseAssetsViaApi` flow still throws a bare status when a subsequent `GET /releases/assets/{id}` response is non-OK, such as a final 429/403 after retries or a stale asset id. Those responses are GitHub API responses too and include the same JSON `message`, so release users can still see only `Failed to download release asset ...: HTTP 403`; please apply the new body parsing to that download error as well.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415425647",
+          "createdAt": "2026-06-15T17:44:36Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        },
+        {
+          "databaseId": 3415454426,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in b2117828c178f7a1782f74063daa16fcb8fd3f54. The asset download error now uses githubHttpError() to read the response body. Note: the body is typically JSON even when Accept is octet-stream, and getErrorDetail() silently falls back to empty string if parsing fails.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415454426",
+          "createdAt": "2026-06-15T17:49:25Z",
+          "originalCommit": {
+            "oid": "57697023089ca6c448bb94bbdde4cfb5b9ec925e"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqTn6",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": 54,
+    "originalLine": 50,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415461699,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![medium](https://www.gstatic.com/codereviewagent/medium-priority.svg)\n\nIt is safer and more efficient to check the `Content-Type` header before attempting to parse the response body as JSON. If the request fails at a proxy, CDN, or firewall level (e.g., Cloudflare returning a 502/504 HTML page), calling `res.json()` will read the entire HTML body into memory and throw a parsing error. Checking for `application/json` avoids this unnecessary overhead.\n\n```typescript\nasync function getErrorDetail(res: Response): Promise<string> {\n  const contentType = res.headers.get('content-type');\n  if (!contentType || !contentType.includes('application/json')) {\n    return '';\n  }\n  const body = (await res.json().catch(() => null)) as {\n    message?: string;\n  } | null;\n  return body?.message ? `: ${body.message}` : '';\n}\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415461699",
+          "createdAt": "2026-06-15T17:50:52Z",
+          "originalCommit": {
+            "oid": "b2117828c178f7a1782f74063daa16fcb8fd3f54"
+          }
+        },
+        {
+          "databaseId": 3415475598,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in f833bb126cbcbe96efc04518a3e5bbbc7537dd46. Now checks Content-Type before attempting JSON parsing, so HTML responses from proxies/CDNs are skipped without reading the body.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415475598",
+          "createdAt": "2026-06-15T17:53:17Z",
+          "originalCommit": {
+            "oid": "b2117828c178f7a1782f74063daa16fcb8fd3f54"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqYa4",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 47,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415487365,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![high](https://www.gstatic.com/codereviewagent/high-priority.svg)\n\nGitHub API responses (including errors) may use custom media types like `application/vnd.github+json` or `application/vnd.github.v3+json`. Using `contentType.includes('application/json')` will fail to match these. Checking for `'json'` instead is more robust and ensures error details are always parsed correctly.\n\n```suggestion\n  if (!contentType || !contentType.includes('json')) return '';\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415487365",
+          "createdAt": "2026-06-15T17:55:27Z",
+          "originalCommit": {
+            "oid": "f833bb126cbcbe96efc04518a3e5bbbc7537dd46"
+          }
+        },
+        {
+          "databaseId": 3415513094,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 69686cde6409fde0f743cc729d388a57dd46a014. Changed to includes('json') to also match application/vnd.github+json and similar GitHub media types.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415513094",
+          "createdAt": "2026-06-15T18:00:21Z",
+          "originalCommit": {
+            "oid": "f833bb126cbcbe96efc04518a3e5bbbc7537dd46"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqYa-",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": null,
+    "originalLine": 57,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415487371,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![medium](https://www.gstatic.com/codereviewagent/medium-priority.svg)\n\nWe can refactor `githubHttpError` to return an `HttpError` instead of a generic `Error`. Since `HttpError` extends `Error`, this is a drop-in replacement that allows us to reuse this helper in places where the HTTP status code needs to be preserved for fallback logic, significantly reducing code duplication.\n\n```suggestion\nasync function githubHttpError(res: Response, context: string): Promise<HttpError> {\n  const detail = await getErrorDetail(res);\n  return new HttpError(res.status, `${context}: HTTP ${res.status}${detail}`);\n}\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415487371",
+          "createdAt": "2026-06-15T17:55:27Z",
+          "originalCommit": {
+            "oid": "f833bb126cbcbe96efc04518a3e5bbbc7537dd46"
+          }
+        },
+        {
+          "databaseId": 3415513964,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 69686cde6409fde0f743cc729d388a57dd46a014. githubHttpError() now returns HttpError carrying the status code, making it reusable everywhere including the HttpError catch blocks.",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415513964",
+          "createdAt": "2026-06-15T18:00:31Z",
+          "originalCommit": {
+            "oid": "f833bb126cbcbe96efc04518a3e5bbbc7537dd46"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSWnYhs6JqYbC",
+    "isResolved": true,
+    "path": "src/sources/github.ts",
+    "line": 302,
+    "originalLine": 301,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3415487377,
+          "author": {
+            "__typename": "Bot",
+            "login": "gemini-code-assist"
+          },
+          "body": "![medium](https://www.gstatic.com/codereviewagent/medium-priority.svg)\n\nNow that `githubHttpError` returns an `HttpError`, we can simplify this block by reusing the helper directly, eliminating duplicate error construction and `getErrorDetail` calls.\n\n```typescript\n    if (!res.ok) {\n      throw await githubHttpError(res, `Failed to list tags for ${repo}`);\n    }\n```",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415487377",
+          "createdAt": "2026-06-15T17:55:27Z",
+          "originalCommit": {
+            "oid": "f833bb126cbcbe96efc04518a3e5bbbc7537dd46"
+          }
+        },
+        {
+          "databaseId": 3415515011,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 69686cde6409fde0f743cc729d388a57dd46a014. Simplified to throw await githubHttpError(...).",
+          "url": "https://github.com/udondan/avanti/pull/269#discussion_r3415515011",
+          "createdAt": "2026-06-15T18:00:44Z",
+          "originalCommit": {
+            "oid": "f833bb126cbcbe96efc04518a3e5bbbc7537dd46"
+          }
+        }
+      ]
+    }
+  }
+]

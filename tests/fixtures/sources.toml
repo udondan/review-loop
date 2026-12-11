@@ -1,0 +1,102 @@
+# Public pull requests that the fixtures in tests/fixtures/github are recorded
+# from, with scripts/record-fixtures.py. Every repository has a permissive
+# license (MIT or Apache-2.0), as the comments quote its code.
+#
+# `bots` names the adapters the pull request is a sample of; `purpose` says
+# what it covers. `findings` lists the comments of bots on the conversation
+# that are findings; every other comment of a known bot there is not.
+
+[[pr]]
+pr = "udondan/fritz#241"
+bots = ["codex"]
+purpose = "inline findings and a clean review"
+
+[[pr]]
+pr = "udondan/goproxy-gh-pages#1"
+bots = ["codex"]
+purpose = "many threads over several rounds"
+
+[[pr]]
+pr = "udondan/fritz#239"
+bots = ["sourcery"]
+purpose = "threads, reviewer's guide, overall comments"
+
+[[pr]]
+pr = "edwardtfn/NSPanel-Easy#932"
+bots = ["sourcery"]
+purpose = "threads and an approving review"
+
+[[pr]]
+pr = "edwardtfn/NSPanel-Easy#933"
+bots = ["coderabbit"]
+purpose = "review skipped"
+
+[[pr]]
+pr = "udondan/cdk-athena#92"
+bots = ["coderabbit"]
+purpose = "older format with findings in the review body"
+
+[[pr]]
+pr = "AgentWorkforce/relay#2336"
+bots = ["coderabbit", "greptile", "cubic"]
+purpose = "three bots on one pull request, overflow comments"
+# Review comments that did not fit the review summary.
+findings = [
+  7372452852, 7375719653, 7379892004, 7385876175, 7394076282, 7396483421,
+  7400174310,
+]
+
+[[pr]]
+pr = "folo-rs/folo#1025"
+bots = ["copilot"]
+purpose = "threads over several rounds, overview"
+
+[[pr]]
+pr = "udondan/boarding-gate#50"
+bots = ["copilot"]
+purpose = "quota error"
+
+[[pr]]
+pr = "udondan/avanti#269"
+bots = ["gemini"]
+purpose = "threads over several rounds, summary"
+
+[[pr]]
+pr = "udondan/cdk-ec2-key-pair#1454"
+bots = ["gemini"]
+purpose = "summary and quota warning"
+
+[[pr]]
+pr = "tempoxyz/wallet-cli#364"
+bots = ["claude"]
+purpose = "threads with severity, findings in the review body"
+
+[[pr]]
+pr = "NVIDIA/Model-Optimizer#3589"
+bots = ["claude"]
+purpose = "many reviews"
+
+[[pr]]
+pr = "ClickHouse/loom#1510"
+bots = ["cursor"]
+purpose = "threads over several rounds"
+
+[[pr]]
+pr = "ComposioHQ/composio#5701"
+bots = ["cursor", "greptile"]
+purpose = "two bots on one pull request, summary"
+
+[[pr]]
+pr = "fullsend-ai/fullsend#10082"
+bots = ["qodo"]
+purpose = "threads and summary"
+
+[[pr]]
+pr = "arkorlab/reactive-state#538"
+bots = ["cubic"]
+purpose = "threads and review summary"
+
+[[pr]]
+pr = "jainal09/envdrift#1129"
+bots = ["cubic"]
+purpose = "review summary"

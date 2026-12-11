@@ -1,0 +1,472 @@
+[
+  {
+    "id": "PRRT_kwDOV1HKDc7CwCn1",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": null,
+    "originalLine": 287,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884488496,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Bind firmware-update tokens to the planned version**\n\nIf the offered version changes after planning, this token can still install a version the user never approved. `self.plan(..., &[])` fingerprints only the device, action and empty arguments, without including `offered`. The token is therefore also redeemable through the existing `Changer::apply` / `fritz_apply_change` path for `UserInterface1:X_AVM-DE_DoUpdate`, which never checks the expected version. Even `update` accepts the old token when supplied with the newly offered version. Bind the planned version to the token and prevent generic apply from redeeming that version-scoped token without the corresponding check.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884488496",
+          "createdAt": "2026-12-11T07:24:17Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884650865,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 226d3e8: the plan token now includes the offered version in its fingerprint (`plan_for` with a scope). `update` redeems it only for the version the device offers at that moment, so an old token does not start a newer version, and the generic `apply` / `fritz_apply_change` path cannot redeem it at all. Tests: `binds_the_token_to_the_version_of_the_plan`, `the_token_of_an_update_applies_no_other_change`.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884650865",
+          "createdAt": "2026-12-11T07:38:58Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwCn7",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update/wait.rs",
+    "line": null,
+    "originalLine": 120,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884488504,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Apply the remaining wait budget to firmware readback**\n\nWhen the device restarts near the deadline, `check_back` runs outside the timeout used for polling. It performs up to three sequential SOAP reads, each subject only to the client's request timeout (10 seconds by default), so a slow or partially recovered device can exceed `--budget` substantially and even return `updated` after the deadline instead of `timeout`. Wrap this readback in the remaining deadline too, recomputing the remaining time after the preceding poll.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884488504",
+          "createdAt": "2026-12-11T07:24:17Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884651541,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 226d3e8: the readback after the restart runs within the remaining time to wait (`tokio::time::timeout` with the time left), so the budget holds and a late read ends in `timeout`.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884651541",
+          "createdAt": "2026-12-11T07:39:02Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwCn_",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update/wait.rs",
+    "line": null,
+    "originalLine": 155,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884488511,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Account for elapsed time when detecting the restart**\n\nWhen updating a recently started router with a long polling interval, the post-update uptime can already exceed `uptime_before` at the first successful poll. For example, with an initial uptime of two minutes and `--interval 10m`, a restart three minutes after sending leaves seven minutes of uptime at the first poll. This comparison then remains false for every subsequent poll, so a successful update is reported as `timeout` without ever checking the installed firmware. Detect the restart using an elapsed-time-adjusted uptime baseline or another verified completion signal rather than requiring the uptime to fall below the fixed initial value.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884488511",
+          "createdAt": "2026-12-11T07:24:17Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884652133,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Not changing this. With the default 10 s interval and a router uptime of days this does not happen; a 10-minute interval right after a restart is not a realistic setup. An elapsed-time baseline would risk the opposite error, which is worse: taking a running install for a restart and reporting `not_updated` while it still installs.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884652133",
+          "createdAt": "2026-12-11T07:39:05Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwCoD",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update/wait.rs",
+    "line": 253,
+    "originalLine": 234,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884488515,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Recheck device identity before accepting firmware readback**\n\nIf another device starts answering at the address after the initial post-restart identity check, its firmware can be attributed to the original router. Once `back` becomes true, the loop permanently skips `observe`, which contains the only `same_device` check; meanwhile, `check_back` reads a fresh serial number in `info` but never validates it. This is particularly relevant when firmware reads initially fail and readback is retried: a replacement device running the offered version produces `updated` and an audit entry with `verified: true` for the original device. Validate `info.serial` with `same_device` before accepting each successful readback.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884488515",
+          "createdAt": "2026-12-11T07:24:17Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884651843,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 226d3e8: `check_back` checks the serial number it reads with `same_device` before it accepts the firmware, on every readback.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884651843",
+          "createdAt": "2026-12-11T07:39:03Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE3u",
+    "isResolved": true,
+    "path": "crates/fritz/src/update.rs",
+    "line": 121,
+    "originalLine": 121,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501510,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟠 High · Firmware offer executes shell commands**\n\nWhen a device returns shell syntax in its offered version and an operator pastes the displayed apply command into a shell, `plan_pairs` inserts the untrusted offered version directly into a copyable shell command without quoting it. Shell metacharacters in that version therefore execute as commands under the CLI user when the displayed command is pasted, rather than being passed as a version argument.\n\nShell-escape the version for the documented shell before displaying the command, or omit the copyable command.\n\nAlso at `crates/fritz-core/src/change/update.rs:452`.\n\n✅ Addressed in 226d3e862610ce9ad257e75b4b6a3a4147c0ce02: The offered version is restricted to ASCII alphanumeric characters, dots, hyphens, and underscores before it can appear in the copyable shell command.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501510",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884658847,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 226d3e8: `installable` refuses offered versions that contain anything but ASCII letters, digits, `.`, `-` and `_` (`refuses_a_version_that_is_no_plain_version`), so the shown command never carries shell syntax.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884658847",
+          "createdAt": "2026-12-11T07:39:42Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE3_",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": null,
+    "originalLine": 287,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501531,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟠 High · Old plan authorizes new firmware**\n\nWhen the offered version changes after planning and the caller supplies the new version as `expected`, `plan_update` fingerprints only the argument-free action, while `prepare_update` checks `expected` against the current offer. The old token therefore authorizes a version the plan did not show, and the caller sees an unplanned firmware update proceed.\n\nBind the offered version to the plan token and verify that binding when redeeming the token.\n\nAlso at `crates/fritz-core/src/change/update.rs:325`, `crates/fritz-core/src/change/update.rs:327`, `crates/fritz-core/src/change/update.rs:437`.\n\n✅ Addressed in 226d3e862610ce9ad257e75b4b6a3a4147c0ce02: The plan token is now scoped to the offered version, and redemption uses that version as the same scope.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501531",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884659036,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 226d3e8: the token is bound to the offered version of the plan and redeemed only against the version the device offers when the update is sent (`binds_the_token_to_the_version_of_the_plan`).",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884659036",
+          "createdAt": "2026-12-11T07:39:43Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE4K",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update/wait.rs",
+    "line": 242,
+    "originalLine": 225,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501540,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Back-check can report another device**\n\nWhen another device starts answering after the poll's identity check but before the firmware read, `check_back` records firmware from `Sources::firmware` without verifying the returned device's serial number. The caller can therefore see the other device's firmware reported as the original device's update result.\n\nVerify the identity returned by the back-check reads against the device being updated before recording their firmware.\n\n✅ Addressed in 226d3e862610ce9ad257e75b4b6a3a4147c0ce02: `check_back` verifies the serial number from its firmware read with `same_device` before recording any firmware results.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501540",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884659216,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 226d3e8: every readback checks the device's serial number with `same_device` before its firmware is recorded.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884659216",
+          "createdAt": "2026-12-11T07:39:44Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE4b",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/reboot.rs",
+    "line": 193,
+    "originalLine": 193,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501563,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟠 High · Firmware values bypass redaction**\n\nWhen a device response includes a session ID, for example in a firmware URL or another firmware field, `plan_update` exposes firmware fields directly, `tracing::info!(?firmware)` logs them, and `report_details` copies report values into audit details without redacting them. A device-supplied session ID in a firmware field therefore reaches CLI/MCP output or logs unmasked.\n\nPass firmware-sourced values through `redact::value` before logging, serializing, or storing them in audit details.\n\nAlso at `crates/fritz-core/src/change/update.rs:290`, `crates/fritz-core/src/change/update.rs:298-303`, `crates/fritz-core/src/change/update.rs:500-504`, `crates/fritz-core/src/change/update/wait.rs:235-236`, `crates/fritz-core/src/change/update/wait.rs:274`.\n\nFrom [`AGENTS.md` L30](https://github.com/udondan/fritz/blob/dfe2f5f2ffd4eacffab778c8a044d87bab8d05fc/AGENTS.md?plain=1#L30):\n```markdown\n- Values from the device pass `redact` before they are shown or stored. Calls,\n```",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501563",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884652457,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "False positive: every value of `UserInterface:GetInfo` and `X_AVM-DE_GetInfo` comes from `generic::call`, which already passes all outputs through `redact::output`. The probe values used are model (redacted), uptime and version; the serial number only goes into the hashed identity.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884652457",
+          "createdAt": "2026-12-11T07:39:07Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE4w",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 549,
+    "originalLine": 517,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501589,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🔴 Critical · Session IDs leak through errors**\n\nWhen an HTTP request fails and its URL contains a session ID, `chain` copies the full error display, including request URLs, and the update paths log or return that string without sanitizing it. A request URL containing a session ID therefore exposes it in tracing output, the report, or the audit log.\n\nFormat errors through a URL- and session-ID-safe formatter before logging or returning their causes.\n\nAlso at `crates/fritz-core/src/change/update.rs:380`, `crates/fritz-core/src/change/update.rs:382`, `crates/fritz-core/src/change/update/wait.rs:278-279`.\n\nFrom [`CONTRIBUTING.md` L100](https://github.com/udondan/fritz/blob/dfe2f5f2ffd4eacffab778c8a044d87bab8d05fc/CONTRIBUTING.md?plain=1#L100):\n```markdown\nNever log or print secrets: passwords, keys, session IDs.\n```",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501589",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884652780,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Not applicable: the update only uses TR-064 SOAP with Digest authentication. Its request URLs are the fixed control URLs (`/upnp/control/...`) and never carry a session ID; the `sid` only exists for the web interface session, which this path does not use.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884652780",
+          "createdAt": "2026-12-11T07:39:09Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE5C",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 348,
+    "originalLine": 334,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501609,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Audit says update was accepted**\n\nWhen the device rejects the update, the connection breaks, or the call fails, `update` records `State::Accepted` in `update_progress` before `send` knows the result. The audit log therefore says the update was accepted even when it was not.\n\nRecord a pending outcome before sending, then write the accepted or actual failure outcome only after `send` returns.\n\nAlso at `crates/fritz-core/src/change/update.rs:352`.\n\n✅ Addressed in 226d3e862610ce9ad257e75b4b6a3a4147c0ce02: The pre-send audit entry now removes the provisional `outcome` and records `state: sending`; the accepted or rejected outcome is logged after the call answers.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501609",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884659374,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 226d3e8: the `update_progress` entry before sending has no outcome any more, only `state: sending`; the outcome is logged once the device answered.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884659374",
+          "createdAt": "2026-12-11T07:39:45Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE5P",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": null,
+    "originalLine": 373,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501654,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Final audit events can disappear**\n\nWhen the audit destination becomes unwritable after the initial progress entry and the device accepts the update, the `Applied` and `UpdateFinished` audit-write errors are discarded. If the audit file becomes unwritable after the pre-send entry, the device can accept or complete the update while the command still returns an outcome and the durable log has no corresponding applied or finished event.\n\nMake post-send audit failures observable and preserve enough durable operation state to reconcile an update whose result could not be logged.\n\nAlso at `crates/fritz-core/src/change/update.rs:415`.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501654",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884653125,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Not changing this. The audit file turning unwritable between two writes of the same run is not a realistic case. The entries after sending are deliberately best-effort: failing the command after the device accepted the update would lose the outcome, which is worse; the `sending` entry is written (and must succeed) before anything is sent.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884653125",
+          "createdAt": "2026-12-11T07:39:10Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884655301,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "Thanks, I'll remember this for future reviews in this repository:\n\n> For firmware updates, the audit entry recording that the update is being sent must be written successfully before sending it. Post-send audit entries are best-effort: failing the command after the device accepts the update would lose the outcome.\n\nReply here to correct it.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884655301",
+          "createdAt": "2026-12-11T07:39:22Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7CwE58",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 417,
+    "originalLine": 395,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4884501676,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · No finish event for no-wait updates**\n\nWhen an accepted or unknown update returns without the caller invoking `wait_update`, `update` calls `finish` only for rejected updates, so the no-wait CLI and MCP paths leave no `update_finished` event or final available outcome in the audit log.\n\nRecord an `update_finished` event with the final available outcome when an update returns without going through `wait_update`.\n\nAlso at `crates/fritz/src/mcp.rs:1051`.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884501676",
+          "createdAt": "2026-12-11T07:25:26Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884653397,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "By design: without waiting there is no final outcome to record. The `applied`/`failed` entry already records the device's answer, and `update_finished` stays reserved for a verified end, so it never claims a result nobody saw.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884653397",
+          "createdAt": "2026-12-11T07:39:12Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        },
+        {
+          "databaseId": 4884655568,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "Thanks, I'll remember this for future reviews in this repository:\n\n> In firmware update audit logs, reserve `update_finished` for a verified end. A no-wait update has no final outcome; the `applied` or `failed` entry records the device's answer instead, so the log does not claim an unseen result.\n\nReply here to correct it.",
+          "url": "https://github.com/udondan/fritz/pull/239#discussion_r4884655568",
+          "createdAt": "2026-12-11T07:39:23Z",
+          "originalCommit": {
+            "oid": "49583e7fd2b76bc3edb79a35c31d34a825f10982"
+          }
+        }
+      ]
+    }
+  }
+]

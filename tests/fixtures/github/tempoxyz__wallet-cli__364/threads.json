@@ -1,0 +1,627 @@
+[
+  {
+    "id": "PRRT_kwDOS4F7ic7BX3sJ",
+    "isResolved": true,
+    "path": "package.json",
+    "line": 15,
+    "originalLine": 15,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846123108,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Update the release workflow before removing test:types**\n\nThe release verification job still contains `run: pnpm test:types` in `.github/workflows/build.yml:275-277`, but this scripts replacement removes `test:types`. Consequently, the Linux verification shard cannot complete its test-type check, and the `publish` job, which requires `verify`, is blocked for every release. Restore the script or update the workflow to use the replacement check.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846123108",
+          "createdAt": "2026-12-08T19:03:13Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4851313755,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "The verify job in build.yml runs `pnpm check:types` now (https://github.com/tempoxyz/wallet-cli/commit/2501c74).",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851313755",
+          "createdAt": "2026-12-09T03:44:23Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX3sP",
+    "isResolved": true,
+    "path": "src/internal/Device.ts",
+    "line": 190,
+    "originalLine": 117,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846123115,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Preserve swap scopes when replacing an access key**\n\nFor an access key created with `--scope dex` or `--scope mach`, both `keys refresh` and `keys update` rebuild its permissions without passing any scopes. `Authorization.permissions` defaults to an empty preset list, so the replacement loses the swap calls and token approvals that previously allowed it to swap. The login-key replacement branch has the same omission. Preserve the existing scopes when replacing either kind of access key, since neither replacement command offers an option to restore them.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846123115",
+          "createdAt": "2026-12-08T19:03:13Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4851313974,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "`Device.replace` passes `entry.scopes` for both the login key and named access keys, so `keys refresh` and `keys update` keep `--scope dex` and `--scope mach`.",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851313974",
+          "createdAt": "2026-12-09T03:44:26Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX3sW",
+    "isResolved": true,
+    "path": "src/internal/request/Run.ts",
+    "line": null,
+    "originalLine": 253,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846123128,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Close ephemeral payment sessions on streaming failures**\n\nWhen `--private-key` or `TEMPO_PRIVATE_KEY` pays for an SSE session, an error while consuming the events or writing the output skips `settle()`. This leaves the unspent deposit in an open channel whose generated signing access key exists only in this process. The non-streaming `manager.fetch` call can likewise reject before entering the cleanup `try` block. Wrap the complete session request and response consumption in `try/finally` so failures also attempt to close the ephemeral session.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846123128",
+          "createdAt": "2026-12-08T19:03:13Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4851314174,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "The whole session request, including `sse` and `fetch`, runs inside the `try` whose `finally` calls `settle()`, which closes a private key's channel.",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851314174",
+          "createdAt": "2026-12-09T03:44:28Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX3sc",
+    "isResolved": true,
+    "path": "src/internal/Sessions.ts",
+    "line": null,
+    "originalLine": 128,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846123138,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Serialize cross-process session-file updates**\n\nWhen two CLI processes update sessions under the same `TEMPO_HOME`, both can read the same file before either writes it. Each then replaces the entire file, so the last rename discards the other process's changes, even when the processes pay different services and update different channels. The temporary file makes each replacement atomic but does not protect this read-modify-write transaction. Unlike the previous SQLite store, this can silently lose a funded channel's descriptor and remove it from subsequent session listing and closing. Protect the complete update with a cross-process lock or use transactional storage.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846123138",
+          "createdAt": "2026-12-08T19:03:13Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4851314420,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "`Sessions.update` holds the file lock across the read-modify-write, and the lock now releases only for its owner (https://github.com/tempoxyz/wallet-cli/commit/216ade1).",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851314420",
+          "createdAt": "2026-12-09T03:44:30Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX3ss",
+    "isResolved": true,
+    "path": "src/internal/Sessions.ts",
+    "line": null,
+    "originalLine": 531,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846123163,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Verify cooperative closure before deleting the session record**\n\nIf a service acknowledges a cooperative close with HTTP 200 before its closing transaction confirms, or its transaction subsequently fails, this branch nevertheless deletes the session and reports its deposit as returned. `closeCooperatively` checks only `response.ok`, so the pre-request chain state does not establish that closure succeeded. The previous implementation explicitly reread the channel after the service response and retained its record until finalization. Restore that confirmation and retain an unconfirmed channel's descriptor so a later command can recover its deposit.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846123163",
+          "createdAt": "2026-12-08T19:03:13Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4851314707,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "A cooperative close rereads the channel after the service answers. The record stays, marked closed, until the chain shows the channel finalized.",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851314707",
+          "createdAt": "2026-12-09T03:44:32Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9Ab",
+    "isResolved": true,
+    "path": "src/internal/request/Run.ts",
+    "line": null,
+    "originalLine": 351,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158820,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 A paid service or a 402 challenge can now send raw terminal escape sequences to the user's terminal. Examples are OSC 8 fake links, OSC 52 clipboard writes and cursor rewrites, which the base removed with `sanitizeText`/`escapeInvisible`. Server text now goes straight into CLI error messages. Fix: strip C0 and C1 controls and ESC/CSI/OSC/DCS sequences from all remote text before it is shown, in one helper used at every site (4 sites). Same pattern at 4 sites (request/Run.ts:351, Sessions.ts:466, request/Offers.ts:44, Services.ts:167).\n\n<details>\n<summary>Why this was flagged</summary>\n\nA user runs `tempo request https://evil.example/x`. The paid retry gets a 402 whose JSON `detail` contains `\\^[]52;c;…\\^G` or an OSC 8 link. Run.ts:351 puts `detail` or `text.slice(0, 200)` directly into the `E_PAYMENT` message, which is printed to the terminal on stderr. Other server text reaches output the same way: the body of a refused cooperative close (Sessions.ts:466), and the challenge `method`/`intent` in the \"offers only\" message (Offers.ts:44). Services.ts:167 strips only `\\^@-\\^_\\u007f`, so 8-bit CSI `\\^[` and OSC `\\^]` in the service directory still get through. The base escaped these with `sanitizeText`/`escapeInvisible` (removed shared/utils.ts, sanitize.test.ts), and src/ now has no sanitizer. Whether incur strips controls when it renders errors is not visible in this checkout because node_modules is not installed.\n\n**Verification:** In src/internal/request/Run.ts:341-351, `const text = await response.text()` and the JSON `detail` go straight into the `E_PAYMENT` error. Nothing filters them. The base had `sanitizeText` and `escapeInvisible` in src/shared/utils.ts. This diff deletes both. Services.ts:167 strips C0 and DEL but leaves C1 controls such as 0x9b (CSI).\n\n</details>\n\n<!-- bhfs:a76acf6a2a20c36f31b624ad98992a587ba693c8e7989501 -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158820",
+          "createdAt": "2026-12-08T19:05:44Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9Ao",
+    "isResolved": true,
+    "path": "src/internal/Sessions.ts",
+    "line": 175,
+    "originalLine": 129,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158835,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 Two `tempo request` runs to the same origin can now lose a session record or sign conflicting vouchers, because the per-origin session lock was dropped. `update()` reads `sessions.json`, changes it and writes it back with no lock, so the last writer wins. A lost record stops `sessions list`/`close` from seeing a funded channel. Fix: serialize every read-modify-write of the sessions file, and each session payment per origin, under an exclusive lock, as the deleted `withSessionLock` did. Concurrent agents paying through one wallet are the common trigger.\n\n<details>\n<summary>Why this was flagged</summary>\n\nAn agent runs two `tempo request` calls at once to a session-priced service. Each process's `channelStore.set` (Sessions.ts:220) and `put`/`update` (Sessions.ts:126-144) reads the file, edits it in memory and renames a temp file over it. The second rename overwrites the first process's newly opened channel. Both runs can also pick the same reusable channel (Pay.ts:159) and sign vouchers from the same stale `cumulative`, so the service rejects one or under-counts. After the overwrite the dropped channel's deposit no longer shows in `tempo wallet sessions list` or `close`, so the CLI cannot get it back. The base held `withSessionLock(url, ...)` (src/payment/session-lock.ts, deleted) around session payments, a kernel lock that waited up to 30 seconds. The new code has no lock anywhere: the only exclusive create left is the idempotency `wx` write in Transfer.ts:434.\n\n**Verification:** Base `src/request/charge.ts` wrapped every session payment in `withSessionLock(request.url, ...)`, and `session-lock.ts` is deleted. `src/internal/Sessions.ts:126-129` `update()` is a plain cross-process read-modify-write, so the last writer wins. The `max()` in `set` (231-233) does not stop the duplicate signing. This is a regression from the base's explicit per-origin lock.\n\n</details>\n\n<!-- bhfs:0f59799fa6318be37a715deaefca0e7d3694ca0004afb861 -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158835",
+          "createdAt": "2026-12-08T19:05:44Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9A0",
+    "isResolved": true,
+    "path": "src/internal/request/Run.ts",
+    "line": null,
+    "originalLine": 258,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158853,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 A `--private-key` session payment that fails after opening its channel leaves the deposit stranded, because the close never runs. `settle()` runs only in the `finally` around `deliver`. It is skipped when `manager.fetch` rejects or the `--sse` stream throws. That access key exists only for this run, so no later command can close the channel. Fix: start a `try`/`finally` right after `Pay.session(...)` that calls `settle()`, covering both the SSE and the fetch paths.\n\n<details>\n<summary>Why this was flagged</summary>\n\nA user runs `tempo request --private-key 0x... <url>` or sets `TEMPO_PRIVATE_KEY`. The service offers a session, so `Pay.session` opens a channel with a deposit of up to `--max-spend`. Then `manager.fetch(plan.url, plan.init)` rejects at Run.ts:256-258, for example a server or network error after the open, and is rethrown as `Pay.refusal`. Or, on the `--sse`/`--sse-json` path, `manager.sse` or `Output.stream` throws at Run.ts:247-251. Neither path reaches `settle()`, which is called only at Run.ts:253 and in the `finally` at Run.ts:278-280. The comment at Run.ts:236-237 says the ephemeral access key \"lives for this run only, so no later run can pay on or close its channel\". `sessions close` signs with the login key's account, not the private-key account, so it cannot close the channel either. The deposit stays locked with no CLI path to get it back.\n\n**Verification:** On the fetch path, `manager.fetch(...).catch(e => { throw Pay.refusal(e) })` at Run.ts:256-258 sits outside the `try { deliver } finally { await settle() }` block at 272-280. On the SSE path, `return settle()` at Run.ts:253 runs only after `manager.sse(...)` (247-249) and `await Output.stream(target, lines)` (251) succeed.\n\n</details>\n\n<!-- bhfs:2e95c1833b9b968905a145d9f5151616547e5495a8f7b17b -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158853",
+          "createdAt": "2026-12-08T19:05:44Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9BC",
+    "isResolved": true,
+    "path": "src/internal/Keys.ts",
+    "line": null,
+    "originalLine": 111,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158873,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 `login --name X`, when a key named X already came from `keys create`, silently deletes that key's private key from disk. The key stays authorized on chain but can no longer sign. `Keys.put` drops every entry with the same name. `Login.run` calls it without checking for an existing non-login entry of that name, while `keys create` does check. Fix: in `Login.run` (or `login`), refuse a name that a non-login entry already holds, as `keys create` does at src/commands/wallet/keys/create.ts:77-83. [also at: src/internal/Login.ts:110 - Logging in with `--name` equal to an existing named access key silently deletes that key's entry, including its only copy of the private key.]\n\n<details>\n<summary>Why this was flagged</summary>\n\nA user runs `tempo wallet keys create claude`, which stores a `kind: 'local'` entry with a `privateKey`. Later they run `tempo wallet login --force --name claude`, or a `keys refresh` of the login key whose name matches. `Login.run` builds a `kind: 'login'` entry named `claude` and calls `Keys.put` at src/internal/Login.ts:110. `Keys.put` at src/internal/Keys.ts:104-110 filters out `other.name !== entry.name`, so the local entry and its private key are removed from the store. The access key is still live on chain with its limits, but `--key claude` now resolves to the login key. The old key's private key is gone, and the CLI has no record of its address. The only guard against duplicate names is in `keys create` (create.ts:77), and the login path does not use it.\n\n**Verification:** Trigger: a user runs `login --force --name X` after `keys create X`. `Keys.put` at src/internal/Keys.ts:104-110 keeps only entries where `other.name !== entry.name && ...`, so any entry with the new login entry's name is dropped, whatever its kind. `keys create` does refuse a duplicate name (src/commands/wallet/keys/create.ts:77-83). So the `kind: 'local'` entry and its `privateKey` are overwritten.\n\n</details>\n\n<!-- bhfs:1456b7983b26d02f0c260bdf91900e3cd90a2c31ee4444ed -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158873",
+          "createdAt": "2026-12-08T19:05:44Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9BK",
+    "isResolved": true,
+    "path": "src/internal/Device.ts",
+    "line": 210,
+    "originalLine": 136,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158885,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 Running `keys update` or `keys refresh` on an access key made with `--public-key` turns it into a key held on this machine. The agent that holds the real private key then cannot sign. `replace` calls `approve` without `publicKey`, so a new secp256k1 key is generated, and `kind` is set to `'local'` at src/internal/Device.ts:133. Fix: for `kind: 'external'` entries, either refuse the replacement with a clear error, or require and pass a new `--public-key` and keep `kind: 'external'`.\n\n<details>\n<summary>Why this was flagged</summary>\n\nA user runs `keys create agent --public-key 0x04...` and gets an entry with `kind: 'external'`. Later they run `tempo wallet keys update agent --limit 10:USDC.e`. src/commands/wallet/keys/update.ts:55 calls `Device.replace` with no external check. `replace` calls `approve(context, { account, name, onCode, permissions })` at src/internal/Device.ts:118-123 without `publicKey`. `approve` therefore runs `Secp256k1.randomPrivateKey()` at :26 and approves a new key that this machine holds. The stored entry becomes `kind: 'local'` with that `privateKey` at :133-135, under the same name. The external agent is never told of the new key, so its old key stops being the one the CLI tracks. The CLI now holds a private key the user meant to keep off this machine, and it signs with it for `--key agent`.\n\n**Verification:** Neither src/commands/wallet/keys/update.ts:43-60 nor src/commands/wallet/keys/refresh.ts:39-41 checks `entry.kind === 'external'`. The external entry falls through to `approve` at Device.ts:118-123 with no `publicKey`, so `Secp256k1.randomPrivateKey()` (Device.ts:26) runs and the entry is hard-coded `kind: 'local'` (Device.ts:133). The agent never gets the new limits or renewed expiry.\n\n</details>\n\n<!-- bhfs:dcfbcf8af950c99890c92a521c17630d9ab6aa0d7f403657 -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158885",
+          "createdAt": "2026-12-08T19:05:45Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9BZ",
+    "isResolved": true,
+    "path": "src/internal/Device.ts",
+    "line": 190,
+    "originalLine": 117,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158902,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 Users who created an access key with `--scope dex` or `--scope mach` lose swap permission after `keys update` or `keys refresh`. `Device.replace` re-requests permissions with only `expiry` and `limits`, never `scopes`, at src/internal/Device.ts:110 and :114-117. `Keys.Entry` does not store the scopes, so they cannot be carried over. Fix: save the approved `--scope` presets on the entry in `login` and `keys create`, and pass them to both replacement paths (`Login.run` and `Authorization.permissions`).\n\n<details>\n<summary>Why this was flagged</summary>\n\nA user runs `tempo wallet keys create bot --scope dex` (or `login --scope mach`). Later they run `keys update bot --limit 20:USDC.e` or `keys refresh`. `Device.replace` calls `Authorization.permissions(context.network, { expiry, limits })` at src/internal/Device.ts:114-117. For the login key it calls `Login.run(context, { expiry, limits, name })` at :110. In both cases `scopes` is undefined, so `Authorization.calls` at src/internal/Authorization.ts:68-71 builds no DEX or minter targets. The new key comes back with transfer and channel scopes only, and the old key's private key is dropped. The next `tempo wallet swap` then fails with the `CallNotAllowed` error from src/internal/Transfer.ts:87-90. The `Keys.Entry` type at src/internal/Keys.ts:14-38 has no scopes field, so nothing could restore them.\n\n**Verification:** Trigger: a user creates an access key with `--scope dex` or `--scope mach` and later runs `keys update` or `keys refresh` on it. `Keys.Entry` (`Keys.ts:14-38`) has no scopes field. In `Device.replace` (`Device.ts:110`, `Device.ts:114-117`) `scopes` is undefined, so it falls back to `[]`. Result: swaps start failing with the scope error in `Transfer.ts:89`.\n\n</details>\n\n<!-- bhfs:ab0972411b798af15e51b08a07655717b69f878d252bd89b -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158902",
+          "createdAt": "2026-12-08T19:05:45Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9Bn",
+    "isResolved": true,
+    "path": "src/internal/Config.ts",
+    "line": 62,
+    "originalLine": 51,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158921,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 Users who saved `max-spend` or `rpc-url` with the current CLI silently lose both after upgrading. Payments fall back to the 10-token default cap, and RPC traffic goes to the public node. The base wrote these to `wallet/config.json` under the setting names `\"max-spend\"` and `\"rpc-url\"`. The new code reads the same file but only through the fields `maxSpend` and `rpcUrls` (Config.ts:35, Config.ts:49). Fix: when reading, accept or migrate the base keys `\"max-spend\"` and `\"rpc-url\"` (an object by network) into the new fields, covering Run.ts:86, Network.ts:94, `Config.effective` and `Config.check`.\n\n<details>\n<summary>Why this was flagged</summary>\n\nA user of the released CLI ran `tempo wallet config set max-spend 1`, which the CHANGELOG ships. The base `saveConfigValue` keys the file by setting name, so it saved `{\"max-spend\":\"1\",\"rpc-url\":{\"mainnet\":\"https://…\"}}` to `~/.tempo/wallet/config.json` (base src/wallet/config.ts, `configValue(\"max-spend\", …)`). After the upgrade, src/internal/request/Run.ts:86 passes `Config.read({ env }).maxSpend` (undefined), so `Flags.maxSpend` returns `{ explicit: false, value: '10' }`. Every `tempo request` charge or session deposit up to 10 tokens now goes through without a prompt, where the base refused anything above 1. Network.ts:94 reads `config.rpcUrls?.[name]`, so a saved private RPC URL is ignored and traffic goes to `https://rpc.tempo.xyz`. Nothing warns the user. `Config.check` (Config.ts:114) loops only over the new fields, so `config get` reports `source: 'default'` and `doctor` says the config file is valid. `checkLegacy` (Doctor.ts:377) does not list config.json either, because the file name did not change.\n\n**Verification:** Base src/wallet/config.ts `saveConfigValue` writes `{ ...config, [key]: next }`, with `key` being \"max-spend\" or \"rpc-url\". src/internal/Config.ts maps them to `field: 'maxSpend'` (line 35) and `field: 'rpcUrls'` (line 49), with no migration. Run.ts:86 then gets the default '10' and Network.ts:94 the public node. `check()` only looks at the new fields, so the old keys pass silently.\n\n</details>\n\n<!-- bhfs:a0ede437e67c11e9e99725d179d80addfe5ebda24df646aa -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158921",
+          "createdAt": "2026-12-08T19:05:45Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BX9B0",
+    "isResolved": true,
+    "path": "src/commands/wallet/login/index.ts",
+    "line": null,
+    "originalLine": 154,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846158937,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 Users and agents on testnet or local who follow a printed next-step command now hit mainnet and get E_NOT_FOUND or wrong results. The new CTAs omit the `--network` that the base appended to every continuation. Fix: add the resolved network to every CTA and every error hint that names a follow-up command, in one shared helper as the base's `continuationArgv` did, which covers the 9 sites listed. Same pattern at 9 sites (login/index.ts:154, Login.ts:214, send.ts:161, receive.ts:122, swap.ts:122, Transfer.ts:359, Swap.ts:201, sessions/close.ts:148, request/Run.ts:222).\n\n<details>\n<summary>Why this was flagged</summary>\n\nTrigger: `tempo wallet login --no-wait --network testnet` (login/index.ts:127-160). It writes `pending-login.testnet.json` via `Login.pendingPath` (Login.ts:59) but returns the CTA `login status` with no network (login/index.ts:154). Running that CTA resolves mainnet, since `Network.resolve` falls back to 'mainnet' (Network.ts:82). It reads `pending-login.mainnet.json` and fails with E_NOT_FOUND 'No login is pending' (Login.ts:190). The same applies to `tx status <hash>` after `send`, `swap` or `receive --wait` on testnet: the CTA queries the mainnet node and returns E_NOT_FOUND for a hash that exists. The base built every `_next` through `continuationArgv` (src/shared/next.ts), which always appended `--network <name>`. The old SKILL.md also told agents to run `login status --network <network>`. Assumption: incur does not copy globals into CTA commands. Nothing in src/bin/wallet.ts or Globals.ts does it.\n\n**Verification:** Trigger: the user picks the network with the `--network` flag only, and then runs the printed CTA. The CTA is only `login status` (`src/commands/wallet/login/index.ts:154`), so `Network.resolve` falls through to `?? 'mainnet'` (`Network.ts:82`) and `Login.wait` throws E_NOT_FOUND (`Login.ts:189-192`). The deleted `src/shared/next.ts` had `continuationArgv`, which appended `--network`.\n\n</details>\n\n<!-- bhfs:e0ca500364399b052f01261fb7633d547a78949f73ad13b7 -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846158937",
+          "createdAt": "2026-12-08T19:05:45Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4847760556,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "**The latest push brings this issue back** at `src/internal/Network.ts:102-104`:\n\n🔴 Follow-up commands from a `--network mainnet` run go to the wrong network when `TEMPO_NETWORK` or the saved `network` setting names testnet or local. `Network.command` leaves out `--network` whenever the network is mainnet. The suggested command then resolves through env or config (Network.ts:82) instead of mainnet. Fix: always append `--network <name>`, mainnet included, so every CTA built through `Network.command` (`tx status`, `sessions close`, `login status`, `balance`) runs where its command ran. Example: `tx status <hash>` after a mainnet `send` queries the testnet node and gets E_NOT_FOUND.\n\n<details>\n<summary>Why this was flagged</summary>\n\nTrigger: the user runs `tempo wallet config set network testnet`, or exports `TEMPO_NETWORK=testnet`, then runs `tempo wallet send 1 USDC.e 0x... --network mainnet`. send.ts:170 builds its CTA with `Network.command(context.network, 'tx status <hash>')`. Network.ts:103 returns plain `tx status <hash>` because the name is 'mainnet'. Running that CTA resolves the network at Network.ts:81-82 as `env.TEMPO_NETWORK ?? config.network`, which gives testnet. It queries the testnet node for a mainnet hash and fails with E_NOT_FOUND. The same gap hits the session-close CTA in Run.ts:292, swap.ts and receive.ts `tx status`, sessions/close.ts `--finalize`, and Login.ts:250 `login status`, which reads `pending-login.testnet.json` and reports 'No login is pending'. This omission comes from the new helper itself.\n\n**Verification:** Trigger: the user saved a non-mainnet default (`config set network testnet`) or set `TEMPO_NETWORK`/`TEMPO_WALLET_NETWORK`, and then runs one command with `--network mainnet`. src/internal/Network.ts:103 leaves the flag off for mainnet. A suggested command without `--network` therefore lands on the env or config network at Network.ts:81-82, not mainnet. Network.ts is new in this diff.\n\n</details>\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4847760556",
+          "createdAt": "2026-12-08T21:09:02Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BYBvd",
+    "isResolved": true,
+    "path": "src/internal/request/Flags.ts",
+    "line": 242,
+    "originalLine": 211,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846191251,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "<!-- cyclops:finding:v2 id=finding-delivery-v2-4da0a27772eefb7b41fd924b8593d7d4 -->\n\n**High: tempo request -L forwards custom headers and 307/308 bodies cross-origin**\n\nWith -L, Flags.plan sets redirect 'follow' and Run.send hands the init to the runtime fetch, which strips only Authorization, Cookie and Proxy-Authorization on an origin change. Custom headers such as X-Api-Key, the Referer, and on 307/308 the method and body, reach whatever origin the server's Location names. The rewrite dropped the base's cross-origin allowlist and body refusal.\n\nValid? React with 👍 / 👎.",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846191251",
+          "createdAt": "2026-12-08T19:08:06Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4847712141,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "<!-- cyclops:addressed:v1 id=finding-delivery-v2-4da0a27772eefb7b41fd924b8593d7d4 -->\naddressed in https://github.com/tempoxyz/wallet-cli/commit/bb4233cc17935d9ea7820690643e919900009afd",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4847712141",
+          "createdAt": "2026-12-08T21:04:55Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BYReV",
+    "isResolved": true,
+    "path": "src/internal/Sessions.ts",
+    "line": 563,
+    "originalLine": 468,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846301073,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "<!-- cyclops:finding:v2 id=finding-delivery-v2-fb1f25596d2e523083c35d7a5d02ff77 -->\n\n**Medium: Cooperative session close deletes open channel record on unverified 2xx**\n\ntempo wallet sessions close --cooperative treats any 2xx from the service as proof that the channel closed. It then deletes the only local record, including the TIP-1034 descriptor, and reports the session closed. The base CLI checked the chain before deleting.\n\n<details><summary>Full finding</summary>\n\ntempo wallet sessions close --cooperative treats any 2xx from the service as proof that the channel closed. It then deletes the only local record, including the TIP-1034 descriptor, and reports the session closed. The base CLI checked the chain before deleting. If the service never submits the close, the unspent deposit stays in the open channel and the CLI can no longer withdraw it.\n\n</details>\n\nValid? React with 👍 / 👎.",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846301073",
+          "createdAt": "2026-12-08T19:15:56Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4847712939,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "<!-- cyclops:addressed:v1 id=finding-delivery-v2-fb1f25596d2e523083c35d7a5d02ff77 -->\naddressed in https://github.com/tempoxyz/wallet-cli/commit/bb4233cc17935d9ea7820690643e919900009afd",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4847712939",
+          "createdAt": "2026-12-08T21:05:00Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BYcNe",
+    "isResolved": true,
+    "path": "src/internal/Sessions.ts",
+    "line": 175,
+    "originalLine": 129,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4846375116,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "<!-- cyclops:finding:v2 id=finding-delivery-v2-f7caefd5378f08962d834aebe4eeb4c3 -->\n\n**Medium: Concurrent CLI processes overwrite each other's session records in sessions.json**\n\nSessions.update reads all of sessions.json, applies one change, and renames that snapshot over the live file, with no cross-process lock. When two tempo processes share a TEMPO\\_HOME and their writes overlap, the last rename drops the records the other process just wrote. One of those can be a newly opened, funded channel for a different service.\n\nValid? React with 👍 / 👎.",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4846375116",
+          "createdAt": "2026-12-08T19:21:38Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4851314977,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "`Sessions.update` holds the file lock across the read-modify-write, and the lock now releases only for its owner (https://github.com/tempoxyz/wallet-cli/commit/216ade1).",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851314977",
+          "createdAt": "2026-12-09T03:44:35Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        },
+        {
+          "databaseId": 4851518062,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "<!-- cyclops:addressed:v1 id=finding-delivery-v2-f7caefd5378f08962d834aebe4eeb4c3 -->\naddressed in https://github.com/tempoxyz/wallet-cli/commit/763021f2e417f1cfeb1cf088af8239e7015028d0",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851518062",
+          "createdAt": "2026-12-09T04:14:20Z",
+          "originalCommit": {
+            "oid": "5249ebcc9ef6de5a9b013ddda693b491e9b5eba5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BbaR4",
+    "isResolved": true,
+    "path": "src/internal/request/Run.ts",
+    "line": null,
+    "originalLine": 243,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4847685282,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Preserve redirected request state for the paid retry**\n\nWhen `-L` reaches a 402 after a redirect, `url` identifies the final endpoint but `plan.init` still contains the original headers, method, and body. `Fetch.send` strips sensitive headers across origins and converts POST requests to GET for 301/302/303 redirects, but this paid retry reverses those protections. With `--allow-cross-origin-payment`, an original `Cookie` or `X-Api-Key` header can therefore reach the other origin, and a discarded POST body can also be replayed there. The session fetch and SSE branches reuse the same original initialization. Return the final request initialization from `Fetch.send` and use it for all paid retries.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4847685282",
+          "createdAt": "2026-12-08T21:02:36Z",
+          "originalCommit": {
+            "oid": "bb4233cc17935d9ea7820690643e919900009afd"
+          }
+        },
+        {
+          "databaseId": 4851315991,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "`Fetch.send` returns the final hop's init, and every paid request uses it (https://github.com/tempoxyz/wallet-cli/commit/28024ea).",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851315991",
+          "createdAt": "2026-12-09T03:44:44Z",
+          "originalCommit": {
+            "oid": "bb4233cc17935d9ea7820690643e919900009afd"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BbaR9",
+    "isResolved": true,
+    "path": "src/internal/Transfer.ts",
+    "line": null,
+    "originalLine": 205,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4847685291,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Redact RPC errors before attaching them as causes**\n\nWhen `tx status` encounters a transport or RPC failure on a provider URL containing credentials, this branch attaches the original Viem error as its cause. Viem errors include the RPC URL, and incur renders the cause's message, exposing the provider credential in command errors. `Errors.normalize` explicitly avoids retaining such causes, but `Errors.from` only removes terminal control characters and does not redact URLs. The faucet failure handler in `Fund.ts` also retains the raw cause. Redact the rendered error and omit or sanitize the cause before returning it.\n\nAGENTS.md reference: [AGENTS.md:L103-L103](https://github.com/tempoxyz/wallet-cli/blob/bb4233cc17935d9ea7820690643e919900009afd/AGENTS.md#L103-L103)\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4847685291",
+          "createdAt": "2026-12-08T21:02:36Z",
+          "originalCommit": {
+            "oid": "bb4233cc17935d9ea7820690643e919900009afd"
+          }
+        },
+        {
+          "databaseId": 4851316214,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "`Errors.from` redacts each URL that holds a credential, and no CliError keeps a cause (https://github.com/tempoxyz/wallet-cli/commit/ad1d6ad).",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851316214",
+          "createdAt": "2026-12-09T03:44:46Z",
+          "originalCommit": {
+            "oid": "bb4233cc17935d9ea7820690643e919900009afd"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOS4F7ic7BbaSC",
+    "isResolved": true,
+    "path": "src/internal/request/Output.ts",
+    "line": 126,
+    "originalLine": 119,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4847685297,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Handle CRLF delimiters split across stream chunks**\n\nWhen a free SSE response uses CRLF line endings and a chunk ends between `\\r` and `\\n`, this loop consumes the trailing `\\r` immediately. The leading `\\n` of the next chunk then becomes an empty line and dispatches the event prematurely. For example, chunks `data: first\\r` and `\\ndata: second\\r\\n\\r\\n` produce two events instead of one event containing `first\\nsecond`, corrupting `--sse-json` output according to network chunk boundaries. Retain a trailing carriage return until the next chunk, or remember to skip its following line feed, as the previous parser did.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4847685297",
+          "createdAt": "2026-12-08T21:02:36Z",
+          "originalCommit": {
+            "oid": "bb4233cc17935d9ea7820690643e919900009afd"
+          }
+        },
+        {
+          "databaseId": 4851316448,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "A trailing `\\r` waits for the next chunk. A stack route with split CRLF chunks tests it (https://github.com/tempoxyz/wallet-cli/commit/28024ea).",
+          "url": "https://github.com/tempoxyz/wallet-cli/pull/364#discussion_r4851316448",
+          "createdAt": "2026-12-09T03:44:48Z",
+          "originalCommit": {
+            "oid": "bb4233cc17935d9ea7820690643e919900009afd"
+          }
+        }
+      ]
+    }
+  }
+]

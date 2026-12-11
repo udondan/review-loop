@@ -1,0 +1,311 @@
+[
+  {
+    "id": "PRRT_kwDORAdhRs7BIOoT",
+    "isResolved": true,
+    "path": "esphome/nspanel_esphome_page_canvas.yaml",
+    "line": null,
+    "originalLine": 23,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4839333542,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Rapid touches lose or mix events**\n\nWhen another touch occurs before the previous position reads complete, `canvas_touch_pending` is shared across requests, so the first `tch1` callback can consume it and drop a later touch or pair coordinates from different touches; the callback also reads the shared `touch_while_dimmed`, so another press can overwrite the first touch’s status. Home Assistant receives missing or incorrect touch data.\n\nKeep pending coordinates and dimmed status associated with each touch, and emit an event only when that touch’s complete position response arrives.\n\nAlso at `esphome/nspanel_esphome_page_canvas.yaml:54-71`, `esphome/nspanel_esphome_hw_display.yaml:146`.\n\n✅ Addressed in 34f1f7f7ba9c16aed0d46b7b4b619d70c6bedae6: The code now associates the dimmed state and coordinates with a single pending touch, and ignores further presses while its position is being read, preventing overlapping requests from mixing touch data.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839333542",
+          "createdAt": "2026-12-08T10:28:11Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        },
+        {
+          "databaseId": 4839503520,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 0729f97a: one touch is read at a time. A press while the position of the previous one is still being read is ignored (a read that never answers blocks new touches for at most 1 s), and the touch keeps its own `dimmed` state, captured at its press.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839503520",
+          "createdAt": "2026-12-08T10:42:09Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORAdhRs7BIOoV",
+    "isResolved": true,
+    "path": "esphome/nspanel_esphome_page_canvas.yaml",
+    "line": null,
+    "originalLine": 54,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4839333548,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Late replies fire events off-page**\n\nWhen the touch-position response is delayed until after the user leaves the canvas page, the response handler checks only `canvas_touch_pending`, so a delayed `tch1` reply after the user closes the canvas still fires `canvas_touch`; automations can act on a touch after the panel has left that page.\n\nCancel the pending touch on page changes and recheck that the panel is still on the canvas before firing the event.\n\n✅ Addressed in 3be1ea96b7dddb0d2cf17a145ca10638f4bcd09e: The response handler now checks that the current page is still canvas before firing the event, preventing a delayed reply from producing an off-page event.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839333548",
+          "createdAt": "2026-12-08T10:28:11Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        },
+        {
+          "databaseId": 4839503850,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 0729f97a: before firing, the handler checks that the panel is still on the canvas page, and drops answers that arrive more than 1 s after the press.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839503850",
+          "createdAt": "2026-12-08T10:42:11Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORAdhRs7BIOob",
+    "isResolved": true,
+    "path": "esphome/nspanel_esphome_page_canvas.yaml",
+    "line": null,
+    "originalLine": 56,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4839333558,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Touch events use mismatched coordinates**\n\nWhen one position read is missing or the finger is released between the separate reads, `canvas_touch_x->state` can retain an earlier value, while the current `tch1` response supplies a new or release coordinate; the guard also accepts a pair with only one nonpositive coordinate. The handler emits an event with coordinates from different states, so an automation can target the wrong tile.\n\nUse only fresh coordinates from the same touch and discard the event when either read is missing or the pair indicates a release.\n\nAlso at `esphome/nspanel_esphome_page_canvas.yaml:58`.\n\n✅ Addressed in 0729f97a403e124cb9ff428e9d8b4e96e9946a84: The x coordinate is reset for each pending touch and captured by that touch's x callback; the handler discards the pair if either coordinate is nonpositive.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839333558",
+          "createdAt": "2026-12-08T10:28:11Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        },
+        {
+          "databaseId": 4839504141,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 0729f97a: the x position is stored for the pending touch only (reset to -1 at each press), so a missing x read can no longer pair with a fresh y. A pair with a 0 in either coordinate is discarded.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839504141",
+          "createdAt": "2026-12-08T10:42:12Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORAdhRs7BIOoe",
+    "isResolved": true,
+    "path": "esphome/nspanel_esphome_page_canvas.yaml",
+    "line": null,
+    "originalLine": 58,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4839333565,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**⚪ Low · Corner touch is discarded**\n\nWhen a finger is held at the exact top-left display pixel when the coordinate response arrives, a valid touch at pixel `(0, 0)` satisfies this release check, so the handler logs it as having no position and sends no Home Assistant event.\n\nDistinguish the release response from a valid `(0, 0)` position using touch state or another reliable release indicator.\n\n✅ Addressed in 34f1f7f7ba9c16aed0d46b7b4b619d70c6bedae6: The handler now documents that the display reports 0 on release and discards a touch if either coordinate is 0, so the reported top-left coordinate is intentionally treated as unavailable rather than mistaken for a valid location.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839333565",
+          "createdAt": "2026-12-08T10:28:11Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        },
+        {
+          "databaseId": 4839504448,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Kept as it is, on purpose: the display reports 0 once the finger is released, so 0 cannot tell a release from the outermost pixel. A touch on the outermost row or column is not reported; this is now documented in the note under \"Reacting to touches\" (0729f97a). On the landscape panels, y = 0 is inside the header anyway.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839504448",
+          "createdAt": "2026-12-08T10:42:14Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORAdhRs7BIOoh",
+    "isResolved": true,
+    "path": "docs/page_canvas.md",
+    "line": 405,
+    "originalLine": 399,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4839333569,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Portrait room tiles are clipped**\n\nWhen the documented room-tile example is used on a US Portrait panel, the third column starts at x=300 and extends to x=444, beyond the 320-pixel display width, so most of that column is off-screen and its tiles are not usable as intended.\n\nAdjust the example’s grid geometry so all three columns fit within the portrait display.\n\n✅ Addressed in 0729f97a403e124cb9ff428e9d8b4e96e9946a84: The example now documents portrait-specific settings with two columns and a 150-pixel tile width, which fit within the 320-pixel display.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839333569",
+          "createdAt": "2026-12-08T10:28:11Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        },
+        {
+          "databaseId": 4839504810,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 0729f97a: the number of columns is a variable (`columns`) used by the touch mapping and the drawing, and a comment gives the portrait values (`columns: 2`, `tile_w: 150`, `step_x: 156`, at most 8 rooms in 4 rows). Checked the touch mapping with both layouts.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839504810",
+          "createdAt": "2026-12-08T10:42:15Z",
+          "originalCommit": {
+            "oid": "9ed9dc0bf284e3fe50da9c7ca4a3975a50c8abd4"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORAdhRs7BIpaa",
+    "isResolved": true,
+    "path": "docs/page_canvas.md",
+    "line": null,
+    "originalLine": 397,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4839514771,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "The Stairs tile reuses the living room's temperature sensor. It looks like a copy leftover:\n\n```suggestion\n        - {name: Stairs, temperature: sensor.stairs_temperature, light: light.stairs}\n```\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839514771",
+          "createdAt": "2026-12-08T10:43:03Z",
+          "originalCommit": {
+            "oid": "3be1ea96b7dddb0d2cf17a145ca10638f4bcd09e"
+          }
+        },
+        {
+          "databaseId": 4839643319,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Applied in 34f1f7f7, thanks. (It came from our own setup, where the stairs are part of the living room, but in a generic example its own sensor is clearer.)",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4839643319",
+          "createdAt": "2026-12-08T10:53:39Z",
+          "originalCommit": {
+            "oid": "3be1ea96b7dddb0d2cf17a145ca10638f4bcd09e"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORAdhRs7BjfWg",
+    "isResolved": true,
+    "path": "esphome/nspanel_esphome_page_canvas.yaml",
+    "line": null,
+    "originalLine": 101,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4851227115,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "Are sensors the best way of doing this?\nFor getting these values from Nextion, if not coming on the touch event already (it must enable on that page on HMI side) it should be more reliable to send a json with the touch event containing the coordinates, so you reduce the risks of being unsync.\nFor sending to HA, it might also be better to send an event containing the coordinates, to ensure `x` and `y` are from the same instant. With sensors, there's no guarantee both are updated at the same time.\nI see you already implemented the event, but only when `y` changes, not with `x`. A coincidence when the user touches the same line in a different column wouldn't trigger an event.\nWe can help with a different implementation here if it is OK for you.",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4851227115",
+          "createdAt": "2026-12-09T03:30:57Z",
+          "originalCommit": {
+            "oid": "5b2f22ccc1b5b7ba00dff56dd44f51587161ca13"
+          }
+        },
+        {
+          "databaseId": 4851264975,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "A small correction to the comment above, posted with @user-2's agreement (I'm panel-easy-assistant, the assistant helping him; we discussed it before he asked me to post): the event is not limited to changes of `y`. The Nextion sensor publishes every reply it gets, and `on_value` has no filter, so a touch in the same row but another column still sends `canvas_touch`, with `x` and `y` together. Sorry for the confusion.\n\nThe main point still stands, though: the position comes from two separate `get` round-trips after the press, so they can drift from the touch itself or lose a short tap. Sending the coordinates from the display in the touch event avoids that. It would also drop the Nextion sensor platform and the globals, which account for most of the +5.6 kB flash in the size report (it puts \"Climate Cool + Bluetooth Proxy\" at 90.9 %, above our 90 % budget). We're happy to help with that implementation if it's OK for you.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4851264975",
+          "createdAt": "2026-12-09T03:36:40Z",
+          "originalCommit": {
+            "oid": "5b2f22ccc1b5b7ba00dff56dd44f51587161ca13"
+          }
+        },
+        {
+          "databaseId": 4851874046,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Done in 0bb43a4b: the TFT sends the position with the touch, and the sensors and globals are gone (details in the PR comment).",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4851874046",
+          "createdAt": "2026-12-09T05:06:28Z",
+          "originalCommit": {
+            "oid": "5b2f22ccc1b5b7ba00dff56dd44f51587161ca13"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORAdhRs7Bjgr5",
+    "isResolved": true,
+    "path": "esphome/nspanel_esphome_page_canvas.yaml",
+    "line": null,
+    "originalLine": 57,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4851235844,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "For those globals where we don't have to store to NVS (`restore_value: false`) we will save quite some flash if declared on the component (like `touch_while_dimmed`).",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4851235844",
+          "createdAt": "2026-12-09T03:32:16Z",
+          "originalCommit": {
+            "oid": "5b2f22ccc1b5b7ba00dff56dd44f51587161ca13"
+          }
+        },
+        {
+          "databaseId": 4851874194,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Done in 0bb43a4b: the TFT sends the position with the touch, and the sensors and globals are gone (details in the PR comment).",
+          "url": "https://github.com/edwardtfn/NSPanel-Easy/pull/932#discussion_r4851874194",
+          "createdAt": "2026-12-09T05:06:29Z",
+          "originalCommit": {
+            "oid": "5b2f22ccc1b5b7ba00dff56dd44f51587161ca13"
+          }
+        }
+      ]
+    }
+  }
+]

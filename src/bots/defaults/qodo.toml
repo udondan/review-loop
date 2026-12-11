@@ -1,4 +1,6 @@
-# Qodo. Summaries and reviewer guides are no findings.
+# Qodo. Summaries and reviewer guides are no findings, and neither is its
+# code review comment: it lists the findings of its review threads again.
+# Its replies quote the comment they answer.
 logins = ["qodo-code-review[bot]", "qodo-merge-pro[bot]"]
 
 [issue_comments]
@@ -6,4 +8,6 @@ not_finding = { any = [
   { body_regex = "PR Summary by Qodo" },
   { body_regex = "PR Reviewer Guide" },
   { body_regex = "(?i)Review Summary by Qodo" },
+  { body_regex = "<h3>Code Review by Qodo</h3>" },
+  { body_regex = "^> " },
 ] }

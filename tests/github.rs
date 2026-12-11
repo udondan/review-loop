@@ -1,0 +1,239 @@
+//! The GitHub client: requests, pagination and errors.
+
+mod common;
+
+use common::threads_page;
+use review_loop::forge::Forge;
+use review_loop::forge::github::GitHub;
+use review_loop::pr_ref::PrRef;
+use serde_json::{Value, json};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, query_param,
+};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+fn pr() -> PrRef {
+    "octo/repo#7".parse().unwrap()
+}
+
+fn thread(n: u64) -> Value {
+    json!({
+        "id": format!("T{n}"), "isResolved": false, "path": "src/lib.rs",
+        "line": null, "originalLine": n,
+        "comments": { "nodes": [{
+            "databaseId": n, "author": null, "body": "b",
+            "url": format!("https://github.com/octo/repo/pull/7#discussion_r{n}"),
+            "createdAt": "2026-12-11T12:00:00Z", "originalCommit": null,
+        }] },
+    })
+}
+
+fn comment(n: u64) -> Value {
+    json!({
+        "id": n, "user": { "login": "octocat" }, "body": null,
+        "html_url": format!("https://github.com/octo/repo/pull/7#issuecomment-{n}"),
+        "created_at": "2026-12-11T12:00:00Z",
+    })
+}
+
+fn err<T>(result: anyhow::Result<T>) -> String {
+    format!("{:#}", result.err().unwrap())
+}
+
+async fn setup() -> (MockServer, GitHub) {
+    let server = MockServer::start().await;
+    let github = GitHub::new(&server.uri(), "secret".into()).unwrap();
+    (server, github)
+}
+
+#[tokio::test]
+async fn reads_every_page_of_threads() {
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("authorization", "Bearer secret"))
+        .and(body_partial_json(json!({ "variables": { "after": null } })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(threads_page(&json!([thread(1)]), Some("c1"))),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_partial_json(json!({ "variables": { "after": "c1" } })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(threads_page(&json!([thread(2)]), None)),
+        )
+        .mount(&server)
+        .await;
+    let threads = github.review_threads(&pr()).await.unwrap();
+    assert_eq!(threads.len(), 2);
+    assert_eq!(threads[0].id, "T1");
+    assert_eq!(threads[1].line, Some(2), "falls back to the original line");
+    assert_eq!(threads[1].comments[0].author, None);
+}
+
+#[tokio::test]
+async fn reads_every_page_of_comments() {
+    let (server, github) = setup().await;
+    let full: Vec<Value> = (1..=100).map(comment).collect();
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(full))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([comment(101)])))
+        .mount(&server)
+        .await;
+    let comments = github.issue_comments(&pr()).await.unwrap();
+    assert_eq!(comments.len(), 101);
+    assert_eq!(comments[100].id, 101);
+    assert_eq!(comments[100].body, "");
+    assert_eq!(comments[100].author.as_deref(), Some("octocat"));
+}
+
+#[tokio::test]
+async fn reads_user_and_head() {
+    let (server, github) = setup().await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "login": "me" })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "head": { "sha": "abc" } })))
+        .mount(&server)
+        .await;
+    assert_eq!(github.current_user().await.unwrap(), "me");
+    assert_eq!(github.head_sha(&pr()).await.unwrap(), "abc");
+}
+
+#[tokio::test]
+async fn writes_replies_and_resolves() {
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/pulls/7/comments/5/replies"))
+        .and(body_partial_json(json!({ "body": "reply" })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 6 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_partial_json(json!({ "body": "comment" })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 8 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("resolveReviewThread"))
+        .and(body_partial_json(json!({ "variables": { "id": "T1" } })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "data": { "resolveReviewThread": { "thread": { "id": "T1" } } } }),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    github.reply_in_thread(&pr(), 5, "reply").await.unwrap();
+    github.post_comment(&pr(), "comment").await.unwrap();
+    github.resolve_thread("T1").await.unwrap();
+}
+
+#[tokio::test]
+async fn reports_errors() {
+    let (server, github) = setup().await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(
+            ResponseTemplate::new(401).set_body_json(json!({ "message": "Bad credentials" })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(502).set_body_string("<html>"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("not json"))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("resolveReviewThread"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "data": null, "errors": [{ "message": "Could not resolve to a node" }] }),
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "data": { "repository": null } })),
+        )
+        .mount(&server)
+        .await;
+    assert_eq!(
+        err(github.current_user().await),
+        "GitHub refused to read the current user: 401 Unauthorized: Bad credentials"
+    );
+    assert_eq!(
+        err(github.head_sha(&pr()).await),
+        "GitHub refused to read octo/repo#7: 502 Bad Gateway: no message"
+    );
+    assert!(
+        err(github.issue_comments(&pr()).await)
+            .starts_with("unexpected answer from GitHub to read the comments of octo/repo#7")
+    );
+    assert_eq!(
+        err(github.resolve_thread("T1").await),
+        "GitHub refused to resolve thread T1: Could not resolve to a node"
+    );
+    assert_eq!(
+        err(github.review_threads(&pr()).await),
+        "octo/repo#7 not found"
+    );
+}
+
+#[tokio::test]
+async fn reports_missing_data_and_unreachable_hosts() {
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+    let err = github.resolve_thread("T1").await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "unexpected answer from GitHub to resolve thread T1"
+    );
+
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{"))
+        .mount(&server)
+        .await;
+    let err = github.resolve_thread("T1").await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "unexpected answer from GitHub to resolve thread T1"
+    );
+
+    // Nothing listens on port 9 of the local host.
+    let offline = GitHub::new("http://127.0.0.1:9", "t".into()).unwrap();
+    let err = offline.current_user().await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "can't reach GitHub to read the current user"
+    );
+}

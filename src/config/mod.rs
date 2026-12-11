@@ -55,6 +55,8 @@ pub struct ForgeConfig {
 #[serde(deny_unknown_fields)]
 pub struct GitHubConfig {
     pub api_url: String,
+    /// The command that prints a token, used when the environment has none.
+    pub token_command: Vec<String>,
 }
 
 /// The language model that recognizes repeated findings by meaning.

@@ -18,6 +18,10 @@ pub struct Replies {
     /// A fixed finding. Placeholders: `{sha}` of the fix and `{note}`, which
     /// is empty or the note with a space in front.
     pub fixed: String,
+    /// The answer to a finding that is a comment on the conversation, which
+    /// has no thread to reply in. Placeholders: `{url}` of the finding and
+    /// the `{reply}` rendered from one of the other templates.
+    pub comment: String,
 }
 
 impl Replies {
@@ -35,6 +39,10 @@ impl Replies {
             .filter(|n| !n.is_empty())
             .map_or_default(|n| format!(" {n}"));
         render(&self.fixed, &[("sha", sha), ("note", &note)])
+    }
+
+    pub fn comment(&self, url: &str, reply: &str) -> String {
+        render(&self.comment, &[("url", url), ("reply", reply)])
     }
 }
 
@@ -60,6 +68,7 @@ mod tests {
             rejected: "{reason}".into(),
             repeat: "Same as {url}: {reason}".into(),
             fixed: "Fixed in {sha}.{note} {unknown}".into(),
+            comment: "{url}\n\n{reply}".into(),
         }
     }
 
@@ -80,5 +89,6 @@ mod tests {
             r.fixed("abc1234", Some("Added a test.")),
             "Fixed in abc1234. Added a test. {unknown}"
         );
+        assert_eq!(r.comment("https://x/2", "{url}"), "https://x/2\n\n{url}");
     }
 }

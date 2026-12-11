@@ -1,0 +1,308 @@
+//! `reject`, `fixed` and `record` against a fake GitHub.
+
+mod common;
+
+use std::fs;
+
+use common::{Setup, serve_fixture, threads_page};
+use review_loop::store::Kind;
+use serde_json::{Value, json};
+use wiremock::matchers::{body_partial_json, body_string_contains, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const PR: &str = "octo/repo#7";
+
+fn comment(id: u64, login: &str, body: &str) -> Value {
+    json!({
+        "databaseId": id, "author": { "login": login }, "body": body,
+        "url": format!("https://github.com/octo/repo/pull/7#discussion_r{id}"),
+        "createdAt": "2026-12-11T12:00:00Z", "originalCommit": { "oid": "c0ffee" },
+    })
+}
+
+/// Thread 1 is open, thread 2 resolved, and comment 3 is on the
+/// conversation.
+async fn serve(server: &MockServer) {
+    let threads = json!([
+        { "id": "T1", "isResolved": false, "path": "src/lib.rs", "line": 4, "originalLine": 3,
+          "comments": { "nodes": [
+              comment(1, "chatgpt-codex-connector", "Bug here."),
+              comment(10, "Me", "Not a bug."),
+              comment(11, "someone", "Agreed."),
+          ] } },
+        { "id": "T2", "isResolved": true, "path": "README.md", "line": null, "originalLine": null,
+          "comments": { "nodes": [comment(2, "someone", "Typo.")] } },
+    ]);
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(&threads, None)))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+            "id": 3, "user": { "login": "coderabbitai[bot]" }, "body": "Overflow finding.",
+            "html_url": "https://github.com/octo/repo/pull/7#issuecomment-3",
+            "created_at": "2026-12-11T12:00:00Z",
+        }])))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "head": { "sha": "headsha" } })),
+        )
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "login": "me" })))
+        .mount(server)
+        .await;
+}
+
+async fn expect_reply(server: &MockServer, id: u64, body: &str) {
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/repos/octo/repo/pulls/7/comments/{id}/replies"
+        )))
+        .and(body_partial_json(json!({ "body": body })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+async fn expect_resolve(server: &MockServer, thread: &str, times: u64) {
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("resolveReviewThread"))
+        .and(body_partial_json(json!({ "variables": { "id": thread } })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "data": { "resolveReviewThread": { "thread": { "id": thread } } } }),
+        ))
+        .expect(times)
+        .mount(server)
+        .await;
+}
+
+async fn start() -> (MockServer, Setup) {
+    let server = MockServer::start().await;
+    serve(&server).await;
+    let setup = Setup::new(&server.uri());
+    (server, setup)
+}
+
+fn err(result: anyhow::Result<String>) -> String {
+    format!("{:#}", result.unwrap_err())
+}
+
+#[tokio::test]
+async fn rejects_an_open_thread() {
+    let (server, setup) = start().await;
+    expect_reply(&server, 1, "Works as intended.").await;
+    expect_resolve(&server, "T1", 1).await;
+    let out = setup
+        .run(&["reject", PR, "1", "--reason", "  Works as intended.\n"])
+        .await
+        .unwrap();
+    assert_eq!(out, "REJECTED 1 src/lib.rs:4 Works as intended.\n");
+
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries.len(), 1);
+    let entry = &entries[0];
+    assert_eq!(entry.kind, Kind::Rejected);
+    assert_eq!(entry.bot.as_deref(), Some("codex"));
+    assert_eq!(entry.author, "chatgpt-codex-connector");
+    assert_eq!(entry.commit.as_deref(), Some("c0ffee"));
+    assert_eq!(entry.finding, "Bug here.");
+
+    assert_eq!(
+        err(setup.run(&["reject", PR, "1", "--reason", "again"]).await),
+        "finding 1 is already recorded as rejected"
+    );
+}
+
+#[tokio::test]
+async fn rejects_a_resolved_thread_without_resolving_it() {
+    let (server, setup) = start().await;
+    let reason = setup.dir.path().join("reason.txt");
+    fs::write(&reason, "Intended.\n").unwrap();
+    expect_reply(&server, 2, "Intended.").await;
+    expect_resolve(&server, "T2", 0).await;
+    let out = setup
+        .run(&[
+            "--json",
+            "reject",
+            PR,
+            "2",
+            "--reason-file",
+            reason.to_str().unwrap(),
+        ])
+        .await
+        .unwrap();
+    let entry: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(entry["path"], "README.md");
+    assert_eq!(entry["line"], Value::Null);
+    assert_eq!(entry["bot"], Value::Null);
+}
+
+#[tokio::test]
+async fn rejects_a_comment_on_the_conversation() {
+    let (server, setup) = start().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_partial_json(json!({
+            "body": "https://github.com/octo/repo/pull/7#issuecomment-3\n\nNo.",
+        })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let out = setup
+        .run(&["reject", PR, "3", "--reason", "No."])
+        .await
+        .unwrap();
+    assert_eq!(out, "REJECTED 3 - No.\n");
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries[0].bot.as_deref(), Some("coderabbit"));
+}
+
+#[tokio::test]
+async fn reports_bad_rejections() {
+    let (_server, setup) = start().await;
+    assert_eq!(
+        err(setup.run(&["reject", PR, "10", "--reason", "x"]).await),
+        "octo/repo#7 has no review thread that starts with comment 10 and no comment 10"
+    );
+    assert_eq!(
+        err(setup.run(&["reject", PR, "1", "--reason", " "]).await),
+        "the reason is empty"
+    );
+    assert!(
+        err(setup
+            .run(&["reject", PR, "1", "--reason-file", "/no/such/file"])
+            .await)
+        .starts_with("can't read /no/such/file")
+    );
+    assert!(setup.run(&["reject", PR, "1"]).await.is_err());
+}
+
+#[tokio::test]
+async fn marks_a_thread_fixed_in_the_head() {
+    let (server, setup) = start().await;
+    expect_reply(&server, 1, "Fixed in headsha.").await;
+    expect_resolve(&server, "T1", 1).await;
+    let out = setup.run(&["fixed", PR, "1"]).await.unwrap();
+    assert_eq!(out, "FIXED 1 src/lib.rs:4 headsha\n");
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1"]).await),
+        "finding 1 is already recorded as fixed"
+    );
+}
+
+#[tokio::test]
+async fn marks_a_comment_fixed_with_a_note() {
+    let (server, setup) = start().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_string_contains("Fixed in abc. Moved the check."))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    setup
+        .run(&[
+            "fixed",
+            PR,
+            "3",
+            "--sha",
+            "abc",
+            "--note",
+            "Moved the check.",
+        ])
+        .await
+        .unwrap();
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries[0].kind, Kind::Fixed);
+    assert_eq!(entries[0].fixed_sha.as_deref(), Some("abc"));
+    assert_eq!(entries[0].reason.as_deref(), Some("Moved the check."));
+}
+
+#[tokio::test]
+async fn records_without_writing() {
+    let (server, setup) = start().await;
+    let out = setup.run(&["record", PR, "1", "1"]).await.unwrap();
+    assert_eq!(out, "REJECTED 1 src/lib.rs:4 Not a bug.\n");
+    // Already recorded: nothing new.
+    assert_eq!(setup.run(&["record", PR, "1"]).await.unwrap(), "");
+    let out = setup
+        .run(&["record", PR, "3", "2", "--reason", "Old."])
+        .await
+        .unwrap();
+    assert_eq!(out, "REJECTED 3 - Old.\nREJECTED 2 README.md Old.\n");
+    let writes = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|r| {
+            r.method.as_str() == "POST"
+                && !String::from_utf8_lossy(&r.body).contains("reviewThreads")
+        })
+        .count();
+    assert_eq!(writes, 0);
+}
+
+#[tokio::test]
+async fn record_needs_a_reason() {
+    let (_server, setup) = start().await;
+    assert_eq!(
+        err(setup.run(&["record", PR, "3"]).await),
+        "comment 3 is not in a thread; give --reason"
+    );
+    assert_eq!(
+        err(setup.run(&["record", PR, "2", "--reason", " "]).await),
+        "thread 2 has no reply of yours; give --reason"
+    );
+}
+
+#[tokio::test]
+async fn records_a_real_thread() {
+    let server = MockServer::start().await;
+    let pr = "udondan/fritz#241";
+    serve_fixture(&server, pr).await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "login": "user-1" })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let out = setup
+        .run(&["record", pr, "4887641166", "4887641176"])
+        .await
+        .unwrap();
+    assert!(out.starts_with(
+        "REJECTED 4887641166 crates/fritz-core/src/change/update.rs:116 Not fixing: State"
+    ));
+    let entries = setup.store().load(&pr.parse().unwrap()).unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].bot.as_deref(), Some("sourcery"));
+}
+
+#[tokio::test]
+async fn lists_after_answering() {
+    let (server, setup) = start().await;
+    expect_reply(&server, 1, "No.").await;
+    expect_resolve(&server, "T1", 1).await;
+    setup
+        .run(&["reject", PR, "1", "--reason", "No."])
+        .await
+        .unwrap();
+    assert_eq!(
+        setup.run(&["list", PR]).await.unwrap(),
+        "REJECTED 1 src/lib.rs:4 No.\n"
+    );
+}
