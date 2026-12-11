@@ -18,8 +18,13 @@ prints for it.
    way that shows you each line as it comes:
 
    ```sh
-   rlp watch owner/repo#123 --request
+   rlp watch owner/repo#123 --request --bot codex,sourcery
    ```
+
+   `--bot` names the bots that must review the pull request; use the ones
+   the repository works with. Without it, `rlp` waits for the bots that
+   already took part or are configured with `ready.required = true`, so on a
+   fresh pull request it would ask none.
 
    It follows the pull request across pushes, asks the bots for a review of
    each new head, answers repeated findings on its own and prints one line
@@ -64,7 +69,9 @@ prints for it.
 
 Both reply to the bot, resolve the thread and record the finding. Do not
 answer findings by other means, or `rlp` can't recognize them when they come
-back. If you did, record them with `rlp record owner/repo#123 <id>...`.
+back. If you rejected one by hand, record it with
+`rlp record owner/repo#123 <id>`; `record` stores it as rejected, with your
+last reply as the reason, so never use it for a finding you fixed.
 
 ## Before a merge
 
