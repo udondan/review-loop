@@ -112,17 +112,23 @@ fn list(entries: &[Entry], json: bool, out: &mut dyn Write) -> Result<()> {
     Ok(())
 }
 
-/// One line of text about an entry.
+/// One line of text about an entry. Stored texts come from pull requests, so
+/// line breaks and control characters can't get through to the terminal.
 fn describe(entries: &[Entry], entry: &Entry) -> String {
+    describe_raw(entries, entry)
+        .split_whitespace()
+        .map(|word| word.replace(char::is_control, "?"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn describe_raw(entries: &[Entry], entry: &Entry) -> String {
     let location = match (&entry.path, entry.line) {
         (Some(path), Some(line)) => format!("{path}:{line}"),
         (Some(path), None) => path.clone(),
         (None, _) => "-".to_owned(),
     };
-    let reason = |e: &Entry| {
-        let text = e.reason.as_deref().unwrap_or_default();
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
+    let reason = |e: &Entry| e.reason.clone().unwrap_or_default();
     let head = format!("{} {location}", entry.id);
     match (entry.kind, &entry.same_as) {
         (Kind::Fixed, _) => {
