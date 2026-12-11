@@ -21,10 +21,12 @@ prints for it.
    rlp watch owner/repo#123 --request --bot codex,sourcery
    ```
 
-   `--bot` names the bots that must review the pull request; use the ones
-   the repository works with. Without it, `rlp` waits for the bots that
-   already took part or are configured with `ready.required = true`, so on a
-   fresh pull request it would ask none.
+   `--bot` names every bot that must review the pull request: the ones the
+   repository works with, including any configured with
+   `ready.required = true`, since the list replaces the configured ones.
+   Without it, `rlp` waits for the bots that already took part or are
+   configured as required, so on a fresh pull request it asks only the
+   latter.
 
    It follows the pull request across pushes, asks the bots for a review of
    each new head, answers repeated findings on its own and prints one line
