@@ -1,0 +1,269 @@
+//! The record of answered findings: one JSON Lines file per pull request,
+//! only ever appended to.
+
+use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use directories::ProjectDirs;
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::pr_ref::PrRef;
+
+/// The version of the entry format this build writes and reads.
+pub const VERSION: u32 = 1;
+
+/// One answered finding.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Entry {
+    /// The format version, [`VERSION`].
+    pub v: u32,
+    /// The finding: the ID of its comment, with `.<n>` for the n-th finding
+    /// of a comment that holds several.
+    pub id: String,
+    pub source: Source,
+    pub kind: Kind,
+    /// The name of the bot adapter, if the author is a known bot.
+    pub bot: Option<String>,
+    pub author: String,
+    pub url: String,
+    pub path: Option<String>,
+    pub line: Option<u64>,
+    /// The commit the finding was raised on.
+    pub commit: Option<String>,
+    /// The text of the finding.
+    pub finding: String,
+    pub reason: Option<String>,
+    pub fixed_sha: Option<String>,
+    /// The finding this one repeats.
+    pub same_as: Option<String>,
+    pub at: Timestamp,
+}
+
+/// Where a finding was posted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    Thread,
+    IssueComment,
+    ReviewBody,
+}
+
+/// What happened to a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Rejected,
+    Fixed,
+}
+
+/// The directory of the store when the configuration sets none: the
+/// platform's state directory, or its local data directory.
+pub fn default_dir() -> Result<PathBuf> {
+    let dirs = ProjectDirs::from("", "", "review-loop").context("can't find the home directory")?;
+    Ok(dirs
+        .state_dir()
+        .unwrap_or_else(|| dirs.data_local_dir())
+        .to_path_buf())
+}
+
+/// The store in one directory.
+#[derive(Debug, Clone)]
+pub struct Store {
+    dir: PathBuf,
+}
+
+impl Store {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    /// The file that holds the entries of `pr`.
+    pub fn path(&self, pr: &PrRef) -> PathBuf {
+        self.dir
+            .join("github")
+            .join(format!("{}.jsonl", pr.store_key()))
+    }
+
+    /// The entries of `pr`, oldest first. No file means no entries.
+    pub fn load(&self, pr: &PrRef) -> Result<Vec<Entry>> {
+        let path = self.path(pr);
+        let text = match fs::read_to_string(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            other => other.with_context(|| format!("can't read {}", path.display()))?,
+        };
+        text.lines()
+            .enumerate()
+            .filter(|(_, line)| !line.trim().is_empty())
+            .map(|(i, line)| parse(line).with_context(|| format!("{}:{}", path.display(), i + 1)))
+            .collect()
+    }
+
+    /// Appends `entry` to the entries of `pr`.
+    pub fn append(&self, pr: &PrRef, entry: &Entry) -> Result<()> {
+        let path = self.path(pr);
+        let write = || -> std::io::Result<()> {
+            fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+            let mut line = serde_json::to_string(entry)?;
+            line.push('\n');
+            OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)?
+                .write_all(line.as_bytes())
+        };
+        write().with_context(|| format!("can't write {}", path.display()))
+    }
+}
+
+fn parse(line: &str) -> Result<Entry> {
+    let value: serde_json::Value = serde_json::from_str(line)?;
+    let version = value.get("v").and_then(serde_json::Value::as_u64);
+    if version.is_some_and(|v| v > u64::from(VERSION)) {
+        bail!(
+            "written by a newer version of rlp (format {})",
+            version.unwrap_or_default()
+        );
+    }
+    Ok(serde_json::from_value(value)?)
+}
+
+/// The latest entry of the finding `id`.
+pub fn find<'a>(entries: &'a [Entry], id: &str) -> Option<&'a Entry> {
+    entries.iter().rev().find(|e| e.id == id)
+}
+
+/// The first finding that `entry` repeats, following `same_as`. `None` if the
+/// chain is broken or runs in a circle.
+pub fn root<'a>(entries: &'a [Entry], entry: &'a Entry) -> Option<&'a Entry> {
+    let mut seen = HashSet::new();
+    let mut current = entry;
+    while let Some(next) = &current.same_as {
+        if !seen.insert(current.id.as_str()) {
+            return None;
+        }
+        current = find(entries, next)?;
+    }
+    Some(current)
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn pr() -> PrRef {
+        "octo/repo#7".parse().unwrap()
+    }
+
+    pub(crate) fn entry(id: &str, same_as: Option<&str>) -> Entry {
+        Entry {
+            v: VERSION,
+            id: id.into(),
+            source: Source::Thread,
+            kind: Kind::Rejected,
+            bot: Some("codex".into()),
+            author: "chatgpt-codex-connector[bot]".into(),
+            url: format!("https://github.com/octo/repo/pull/7#discussion_r{id}"),
+            path: Some("src/lib.rs".into()),
+            line: Some(3),
+            commit: Some("abc".into()),
+            finding: "finding".into(),
+            reason: Some("reason".into()),
+            fixed_sha: None,
+            same_as: same_as.map(Into::into),
+            at: "2026-12-11T12:00:00Z".parse().unwrap(),
+        }
+    }
+
+    #[test]
+    fn appends_and_loads() {
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        assert_eq!(store.load(&pr()).unwrap(), Vec::<Entry>::new());
+        let first = entry("1", None);
+        let second = Entry {
+            source: Source::IssueComment,
+            kind: Kind::Fixed,
+            fixed_sha: Some("def".into()),
+            ..entry("2", None)
+        };
+        store.append(&pr(), &first).unwrap();
+        store.append(&pr(), &second).unwrap();
+        assert_eq!(
+            store.path(&pr()),
+            dir.path().join("github/octo__repo__7.jsonl")
+        );
+        assert_eq!(store.load(&pr()).unwrap(), vec![first, second]);
+    }
+
+    #[test]
+    fn reports_bad_files() {
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let path = store.path(&pr());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let good = serde_json::to_string(&entry("1", None)).unwrap();
+        for (text, message) in [
+            (format!("{good}\n\nnot json\n"), "octo__repo__7.jsonl:3"),
+            (
+                r#"{"v":2,"id":"1"}"#.to_owned(),
+                "newer version of rlp (format 2)",
+            ),
+            (r#"{"v":1,"id":"1"}"#.to_owned(), "missing field"),
+        ] {
+            fs::write(&path, text).unwrap();
+            let err = format!("{:#}", store.load(&pr()).unwrap_err());
+            assert!(err.contains(message), "{err}");
+        }
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(format!("{:#}", store.load(&pr()).unwrap_err()).contains("can't read"));
+        let err = store.append(&pr(), &entry("1", None)).unwrap_err();
+        assert!(format!("{err:#}").contains("can't write"));
+    }
+
+    #[test]
+    fn follows_repeats_to_the_root() {
+        let entries = vec![
+            entry("1", None),
+            entry("2", Some("1")),
+            entry("3", Some("2")),
+            entry("4", Some("5")),
+            entry("5", Some("4")),
+            entry("6", Some("9")),
+        ];
+        assert_eq!(find(&entries, "3").unwrap().id, "3");
+        assert!(find(&entries, "9").is_none());
+        assert_eq!(root(&entries, &entries[2]).unwrap().id, "1");
+        assert_eq!(root(&entries, &entries[0]).unwrap().id, "1");
+        assert!(root(&entries, &entries[3]).is_none());
+        assert!(root(&entries, &entries[5]).is_none());
+    }
+
+    #[test]
+    fn finds_the_latest_entry() {
+        let entries = vec![
+            entry("1", None),
+            Entry {
+                kind: Kind::Fixed,
+                ..entry("1", None)
+            },
+        ];
+        assert_eq!(find(&entries, "1").unwrap().kind, Kind::Fixed);
+    }
+
+    #[test]
+    fn default_dir_is_named_after_the_tool() {
+        assert!(
+            default_dir()
+                .unwrap()
+                .to_string_lossy()
+                .contains("review-loop")
+        );
+    }
+}

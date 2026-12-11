@@ -1,0 +1,84 @@
+//! The texts `rlp` posts, rendered from the templates in `[replies]`.
+
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+use serde::Deserialize;
+
+/// Reply templates. Placeholders are written `{name}`; unknown ones stay as
+/// they are.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replies {
+    /// A rejected finding. Placeholders: `{reason}`.
+    pub rejected: String,
+    /// A finding that repeats a rejected one. Placeholders: `{url}` of the
+    /// first finding and its `{reason}`.
+    pub repeat: String,
+    /// A fixed finding. Placeholders: `{sha}` of the fix and `{note}`, which
+    /// is empty or the note with a space in front.
+    pub fixed: String,
+}
+
+impl Replies {
+    pub fn rejected(&self, reason: &str) -> String {
+        render(&self.rejected, &[("reason", reason)])
+    }
+
+    pub fn repeat(&self, url: &str, reason: &str) -> String {
+        render(&self.repeat, &[("url", url), ("reason", reason)])
+    }
+
+    pub fn fixed(&self, sha: &str, note: Option<&str>) -> String {
+        let note = note
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map_or_default(|n| format!(" {n}"));
+        render(&self.fixed, &[("sha", sha), ("note", &note)])
+    }
+}
+
+fn render(template: &str, values: &[(&str, &str)]) -> String {
+    static PLACEHOLDER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\{(\w+)\}").expect("valid regex"));
+    PLACEHOLDER
+        .replace_all(template, |caps: &Captures<'_>| {
+            values
+                .iter()
+                .find(|(name, _)| *name == &caps[1])
+                .map_or_else(|| caps[0].to_owned(), |(_, value)| (*value).to_owned())
+        })
+        .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn replies() -> Replies {
+        Replies {
+            rejected: "{reason}".into(),
+            repeat: "Same as {url}: {reason}".into(),
+            fixed: "Fixed in {sha}.{note} {unknown}".into(),
+        }
+    }
+
+    #[test]
+    fn renders_templates() {
+        let r = replies();
+        assert_eq!(r.rejected("Not a bug {sha}"), "Not a bug {sha}");
+        assert_eq!(
+            r.repeat("https://x/1", "Deliberate."),
+            "Same as https://x/1: Deliberate."
+        );
+        assert_eq!(r.fixed("abc1234", None), "Fixed in abc1234. {unknown}");
+        assert_eq!(
+            r.fixed("abc1234", Some("  ")),
+            "Fixed in abc1234. {unknown}"
+        );
+        assert_eq!(
+            r.fixed("abc1234", Some("Added a test.")),
+            "Fixed in abc1234. Added a test. {unknown}"
+        );
+    }
+}

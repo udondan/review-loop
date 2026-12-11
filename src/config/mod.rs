@@ -1,0 +1,286 @@
+//! Configuration, merged from layers that override each other key by key:
+//!
+//! 1. the built-in defaults,
+//! 2. the user configuration (`config.toml` in the platform's configuration
+//!    directory, or the file given with `--config`),
+//! 3. the repository configuration `.github/review-loop.toml` of the
+//!    repository the command runs in. It may only set `bots` and `replies`:
+//!    a cloned repository must not decide which commands `rlp` runs or where
+//!    it writes.
+
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use serde::Deserialize;
+use toml::{Table, Value};
+
+use crate::bots::{self, BotSpec};
+use crate::replies::Replies;
+
+const DEFAULTS: &str = include_str!("defaults.toml");
+
+/// The path of the repository configuration, relative to the repository root.
+pub const REPO_FILE: &str = ".github/review-loop.toml";
+
+/// The keys the repository configuration may set.
+const REPO_KEYS: &[&str] = &["bots", "replies"];
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub store: StoreConfig,
+    pub forge: ForgeConfig,
+    pub llm: LlmConfig,
+    pub replies: Replies,
+    pub bots: BTreeMap<String, BotSpec>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoreConfig {
+    /// Where the records are kept. Default: see [`crate::store::default_dir`].
+    pub dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForgeConfig {
+    pub github: GitHubConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GitHubConfig {
+    pub api_url: String,
+}
+
+/// The language model that recognizes repeated findings by meaning.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlmConfig {
+    pub template: LlmTemplate,
+    pub model: Option<String>,
+    pub max_budget_usd: Option<f64>,
+    pub timeout_secs: u64,
+    pub command: Vec<String>,
+    pub output_pointer: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LlmTemplate {
+    /// No model: only findings with the same text are repeats.
+    None,
+    /// The Claude Code command line, `claude -p`.
+    ClaudeCli,
+    /// Any command, given in `command`.
+    Command,
+}
+
+/// Where the user configuration comes from.
+#[derive(Debug, Clone, Copy)]
+pub enum UserFile<'a> {
+    /// The default location; the file is optional.
+    Default(Option<&'a Path>),
+    /// A file given explicitly; it must exist.
+    Explicit(&'a Path),
+}
+
+impl Config {
+    /// Loads the configuration for a command that runs in `cwd`.
+    pub fn load(user: UserFile<'_>, cwd: &Path) -> Result<Self> {
+        let mut table = builtin();
+        let user = match user {
+            UserFile::Default(path) => path.map(|p| read(p, false)).transpose()?.flatten(),
+            UserFile::Explicit(path) => read(path, true)?,
+        };
+        if let Some(user) = user {
+            merge(&mut table, user);
+        }
+        if let Some(path) = repo_file(cwd)
+            && let Some(repo) = read(&path, false)?
+        {
+            if let Some(key) = repo.keys().find(|k| !REPO_KEYS.contains(&k.as_str())) {
+                bail!(
+                    "{}: `{key}` can't be set in a repository; only {} can",
+                    path.display(),
+                    REPO_KEYS.join(" and ")
+                );
+            }
+            merge(&mut table, repo);
+        }
+        Value::Table(table)
+            .try_into()
+            .context("invalid configuration")
+    }
+}
+
+fn builtin() -> Table {
+    let mut table: Table = DEFAULTS.parse().expect("built-in defaults");
+    let bots = bots::DEFAULTS
+        .iter()
+        .map(|(name, text)| {
+            (
+                (*name).to_owned(),
+                Value::Table(text.parse().expect("built-in bot")),
+            )
+        })
+        .collect();
+    table.insert("bots".to_owned(), Value::Table(bots));
+    table
+}
+
+/// Reads a configuration file. A missing file is `None` unless `required`.
+fn read(path: &Path, required: bool) -> Result<Option<Table>> {
+    let text = match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound && !required => return Ok(None),
+        other => other.with_context(|| format!("can't read {}", path.display()))?,
+    };
+    let table = text
+        .parse()
+        .with_context(|| format!("can't parse {}", path.display()))?;
+    Ok(Some(table))
+}
+
+/// The repository configuration file of the repository that contains `cwd`.
+fn repo_file(cwd: &Path) -> Option<PathBuf> {
+    cwd.ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .map(|root| root.join(REPO_FILE))
+}
+
+/// Merges `over` into `base`: tables merge key by key, other values replace.
+fn merge(base: &mut Table, over: Table) {
+    for (key, value) in over {
+        match (base.get_mut(&key), value) {
+            (Some(Value::Table(base)), Value::Table(over)) => merge(base, over),
+            (_, value) => {
+                base.insert(key, value);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        path
+    }
+
+    #[test]
+    fn defaults() {
+        let dir = TempDir::new().unwrap();
+        let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
+        assert!(config.store.dir.is_none());
+        assert_eq!(config.forge.github.api_url, "https://api.github.com");
+        assert_eq!(config.llm.template, LlmTemplate::None);
+        assert_eq!(config.llm.timeout_secs, 300);
+        assert!(config.llm.model.is_none() && config.llm.max_budget_usd.is_none());
+        assert!(config.llm.command.is_empty() && config.llm.output_pointer.is_empty());
+        assert_eq!(config.replies.rejected("no"), "no");
+        assert_eq!(config.bots.len(), bots::DEFAULTS.len());
+        let missing = dir.path().join("missing.toml");
+        assert!(Config::load(UserFile::Default(Some(&missing)), dir.path()).is_ok());
+    }
+
+    #[test]
+    fn layers_override_key_by_key() {
+        let dir = TempDir::new().unwrap();
+        let user = write(
+            dir.path(),
+            "user.toml",
+            r#"
+            store.dir = "/records"
+            llm = { template = "claude-cli", model = "m", max_budget_usd = 0.5 }
+            replies.fixed = "Done in {sha}."
+            bots.codex.enabled = false
+            bots.mine = { logins = ["my-reviewer[bot]"] }
+            "#,
+        );
+        let repo = dir.path().join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        write(
+            &repo,
+            REPO_FILE,
+            "replies.rejected = \"Won't fix: {reason}\"\n",
+        );
+        let cwd = repo.join("src/deep");
+        fs::create_dir_all(&cwd).unwrap();
+
+        let config = Config::load(UserFile::Default(Some(&user)), &cwd).unwrap();
+        assert_eq!(config.store.dir.as_deref(), Some(Path::new("/records")));
+        assert_eq!(config.llm.template, LlmTemplate::ClaudeCli);
+        assert_eq!(config.llm.model.as_deref(), Some("m"));
+        assert_eq!(config.llm.max_budget_usd, Some(0.5));
+        assert_eq!(config.llm.timeout_secs, 300);
+        assert_eq!(config.replies.fixed("abc", None), "Done in abc.");
+        assert_eq!(config.replies.rejected("no"), "Won't fix: no");
+        assert!(!config.bots["codex"].enabled);
+        assert_eq!(
+            config.bots["codex"].logins,
+            ["chatgpt-codex-connector[bot]"]
+        );
+        assert!(config.bots["mine"].enabled);
+
+        let explicit = Config::load(UserFile::Explicit(&user), dir.path()).unwrap();
+        assert_eq!(explicit.llm.template, LlmTemplate::ClaudeCli);
+    }
+
+    #[test]
+    fn repository_may_only_set_bots_and_replies() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join(".git")).unwrap();
+        for key in ["llm.template = \"command\"", "store.dir = \"/tmp\""] {
+            write(dir.path(), REPO_FILE, key);
+            let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
+            assert!(
+                format!("{err:#}")
+                    .contains("can't be set in a repository; only bots and replies can"),
+                "{err:#}"
+            );
+        }
+        write(dir.path(), REPO_FILE, "bots.codex.enabled = false");
+        let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
+        assert!(!config.bots["codex"].enabled);
+    }
+
+    #[test]
+    fn reports_bad_files() {
+        let dir = TempDir::new().unwrap();
+        let missing = dir.path().join("missing.toml");
+        let cases = [
+            (UserFile::Explicit(&missing), "can't read"),
+            (
+                UserFile::Explicit(&write(dir.path(), "a.toml", "x = ")),
+                "can't parse",
+            ),
+            (
+                UserFile::Explicit(&write(dir.path(), "b.toml", "colour = 1")),
+                "unknown field",
+            ),
+            (
+                UserFile::Explicit(&write(dir.path(), "c.toml", "llm.template = \"gpt\"")),
+                "unknown variant",
+            ),
+            (
+                UserFile::Explicit(&write(dir.path(), "d.toml", "bots.new.enabled = true")),
+                "missing field `logins`",
+            ),
+        ];
+        for (user, message) in cases {
+            let err = format!("{:#}", Config::load(user, dir.path()).unwrap_err());
+            assert!(err.contains(message), "{err}");
+        }
+    }
+}

@@ -25,6 +25,53 @@ it with the earlier reason, so a review loop ends instead of going in circles.
   finding is data, not code, so new bots and changed formats need no release.
 - Replies from templates you can change.
 
+## Usage
+
+```sh
+rlp list owner/repo#123     # the recorded findings of a pull request
+rlp list <url> --json       # the same as JSON lines
+```
+
+A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
+URL.
+
+## Configuration
+
+`rlp` reads its configuration from TOML files. Each overrides the one before,
+key by key:
+
+1. the built-in defaults,
+2. `config.toml` in your configuration directory (`~/.config/review-loop` on
+   Linux, `~/Library/Application Support/review-loop` on macOS), or the file
+   given with `--config`,
+3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
+   set `bots` and `replies`.
+
+```toml
+[store]
+# Where the records are kept. Default: the platform's state directory
+# (~/.local/state/review-loop on Linux) or its local data directory.
+dir = "/path/to/records"
+
+[replies]
+rejected = "{reason}"
+repeat = "Same as {url}: {reason}"
+fixed = "Fixed in {sha}.{note}"
+
+# Turn off a built-in bot, or add your own.
+[bots.codex]
+enabled = false
+
+[bots.my-reviewer]
+logins = ["my-reviewer[bot]"]
+[bots.my-reviewer.issue_comments]
+# Comments of the bot that match are no findings.
+not_finding = { any = [{ body_regex = "^## Summary" }] }
+```
+
+The built-in bots are defined in
+[src/bots/defaults](https://github.com/udondan/review-loop/tree/main/src/bots/defaults).
+
 ## License
 
 [Apache-2.0](https://github.com/udondan/review-loop/blob/main/LICENSE)

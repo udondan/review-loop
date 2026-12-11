@@ -1,0 +1,8 @@
+# Cursor Bugbot.
+logins = ["cursor[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "<!-- BUGBOT_TOO_LARGE_TO_REVIEW -->" },
+  { body_regex = "<!-- BUGBOT_(REVIEW|STATUS)" },
+] }

@@ -1,0 +1,13 @@
+# CodeRabbit. Walkthrough, skipped reviews and rate limits are no findings.
+# Comments with review comments that didn't fit the review summary are.
+logins = ["coderabbitai[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "<!-- walkthrough_start -->" },
+  { body_regex = "summarize by coderabbit\\.ai" },
+  { body_regex = "skip review by coderabbit\\.ai" },
+  { body_regex = "rate limited by coderabbit\\.ai" },
+  { body_regex = "(?m)^## Review skipped" },
+  { body_regex = "<!-- This is an auto-generated reply by CodeRabbit -->" },
+] }
