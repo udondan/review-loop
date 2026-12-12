@@ -412,12 +412,12 @@ async fn a_clean_review_counts_once() {
 }
 
 /// Serves a pull request with a result of Codex, whose checks answer
-/// `code`.
-async fn serve_without_checks(code: u16) -> MockServer {
+/// `answer`, with a message.
+async fn serve_without_checks(answer: ResponseTemplate) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path(format!("/repos/octo/repo/commits/{HEAD}/check-runs")))
-        .respond_with(ResponseTemplate::new(code).set_body_json(
+        .respond_with(answer.set_body_json(
             json!({ "message": "Resource not accessible by personal access token" }),
         ))
         .mount(&server)
@@ -437,7 +437,7 @@ async fn serve_without_checks(code: u16) -> MockServer {
 /// a warning, but nothing is ready.
 #[tokio::test]
 async fn warns_if_the_token_may_not_read_checks() {
-    let server = serve_without_checks(403).await;
+    let server = serve_without_checks(ResponseTemplate::new(403)).await;
     let setup = Setup::new(&server.uri());
     let rlp = |args: &[&str]| {
         let mut command = Command::cargo_bin("rlp").unwrap();
@@ -468,15 +468,29 @@ async fn warns_if_the_token_may_not_read_checks() {
     assert!(err.to_string().ends_with(refusal), "{err}");
 }
 
-/// Any other failure to read the checks is an error.
+/// Any other failure to read the checks is an error, also a rate limit,
+/// which GitHub may answer with the same status as a missing permission.
 #[tokio::test]
 async fn fails_if_the_checks_fail() {
-    let server = serve_without_checks(502).await;
-    let err = Setup::new(&server.uri())
-        .run(&["status", "octo/repo#7"])
-        .await
-        .unwrap_err();
-    assert!(err.to_string().contains("502 Bad Gateway"), "{err}");
+    let forbidden = || ResponseTemplate::new(403);
+    for (answer, status) in [
+        (ResponseTemplate::new(502), "502 Bad Gateway"),
+        (
+            forbidden().insert_header("retry-after", "60"),
+            "403 Forbidden",
+        ),
+        (
+            forbidden().insert_header("x-ratelimit-remaining", "0"),
+            "403 Forbidden",
+        ),
+    ] {
+        let server = serve_without_checks(answer).await;
+        let err = Setup::new(&server.uri())
+            .run(&["status", "octo/repo#7"])
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains(status), "{err}");
+    }
 }
 
 /// A comment that names its commit is edited for each review, so the time of

@@ -266,10 +266,8 @@ async fn requests<F: Forge>(
     seen: &mut Seen,
     emit: &mut dyn FnMut(&Event) -> Result<()>,
 ) -> Result<()> {
-    // `ready` has read the checks before, so a warning is not expected.
-    let requests =
-        request_except(ctx, options.ready.bots, &seen.requested, options.dry_run).await?;
-    for asked in requests.asked {
+    let asked = request_except(ctx, options.ready.bots, &seen.requested, options.dry_run).await?;
+    for asked in asked {
         let (bot, detail) = (asked.bot.clone(), asked.detail);
         let event = match asked.result {
             Asking::Skipped => continue,

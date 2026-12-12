@@ -100,10 +100,16 @@ impl GitHub {
         if status.is_success() {
             return Ok(response);
         }
+        // A rate limit may be a 403 too, but says nothing about the token.
+        let headers = response.headers();
+        let limited = headers.contains_key("retry-after")
+            || headers
+                .get("x-ratelimit-remaining")
+                .is_some_and(|n| n == "0");
         let body: Value = response.json().await.unwrap_or_default();
         let message = body["message"].as_str().unwrap_or("no message");
         let refusal = format!("GitHub refused to {what}: {status}: {message}");
-        if status == StatusCode::FORBIDDEN {
+        if status == StatusCode::FORBIDDEN && !limited {
             return Err(Forbidden(refusal).into());
         }
         bail!(refusal)

@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::Ctx;
-use super::status::{Progress, Snapshot, summarize};
+use super::status::{Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
 use crate::forge::Forge;
 
@@ -57,20 +57,41 @@ pub async fn request<F: Forge>(
     bots: &[String],
     dry_run: bool,
 ) -> Result<Requests> {
-    request_except(ctx, bots, &BTreeSet::new(), dry_run).await
+    super::ready::known(&ctx.config.bots, bots)?;
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(&ctx.config.bots, &snapshot);
+    Ok(Requests {
+        asked: ask(ctx, (&snapshot, &status), bots, &BTreeSet::new(), dry_run).await?,
+        warning: status.warning,
+    })
 }
 
-/// Like `request`, but leaves out the bots in `except`.
+/// Like `request`, but leaves out the bots in `except`, and asks none if the
+/// token may not read the checks.
 pub async fn request_except<F: Forge>(
     ctx: &Ctx<'_, F>,
     bots: &[String],
     except: &BTreeSet<String>,
     dry_run: bool,
-) -> Result<Requests> {
-    let specs = &ctx.config.bots;
-    super::ready::known(specs, bots)?;
+) -> Result<Vec<Asked>> {
+    super::ready::known(&ctx.config.bots, bots)?;
     let snapshot = Snapshot::read(ctx).await?;
-    let status = summarize(specs, &snapshot);
+    let status = summarize(&ctx.config.bots, &snapshot);
+    if let Err(err) = snapshot.checks {
+        return Err(err.into());
+    }
+    ask(ctx, (&snapshot, &status), bots, except, dry_run).await
+}
+
+/// Asks `bots` for a review, as the pull request stands.
+async fn ask<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    (snapshot, status): (&Snapshot, &Status),
+    bots: &[String],
+    except: &BTreeSet<String>,
+    dry_run: bool,
+) -> Result<Vec<Asked>> {
+    let specs = &ctx.config.bots;
     let mut names: Vec<&str> = if bots.is_empty() {
         // The bots that took part, and those `ready` waits for in any case.
         let required = specs
@@ -95,7 +116,7 @@ pub async fn request_except<F: Forge>(
             .iter()
             .find(|b| b.bot == name)
             .map_or(Progress::Waiting, |b| b.state);
-        let (result, detail) = match plan(spec, progress, &snapshot) {
+        let (result, detail) = match plan(spec, progress, snapshot) {
             Err(reason) => (Asking::Skipped, reason.to_owned()),
             Ok(ask) if dry_run => (Asking::WouldRequest, ask.describe()),
             Ok(ask) => {
@@ -109,10 +130,7 @@ pub async fn request_except<F: Forge>(
             detail,
         });
     }
-    Ok(Requests {
-        asked,
-        warning: status.warning,
-    })
+    Ok(asked)
 }
 
 /// How a bot is asked for a review.
