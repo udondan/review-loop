@@ -1,6 +1,6 @@
 [package]
 name = "review-loop"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 description = "Work through the findings of AI review bots on pull requests"
 license = "Apache-2.0"
