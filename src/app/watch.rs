@@ -13,6 +13,7 @@ use super::ready::{self, BotReady};
 use super::request::{Asking, request_except};
 use super::status::{OpenThread, Progress};
 use super::{Checked, Ctx, check_new};
+use crate::bots::State;
 use crate::forge::{Check, CheckState, Forge};
 use crate::matcher::LlmBackend;
 
@@ -76,6 +77,11 @@ pub enum Event {
     Error {
         message: String,
     },
+    /// A required bot would not review the head, and nothing waives it.
+    Declined {
+        bot: String,
+        url: Option<String>,
+    },
     Ready,
     Closed,
     Timeout,
@@ -85,6 +91,8 @@ pub enum Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
     Ready,
+    /// A required bot declined the head: waiting would not help.
+    Declined,
     Closed,
     Timeout,
 }
@@ -178,6 +186,15 @@ async fn poll<F: Forge, L: LlmBackend>(
         requests(ctx, options, seen, emit).await?;
     }
     let readiness = ready::ready(ctx, &options.ready).await?;
+    let declined: Vec<Event> = readiness
+        .bots
+        .iter()
+        .filter(|b| !b.ready && b.state == Progress::Done(State::Declined))
+        .map(|b| Event::Declined {
+            bot: b.bot.clone(),
+            url: b.url.clone(),
+        })
+        .collect();
     for bot in readiness.bots {
         let now = (bot.ready, bot.state, bot.passes);
         if seen.bots.insert(bot.bot.clone(), now) != Some(now) {
@@ -194,6 +211,12 @@ async fn poll<F: Forge, L: LlmBackend>(
         }
     }
     checks(readiness.checks, seen, emit)?;
+    if !declined.is_empty() {
+        for event in &declined {
+            emit(event)?;
+        }
+        return Ok(Some(End::Declined));
+    }
     if readiness.ready {
         emit(&Event::Ready)?;
         return Ok(Some(End::Ready));

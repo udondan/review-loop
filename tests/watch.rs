@@ -48,6 +48,7 @@ struct Pull {
     state: &'static str,
     threads: Value,
     comments: Value,
+    reviews: Value,
     runs: Value,
 }
 
@@ -57,6 +58,7 @@ impl Default for Pull {
             state: "open",
             threads: json!([thread(30, "sourcery-ai[bot]", "finding", true)]),
             comments: json!([codex_clean()]),
+            reviews: json!([sourcery_review()]),
             runs: json!([run("build", "completed", Some("success"))]),
         }
     }
@@ -89,7 +91,7 @@ async fn serve(server: &MockServer, pull: Pull) {
     let status = format!("commits/{HEAD}/status");
     for (name, body) in [
         ("issues/7/comments", pull.comments),
-        ("pulls/7/reviews", json!([sourcery_review()])),
+        ("pulls/7/reviews", pull.reviews),
         (&check_runs, json!({ "check_runs": pull.runs })),
         (&status, json!({ "statuses": [] })),
     ] {
@@ -458,4 +460,51 @@ async fn answers_a_repeat_once_if_resolving_fails() {
     let pr: PrRef = "octo/repo#7".parse().unwrap();
     let entries = setup.store().load(&pr).unwrap();
     assert_eq!(entries.last().unwrap().id, "31");
+}
+
+/// A required bot that declined the head ends the watch: waiting would not
+/// help.
+#[tokio::test]
+async fn stops_when_a_bot_declines() {
+    let server = MockServer::start().await;
+    serve(
+        &server,
+        Pull {
+            reviews: json!([{ "id": 23, "user": { "login": "sourcery-ai[bot]" },
+                              "body": "Sorry, this pull request is too large to review.",
+                              "html_url": url(23), "submitted_at": "2026-12-11T12:20:00Z",
+                              "commit_id": HEAD, "state": "COMMENTED" }]),
+            ..Pull::default()
+        },
+    )
+    .await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup.run_out(&["watch", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(
+        text,
+        format!(
+            "HEAD {HEAD}\n\
+             BOT codex ready clean 1/1 {}\n\
+             BOT sourcery waiting declined 0/1 {}\n\
+             DECLINED sourcery {}\n",
+            url(12),
+            url(23),
+            url(23)
+        )
+    );
+    // Waived, it does not hold the pull request up.
+    let text = setup
+        .run(&["watch", "octo/repo#7", "--waive", "sourcery"])
+        .await
+        .unwrap();
+    assert!(text.ends_with("READY\n"), "{text}");
+    let (_, text) = setup.run_out(&["--json", "watch", "octo/repo#7"]).await;
+    assert!(
+        text.ends_with(&format!(
+            "{{\"event\":\"declined\",\"bot\":\"sourcery\",\"url\":\"{}\"}}\n",
+            url(23)
+        )),
+        "{text}"
+    );
 }

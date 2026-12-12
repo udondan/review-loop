@@ -23,6 +23,11 @@ interval_secs = 60
 # Whether `rlp watch` asks the bots for a review of each head.
 request = false
 
+[ready]
+# A pull request with this label does not wait for the bot; {bot} is its
+# name. Empty: labels waive no bot.
+waive_label = "rlp-waive:{bot}"
+
 [replies]
 rejected = "{reason}"
 repeat = "Same as {url}: {reason}"

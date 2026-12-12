@@ -92,6 +92,7 @@ async fn reports_how_findings_were_handled() {
     let server = serve(json!({
         "head": { "sha": "abc" }, "state": "closed", "merged": true,
         "merge_commit_sha": "f00d", "html_url": "https://github.com/octo/repo/pull/7",
+        "labels": [{ "name": "rlp-waive:sourcery" }, { "name": "bug" }],
     }))
     .await;
     let setup = Setup::new(&server.uri());
@@ -105,12 +106,14 @@ async fn reports_how_findings_were_handled() {
          FIXED 3 src/lib.rs:1 abc1234\n\
          RULE 4 src/lib.rs:1 rule tests: Reason 4.\n\
          OPEN 5 codex src/lib.rs:5 https://github.com/octo/repo/pull/7#r5\n\
+         WAIVED sourcery\n\
          TOTAL 1 fixed, 1 rejected, 1 repeat, 1 rule, 1 open\n"
     );
     let out = setup.run(&["--json", "report", PR]).await.unwrap();
     let report: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(report["state"], "merged");
     assert_eq!(report["merged"], "f00d");
+    assert_eq!(report["waived"], json!(["sourcery"]));
     assert_eq!(report["entries"].as_array().unwrap().len(), 4);
     assert_eq!(
         report["open"],

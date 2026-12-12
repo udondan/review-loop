@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::Ctx;
 use super::status::{OpenThread, Progress, Snapshot, summarize};
-use crate::bots::{BotSpec, Request, State};
+use crate::bots::{BotSpec, OnDeclined, Request, State};
 use crate::forge::{Check, CheckState, Forge};
 
 /// Whether a pull request is ready to merge, and what it waits for.
@@ -28,6 +28,9 @@ pub struct Readiness {
 pub struct BotReady {
     pub bot: String,
     pub ready: bool,
+    /// Whether the pull request does not wait for the bot, by `--waive` or
+    /// by its label.
+    pub waived: bool,
     pub state: Progress,
     /// How many reviews of the head came to `clean` or `findings`.
     pub passes: u32,
@@ -43,6 +46,8 @@ pub struct Options<'a> {
     pub bots: &'a [String],
     /// How many reviews of the head each named bot needs.
     pub clean_streak: &'a [(String, u32)],
+    /// The bots the pull request does not wait for.
+    pub waive: &'a [String],
 }
 
 impl Options<'_> {
@@ -51,6 +56,7 @@ impl Options<'_> {
         self.bots
             .iter()
             .chain(self.clean_streak.iter().map(|(bot, _)| bot))
+            .chain(self.waive)
     }
 }
 
@@ -94,8 +100,20 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     } else {
         options.bots.iter().map(String::as_str).collect()
     };
+    // A bot that declined the head drops out if its configuration says so.
+    required.retain(|name| {
+        specs[*name].ready.on_declined == OnDeclined::Block
+            || took_part(name).is_none_or(|b| b.state != Progress::Done(State::Declined))
+    });
     required.sort_unstable();
     required.dedup();
+    let waived = |name: &str| {
+        options.waive.iter().any(|w| w == name)
+            || ctx
+                .config
+                .ready
+                .waived_by_label(&snapshot.pull.labels, name)
+    };
     let streaks: BTreeMap<&str, u32> = options
         .clean_streak
         .iter()
@@ -118,12 +136,15 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
                 .open_threads
                 .iter()
                 .any(|t| t.bot.as_deref() == Some(name));
+            let waived = waived(name);
             BotReady {
                 bot: name.to_owned(),
                 // A later error or quota for the head ends the streak.
-                ready: passes >= needed
-                    && matches!(state, Progress::Done(State::Clean | State::Findings))
-                    && !open,
+                ready: waived
+                    || passes >= needed
+                        && matches!(state, Progress::Done(State::Clean | State::Findings))
+                        && !open,
+                waived,
                 state,
                 passes,
                 needed,

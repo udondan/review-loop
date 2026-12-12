@@ -17,6 +17,9 @@ pub enum State {
     Quota,
     /// The review failed.
     Error,
+    /// The bot would not review the pull request, for example because it is
+    /// too large.
+    Declined,
 }
 
 impl State {
@@ -26,6 +29,7 @@ impl State {
             Self::Findings => "findings",
             Self::Quota => "quota",
             Self::Error => "error",
+            Self::Declined => "declined",
         }
     }
 }

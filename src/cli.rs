@@ -125,17 +125,7 @@ pub enum Command {
     /// Check whether a pull request is ready to merge: every required bot is
     /// done with its head, no review thread is open and every check passed.
     /// Exits with 1 if it is not.
-    Ready {
-        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
-        pr: PrRef,
-        /// The required bots, by name. Default: every bot that took part,
-        /// unless its configuration says otherwise.
-        #[arg(long, value_delimiter = ',')]
-        bot: Vec<String>,
-        /// How many reviews of the head a bot needs, as bot=n. Repeatable.
-        #[arg(long, value_parser = streak)]
-        clean_streak: Vec<(String, u32)>,
-    },
+    Ready(ReadyArgs),
     /// Watch a pull request until it is ready to merge, closed or the time is
     /// up: answer findings that repeat rejected ones, ask the bots for
     /// reviews if wanted and print a line for each change. Exits with 1 if it
@@ -164,6 +154,24 @@ pub enum Command {
     },
 }
 
+/// The arguments of `ready`.
+#[derive(Debug, Args)]
+pub struct ReadyArgs {
+    /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+    pub pr: PrRef,
+    /// The required bots, by name. Default: every bot that took part,
+    /// unless its configuration says otherwise.
+    #[arg(long, value_delimiter = ',')]
+    pub bot: Vec<String>,
+    /// How many reviews of the head a bot needs, as bot=n. Repeatable.
+    #[arg(long, value_parser = streak)]
+    pub clean_streak: Vec<(String, u32)>,
+    /// The bots not to wait for, by name, for example one that declined to
+    /// review the pull request.
+    #[arg(long, value_delimiter = ',')]
+    pub waive: Vec<String>,
+}
+
 /// The arguments of `watch`.
 #[derive(Debug, Args)]
 pub struct WatchArgs {
@@ -176,6 +184,10 @@ pub struct WatchArgs {
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
     #[arg(long, value_parser = streak)]
     pub clean_streak: Vec<(String, u32)>,
+    /// The bots not to wait for, by name, for example one that declined to
+    /// review the pull request.
+    #[arg(long, value_delimiter = ',')]
+    pub waive: Vec<String>,
     /// The seconds between two polls. Default: `watch.interval_secs`.
     #[arg(long, value_name = "SECS")]
     pub interval: Option<u64>,
@@ -306,23 +318,10 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
             print_status(&status, cli.json, out)?;
             (pr, None)
         }
-        Command::Ready {
-            pr,
-            bot,
-            clean_streak,
-        } => {
+        Command::Ready(args) => {
             let forge = github(env, &config).await?;
-            let ctx = ctx(&forge, &store, &config, pr);
-            let options = app::ready::Options {
-                bots: bot,
-                clean_streak,
-            };
-            let readiness = app::ready::ready(&ctx, &options).await?;
-            print_readiness(&readiness, cli.json, out)?;
-            if !readiness.ready {
-                return Err(NotReady.into());
-            }
-            (pr, None)
+            ready(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await?;
+            (&args.pr, None)
         }
         Command::Watch(args) => {
             let forge = github(env, &config).await?;
@@ -400,6 +399,28 @@ fn reason_text(reason: Option<&str>, file: Option<&std::path::Path>) -> Result<S
     }
 }
 
+/// Prints whether a pull request is ready; fails with [`NotReady`] if it is
+/// not.
+async fn ready(
+    args: &ReadyArgs,
+    json: bool,
+    ctx: &Ctx<'_, GitHub>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let options = app::ready::Options {
+        bots: &args.bot,
+        clean_streak: &args.clean_streak,
+        waive: &args.waive,
+    };
+    let readiness = app::ready::ready(ctx, &options).await?;
+    print_readiness(&readiness, json, out)?;
+    if readiness.ready {
+        Ok(())
+    } else {
+        Err(NotReady.into())
+    }
+}
+
 /// Watches a pull request until it is ready; fails with [`NotReady`] if it
 /// does not get there.
 async fn watch(
@@ -414,6 +435,7 @@ async fn watch(
         ready: app::ready::Options {
             bots: &args.bot,
             clean_streak: &args.clean_streak,
+            waive: &args.waive,
         },
         interval: Duration::from_secs(args.interval.unwrap_or(config.watch.interval_secs)),
         timeout: args.timeout.map(Duration::from_secs),
@@ -423,7 +445,7 @@ async fn watch(
     let mut emit = |event: &Event| print_event(event, json, &mut *out);
     match app::watch::watch(ctx, llm.as_ref(), &options, &mut emit).await? {
         End::Ready => Ok(()),
-        End::Closed | End::Timeout => Err(NotReady.into()),
+        End::Declined | End::Closed | End::Timeout => Err(NotReady.into()),
     }
 }
 
@@ -567,6 +589,9 @@ fn print_report(pr: &PrRef, report: &Report, json: bool, out: &mut dyn Write) ->
         );
         writeln!(out, "{}", one_line(&text))?;
     }
+    for bot in &report.waived {
+        writeln!(out, "{}", one_line(&format!("WAIVED {bot}")))?;
+    }
     let c = &report.counts;
     writeln!(
         out,
@@ -648,7 +673,11 @@ fn bot_line(bot: &BotReady) -> String {
     one_line(&format!(
         "BOT {} {} {} {}/{} {}",
         bot.bot,
-        if bot.ready { "ready" } else { "waiting" },
+        match (bot.waived, bot.ready) {
+            (true, _) => "waived",
+            (false, true) => "ready",
+            (false, false) => "waiting",
+        },
         bot.state.as_str(),
         bot.passes,
         bot.needed,
@@ -686,6 +715,9 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
         Event::Check(check) => check_line(check),
         Event::Warning { message } => one_line(&format!("WARNING {message}")),
         Event::Error { message } => one_line(&format!("ERROR {message}")),
+        Event::Declined { bot, url } => {
+            one_line(&format!("DECLINED {bot} {}", url.as_deref().unwrap_or("-")))
+        }
         Event::Ready => "READY".to_owned(),
         Event::Closed => "CLOSED".to_owned(),
         Event::Timeout => "TIMEOUT".to_owned(),
