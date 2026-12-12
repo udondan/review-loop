@@ -37,8 +37,11 @@ defaults:
 jobs:
   # crates.io accepts the crate from this workflow in the environment
   # crates-io (Trusted Publishing), so no token is stored in the repository.
+  # A version on crates.io can't be replaced, so the crate waits until the
+  # binaries are built and their checksums signed.
   crate:
     name: crates.io
+    needs: checksums
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -221,9 +224,7 @@ jobs:
   # Publishes the draft release once everything is attached.
   release:
     name: Release
-    needs:
-      - crate
-      - checksums
+    needs: crate
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
