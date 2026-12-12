@@ -1,0 +1,49 @@
+{
+  "check_runs": [
+    {
+      "id": 145445907084,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/AgentWorkforce/relay/runs/145445907084",
+      "completed_at": "2026-12-04T23:44:02Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Incremental review skipped",
+        "summary": "Result: Skipped - Incremental review skipped\nRun ID: `9cb510b9-d520-49c9-a1fc-8916a86b81d9`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/AgentWorkforce/relay/pull/2336)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Skipped | 36s 554ms |\n| Prepare repository workspace | Skipped | 0s |\n| Run analysis checks | Skipped | 0s |\n| Generate review feedback | Skipped | 0s |\n| Publish review results | Skipped | 0s |\n| Time taken | | 36s 555ms |"
+      }
+    },
+    {
+      "id": 145445747147,
+      "name": "Greptile Review",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/AgentWorkforce/relay/runs/145445747147",
+      "completed_at": "2026-12-04T23:47:28Z",
+      "app": {
+        "slug": "greptile-apps"
+      },
+      "output": {
+        "title": "Base review",
+        "summary": "Greptile has reviewed the Pull Request.\n\n135 files reviewed, 0 comments added."
+      }
+    },
+    {
+      "id": 145445641909,
+      "name": "cubic · AI code reviewer",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/AgentWorkforce/relay/runs/145445641909",
+      "completed_at": "2026-12-04T23:43:26Z",
+      "app": {
+        "slug": "cubic-dev-ai"
+      },
+      "output": {
+        "title": "AI review not needed for merge commit",
+        "summary": "This commit only merges another branch into the PR branch, so cubic completed this check without running an AI review. cubic will review your next non-merge commit."
+      }
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+---
+name: Release Please
+
+# Opens the release pull request and, once it is merged, creates the tag and
+# the draft release. Releases in this repository are immutable once
+# published, so they start as drafts.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+# Two runs at once would both push to the release pull request, and the later
+# push would be rejected. The second run waits instead.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Runs with a personal token: tags created with the GITHUB_TOKEN would
+      # not start other workflows, and commits pushed with it would not start
+      # the checks of the release pull request.
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.OVERRIDE_TOKEN }}
+
+      - if: steps.release.outputs.pr
+        uses: actions/checkout@v7
+        with: # zizmor: ignore[artipacked] pushes to the release pull request
+          ref: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+          token: ${{ secrets.OVERRIDE_TOKEN }}
+
+      # Renovate updates the same dependency again and again between two
+      # releases, and Release Please lists every update. The changelog and the
+      # notes below merge them into one entry with all pull requests.
+      # renovate.json keeps this pin up to date.
+      - uses: actions/checkout@v7
+        with:
+          repository: udondan/release-please-dedupe-changelog
+          ref: 413f01c39f381dd55279e2abd401d41583fff2b8 # v1.0.0
+          path: .release-please-dedupe-changelog
+          persist-credentials: false
+
+      - if: steps.release.outputs.pr
+        name: Merge repeated dependency updates in the changelog
+        run: |
+          if [[ ! -f CHANGELOG.md ]]; then
+            exit 0
+          fi
+          python3 -I .release-please-dedupe-changelog/release_please_dedupe_changelog changelog < CHANGELOG.md > "$RUNNER_TEMP/CHANGELOG.md"
+          cp "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
+          if git diff --quiet; then
+            exit 0
+          fi
+          git add CHANGELOG.md
+          git -c user.name=udondan -c user.email=6443408+udondan@users.noreply.github.com \
+            commit -m "chore: merge repeated dependency updates in the changelog"
+          git push
+
+      # The same for the body of the release pull request, which becomes the
+      # notes of the release. The pull request is found by its label, because
+      # Release Please reports it in its outputs only when it changed it.
+      - name: Merge repeated dependency updates in the notes
+        env:
+          GH_TOKEN: ${{ secrets.OVERRIDE_TOKEN }}
+        run: |
+          set -o pipefail
+          prs=$(gh pr list -R "$GITHUB_REPOSITORY" --state open \
+            --label "autorelease: pending" --json number --jq '.[].number')
+          for pr in $prs; do
+            gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json body --jq .body |
+              env -u GH_TOKEN python3 -I .release-please-dedupe-changelog/release_please_dedupe_changelog notes > "$RUNNER_TEMP/body.md"
+            gh pr edit "$pr" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
+          done

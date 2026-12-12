@@ -1,0 +1,298 @@
+[
+  {
+    "id": "PRRT_kwDOVo_9t861mMhx",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/sources.py",
+    "line": null,
+    "originalLine": 220,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522203325,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Use collision-free paths for downloaded module archives**\n\nWhen two modules such as `example.com/a_b` and `example.com/a/b` have the same version and source kind, replacing `/` with `_` gives them the same download path. Sequential fetching overwrites the first archive while its `Fetched.path` still references that file, so `write_site` can publish the second module's zip for both modules. Parallel fetching can additionally race on the shared `.part` file. Preserve module path boundaries in the work directory or use a collision-free encoding.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522203325",
+          "createdAt": "2026-11-10T07:31:46Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        },
+        {
+          "databaseId": 4522285022,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 97cc195. Downloads are now stored under the proxy layout (<escaped module>/@v/<escaped version>.zip). Module paths can't contain @, so two module versions never share a path.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522285022",
+          "createdAt": "2026-11-10T07:43:51Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVo_9t861mMhz",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/modzip.py",
+    "line": null,
+    "originalLine": 259,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522203331,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Exclude the output archive from the module's input files**\n\nWhen the output is inside `module_dir`, including the default output with `pack . v1.0.0`, a second invocation includes the previously generated zip in `checked.valid`. Repeating the command with unchanged sources and an identical explicit timestamp therefore changes the module's `h1` and embeds the previous archive. This breaks reproducibility and can cause a checksum conflict when publishing the same version again. Exclude the output and its temporary file from discovery, or reject output paths inside the source tree.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522203331",
+          "createdAt": "2026-11-10T07:31:46Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        },
+        {
+          "databaseId": 4522285207,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 116e896. create_zip now leaves the output file and its .tmp out of the file list when they are inside the module dir. A test covers writing the zip into the module itself.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522285207",
+          "createdAt": "2026-11-10T07:43:53Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVo_9t861mMh1",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/modzip.py",
+    "line": null,
+    "originalLine": 60,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522203338,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Match Go's Unicode folding when detecting file collisions**\n\nFor filenames such as `σ.go` and `ς.go`, lowercasing leaves distinct keys even though Go's Unicode simple folding considers them equal. Consequently, both `create_zip` and `read_zip` accept an archive that consumers cannot unpack: a local download with Go 1.25.1 rejects this fixture with a case-insensitive filename collision. Implement folding equivalent to `golang.org/x/mod/zip` and add this case to the compatibility tests.\n\nAGENTS.md reference: [AGENTS.md:L30-L30](https://github.com/udondan/goproxy-gh-pages/blob/cc7d8995c6b2a21ecbc22acd866abc6a2d436d19/AGENTS.md#L30-L30)\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522203338",
+          "createdAt": "2026-11-10T07:31:46Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        },
+        {
+          "databaseId": 4522285427,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 116e896. The collision check now uses Go's simple folding: casefold() for single-rune results, plus a 3-pair table for the cases where Python differs. Checked against unicode.SimpleFold for every rune; all 1482 fold groups match. On older Python Unicode databases, only letters added later can be missed, and there are never false collisions. σ/ς, K/Kelvin and ß/ẞ are in the unit tests, and σ/ς is a Go compat fixture.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522285427",
+          "createdAt": "2026-11-10T07:43:55Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVo_9t861mMh3",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/build.py",
+    "line": null,
+    "originalLine": 140,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522203342,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Apply the longest matching rule before excluding modules**\n\nWhen a vanity or external prefix contains a more-specific proxy rule, such as `example.com/lib git https://github.com/example/lib` followed by `example.com/lib/generated proxy`, this loop discards every zip for the explicitly proxied submodule before considering its proxy rule. A local build with those overlapping rules produces neither the submodule's proxy files nor its go-import page, contrary to the longest-prefix behavior documented in `docs/modes.md`. Select the longest matching rule across all modes before deciding whether a module is served here.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522203342",
+          "createdAt": "2026-11-10T07:31:46Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        },
+        {
+          "databaseId": 4522285628,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 250c68c. The longest matching rule now decides, so a proxy rule for a subpath wins over a git or external rule for its parent. test_longest_rule_wins covers this.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522285628",
+          "createdAt": "2026-11-10T07:43:56Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVo_9t861mMh9",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/build.py",
+    "line": null,
+    "originalLine": 276,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522203349,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Compare release assets when their digest is unavailable**\n\nWhen a release asset has no `digest`, this condition excludes it from comparison even if a local zip supplies different content for the same module version. I reproduced a successful build with different local and release `h1` values and no full download of the asset. This bypasses the two-source conflict guarantee in `docs/security.md`, leaving the published version inconsistent with its release asset and preventing that asset from reproducing the published content. Only skip comparison when a present digest matches the local archive; an absent digest needs the download-and-hash check.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522203349",
+          "createdAt": "2026-11-10T07:31:46Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        },
+        {
+          "databaseId": 4522285833,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 250c68c. A release asset without a digest is downloaded and compared with the local zip, so a different zip under the same version raises a conflict.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522285833",
+          "createdAt": "2026-11-10T07:43:58Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVo_9t861mMh_",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/modzip.py",
+    "line": null,
+    "originalLine": 53,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522203356,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Respect the module's Go version when applying vendor omissions**\n\nFor modules declaring `go 1.24` or newer, `golang.org/x/mod/zip` fixes the nested-vendor offset and excludes `vendor/modules.txt`, but this implementation unconditionally applies the older rules. As a result, packing these modules can produce different file sets and hashes, and `read_zip` rejects valid archives containing files such as `pkg/vendor/vendor.go`. I verified that Go 1.25.1 downloads such an archive successfully while `read_zip` rejects it as containing omitted files. Make vendor filtering version-aware and cover both pre-1.24 and newer modules in the compatibility tests.\n\nAGENTS.md reference: [AGENTS.md:L30-L30](https://github.com/udondan/goproxy-gh-pages/blob/cc7d8995c6b2a21ecbc22acd866abc6a2d436d19/AGENTS.md#L30-L30)\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522203356",
+          "createdAt": "2026-11-10T07:31:46Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        },
+        {
+          "databaseId": 4522285989,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 116e896. The vendor rules now follow the go directive of the root go.mod, as x/mod does: from 1.24 on, vendor/modules.txt is left out and nested vendor dirs are matched correctly. Reading a zip now follows CheckZip, which accepts vendored and submodule files. There is a Go compat fixture for go 1.24.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522285989",
+          "createdAt": "2026-11-10T07:44:00Z",
+          "originalCommit": {
+            "oid": "cc7d8995c6b2a21ecbc22acd866abc6a2d436d19"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVo_9t861mfhd",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/site.py",
+    "line": 254,
+    "originalLine": 249,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522331010,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Apply overriding rules to existing package pages**\n\nWhen a proxied module contains packages beneath a more-specific vanity or external prefix, this only replaces the page at that prefix; descendant package pages already generated for the parent module retain its proxy rule. For example, with `example.com/lib proxy`, `example.com/lib/external mod https://other.example/proxy`, and a file `external/sub/sub.go` in the parent archive, the generated `/lib/external/sub/index.html` points to the local proxy rather than the configured external proxy. This sends package resolution to the wrong source and violates the longest-prefix behavior documented in `docs/modes.md`. Apply the longest matching rule to every generated package page, not just the explicit rule's root page.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522331010",
+          "createdAt": "2026-11-10T07:50:25Z",
+          "originalCommit": {
+            "oid": "116e896179d09acf95675f5df990bb03133908b2"
+          }
+        },
+        {
+          "databaseId": 4522355512,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 63c230d. Every go-import page now uses the most specific non-proxy rule that covers the package, so packages under a rule inside a module point to that rule.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522355512",
+          "createdAt": "2026-11-10T07:53:57Z",
+          "originalCommit": {
+            "oid": "116e896179d09acf95675f5df990bb03133908b2"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOVo_9t861mfhi",
+    "isResolved": true,
+    "path": "goproxy_gh_pages/modzip.py",
+    "line": null,
+    "originalLine": 469,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4522331017,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Validate directory entries before discarding them**\n\nWhen an incoming module zip contains explicit directory entries, these are skipped before path validation and collision checking, unlike `golang.org/x/mod/zip.CheckZip`. For example, an archive containing both `data/` and a regular file named `data` passes `read_zip`, but a local download with Go 1.22.12 rejects it with `entry \"data\" is both a file and a directory`. Consequently, the build accepts and publishes a module that consumers cannot unpack. Validate directory names and include them in the collision checker before excluding them from the content-file list, and cover this case in the compatibility tests.\n\nAGENTS.md reference: [AGENTS.md:L30-L30](https://github.com/udondan/goproxy-gh-pages/blob/116e896179d09acf95675f5df990bb03133908b2/AGENTS.md#L30-L30)\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522331017",
+          "createdAt": "2026-11-10T07:50:25Z",
+          "originalCommit": {
+            "oid": "116e896179d09acf95675f5df990bb03133908b2"
+          }
+        },
+        {
+          "databaseId": 4522355699,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 2ee28b8. Directory entries are now path-checked and collision-checked like CheckZip does, so a zip with both data/ and a file data (or an invalid or case-colliding directory name) is rejected.",
+          "url": "https://github.com/udondan/goproxy-gh-pages/pull/1#discussion_r4522355699",
+          "createdAt": "2026-11-10T07:53:59Z",
+          "originalCommit": {
+            "oid": "116e896179d09acf95675f5df990bb03133908b2"
+          }
+        }
+      ]
+    }
+  }
+]

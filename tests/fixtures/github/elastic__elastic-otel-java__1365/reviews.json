@@ -1,0 +1,50 @@
+[
+  {
+    "id": 6214208523,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- ccr-overview-v2 -->\n\n### 🟡 Changes recommended\n\nThe SDK v5 upgrade breaks compilation in both the examples and instrumentation because required getters now return Optional, requiring API migration while preserving compatibility with older supported SDK versions.\n\n<details open>\n<summary><strong>2 open issues</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Update examples for v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707324) · New\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Migrate instrumentation to v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707395) · New\n</details>\n\n<details>\n<summary><strong>What changed in this PR</strong></summary>\n\nUpdates the OpenAI Java SDK to v5.0.0 for Elastic’s OpenTelemetry instrumentation and standalone examples.\n\n**Changes:**\n- Upgrades the instrumentation dependency from 2.20.1.\n- Upgrades the example dependency from 1.6.1.\n\n| File | Description |\r\n| ---- | ----------- |\r\n| `gradle/​libs.versions.toml` | Sets the instrumentation’s OpenAI SDK dependency to 5.0.0. |\r\n| `examples/​openai/​build.gradle.kts` | Sets the examples’ OpenAI SDK dependency to 5.0.0. |\n</details>\n\n<sub>Review effort: Balanced</sub>",
+    "state": "COMMENTED",
+    "commit_id": "15c3255bf38e29a3c7d8cce0766b531813bdc581",
+    "html_url": "https://github.com/elastic/elastic-otel-java/pull/1365#pullrequestreview-6214208523",
+    "submitted_at": "2026-12-07T00:29:41Z"
+  },
+  {
+    "id": 6268664003,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- ccr-overview-v2 -->\n\n### 🔵 Needs a closer look\n\nThe SDK v5 dependency bump breaks compilation in both the instrumentation module and examples because existing code still treats Optional-returning getters as strings or lists.\n\n<details open>\n<summary><strong>2 open issues</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Migrate instrumentation to v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707395)\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Update examples for v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707324)\n</details>\n\n<sub>Review effort: Balanced</sub>",
+    "state": "COMMENTED",
+    "commit_id": "8ce0d3a56f411ad9c5918c472eac6094ed644d8f",
+    "html_url": "https://github.com/elastic/elastic-otel-java/pull/1365#pullrequestreview-6268664003",
+    "submitted_at": "2026-12-09T20:31:16Z"
+  },
+  {
+    "id": 6308901469,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- ccr-overview-v2 -->\n\n### 🔵 Needs a closer look\n\nThe SDK v5 upgrade changes required getters to Optional, leaving instrumentation wrappers and example sources incompatible and unable to compile.\n\n<details open>\n<summary><strong>2 open issues</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Migrate instrumentation to v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707395)\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Update examples for v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707324)\n</details>\n\n<sub>Review effort: Balanced</sub>",
+    "state": "COMMENTED",
+    "commit_id": "f063b1d921bcb140e04705c9710b6638299452d8",
+    "html_url": "https://github.com/elastic/elastic-otel-java/pull/1365#pullrequestreview-6308901469",
+    "submitted_at": "2026-12-12T00:30:32Z"
+  },
+  {
+    "id": 6311943362,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- ccr-overview-v2 -->\n\n### 🔵 Needs a closer look\n\nThe SDK v5 dependency bump breaks compilation in the instrumentation and examples because their response getter usages have not been migrated to the new Optional-returning API.\n\n<details open>\n<summary><strong>2 open issues</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Migrate instrumentation to v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707395)\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/high-v2-light.png\" alt=\"High severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Update examples for v5 Optional getters](https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707324)\n</details>\n\n<sub>Review effort: Balanced</sub>",
+    "state": "COMMENTED",
+    "commit_id": "476e0bdf0b851e61984608b7a8d51de1de5374ef",
+    "html_url": "https://github.com/elastic/elastic-otel-java/pull/1365#pullrequestreview-6311943362",
+    "submitted_at": "2026-12-12T08:29:37Z"
+  }
+]

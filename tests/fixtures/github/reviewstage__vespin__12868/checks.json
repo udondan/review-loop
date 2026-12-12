@@ -1,0 +1,34 @@
+{
+  "check_runs": [
+    {
+      "id": 150544025611,
+      "name": "cubic · AI code reviewer",
+      "status": "completed",
+      "conclusion": "neutral",
+      "html_url": "https://github.com/ReviewStage/vespin/runs/150544025611",
+      "completed_at": "2026-12-12T07:23:16Z",
+      "app": {
+        "slug": "cubic-dev-ai"
+      },
+      "output": {
+        "title": "Automatic AI review not started after branch rewrite",
+        "summary": "This push rewrote the branch history, so cubic did not start an automatic review. Trigger a manual review to review the rewritten content."
+      }
+    },
+    {
+      "id": 150543975888,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/ReviewStage/vespin/runs/150543975888",
+      "completed_at": "2026-12-12T07:23:21Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Review skipped: reviews are disabled for this base branch",
+        "summary": "Result: Skipped - Review skipped: reviews are disabled for this base branch\nRun ID: `c336ecfb-3633-4465-a40d-6f040fcf6a8c`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/ReviewStage/vespin/pull/12868)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Skipped | 3s 564ms |\n| Prepare repository workspace | Skipped | 0s |\n| Run analysis checks | Skipped | 0s |\n| Generate review feedback | Skipped | 0s |\n| Publish review results | Skipped | 0s |\n| Time taken | | 3s 565ms |"
+      }
+    }
+  ]
+}

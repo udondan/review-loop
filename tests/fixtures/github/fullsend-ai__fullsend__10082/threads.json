@@ -1,0 +1,594 @@
+[
+  {
+    "id": "PRRT_kwDORiZTSM6_Plwa",
+    "isResolved": true,
+    "path": "internal/security/redactor.go",
+    "line": null,
+    "originalLine": 427,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787330077,
+          "author": {
+            "__typename": "Bot",
+            "login": "qodo-code-review"
+          },
+          "body": "<img src=\"https://img.shields.io/badge/High-634FD1?style=flat-square\" height=\"20px\" alt=\"Action required\">\n\n1\\. A later password escapes redaction <code>🐞 Bug</code> <code>⛨ Security</code>\n\n<pre>\nThe first double-quoted <b><i>json_field</i></b> alternative treats a backslash before a quote as an escape and\ncan consume the next field&#x27;s opening quote before the bounded fallback is tried. In raw output such\nas <b><i>&quot;api_key&quot;: &quot;abcdefghi\\&quot;, &quot;password&quot;: &quot;fake-fake-fake-fake&quot;</i></b>, its capture includes the comma, so\nreplacement damages the field framing and the password field is not matched.\n</pre>\n\n\n<details>\n<summary><strong>Agent Prompt</strong></summary>\n\n```\n## Issue description\nThe new quoted-value pattern can span an adjacent field when a value ends with a backslash, consuming framing and preventing the next credential from being matched.\n\n## Fix Focus Areas\n- internal/security/redactor.go[406-427]\n- internal/security/redactor.go[181-255]\n\n## Recommended Fix\nMake the quoted-value alternatives distinguish an escaped quote within a value from a closing quote after a literal backslash without consuming another field's delimiter. Add a regression test with two adjacent sensitive fields in raw text and verify both secrets are removed without losing their separator.\n```\n\n<code>ⓘ Copy this prompt and use it to remediate the issue with your preferred AI generation tools</code>\n</details>\n\n[Dismiss ↗](https://app.qodo.ai/findings/9dc9eb9d-1c5c-4c0d-801f-b3605b5bd868?action=dismiss&origin=git) | [View ↗](https://app.qodo.ai/findings/9dc9eb9d-1c5c-4c0d-801f-b3605b5bd868)",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787330077",
+          "createdAt": "2026-12-03T15:50:14Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787827038,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 7153974.\n\nYou are right that the escape-reading double-quoted branch ran first and read the closing `\\\"` of the first value as an escape, so the capture continued through `\", ` and the next field's credential was never matched.\n\nThe double-quoted value alternation now has the same bounded branch the single-quoted one already had, ordered before the escape-reading branch: `\"([^\"\\r\\n]*\\\\)\"[ \\t]*(?:,|\\}|\\]|$)` keeps the backslash out of the captured value and only matches when the quote after it is followed by a field or line boundary. Go's leftmost-first alternation then leaves the separator and the second field intact.\n\nRegression test: `json_field keeps the field after a double-quoted trailing backslash` in `internal/security/scanner_test.go`, over both the bare and the object-wrapped form of your example: both values are masked and `\", \"password\"` survives.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787827038",
+          "createdAt": "2026-12-03T16:25:37Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_Plws",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize.go",
+    "line": null,
+    "originalLine": 352,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787330106,
+          "author": {
+            "__typename": "Bot",
+            "login": "qodo-code-review"
+          },
+          "body": "<img src=\"https://img.shields.io/badge/Medium-634FD1?style=flat-square\" height=\"20px\" alt=\"Remediation recommended\">\n\n3\\. Clean duplicate records are discarded <code>🐞 Bug</code> <code>≡ Correctness</code>\n\n<pre>\n<b><i>failClosedRecordSpans</i></b> treats the entire interval between the first and last stream changes as\naffected and retains a record inside it only when its bytes occur once. With two separate\ncross-record matches and duplicate clean records between them, it replaces those untouched records\nwith error markers too.\n</pre>\n\n\n<details>\n<summary><strong>Agent Prompt</strong></summary>\n\n```\n## Issue description\nA single broad changed interval makes clean duplicate JSONL records between separate cross-record secrets look affected and replaces them unnecessarily.\n\n## Fix Focus Areas\n- internal/security/jsonsanitize.go[327-366]\n- internal/security/jsonsanitize.go[369-383]\n\n## Recommended Fix\nTrack each stream-level replacement's affected record spans rather than using one first-to-last difference interval. Preserve records proven untouched by every match, including duplicates, and test two disjoint cross-record secrets with repeated clean records between them.\n```\n\n<code>ⓘ Copy this prompt and use it to remediate the issue with your preferred AI generation tools</code>\n</details>\n\n[Dismiss ↗](https://app.qodo.ai/findings/29942129-336c-4eff-9b96-78195f8672e7?action=dismiss&origin=git) | [View ↗](https://app.qodo.ai/findings/29942129-336c-4eff-9b96-78195f8672e7)",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787330106",
+          "createdAt": "2026-12-03T15:50:14Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787827715,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 7153974.\n\n`failClosedRecordSpans` no longer uses one first-to-last changed region. It now aligns the original records with the redacted stream (`affectedRecords`/`nextAnchor`): the anchor is the longest run of records the redacted stream still carries verbatim, and only the records between anchors are replaced. Two disjoint cross-record matches therefore lose only the records they cover, so clean duplicates between them survive.\n\nAnchoring on the longest run rather than the first match keeps a later untouched copy of a record from standing in for the copy a match covered. The search is bounded by `anchorSearchBudget` so a stream of many identical records cannot cost O(n^2); running out falls back to treating the remaining records as affected, which is the conservative direction.\n\nNew tests: `TestSanitizeJSONLines_DisjointCrossRecordMatchesKeepCleanDuplicateRecords` (your scenario: two disjoint cross-record secrets with repeated clean records between them) and `TestSanitizeJSONLines_RepeatedRecordCoveredByMatchFailsClosed`. `DisjointCrossRecordMatchesKeepCleanRecord` and `RepeatedRecordsFailsClosed` still pass.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787827715",
+          "createdAt": "2026-12-03T16:25:41Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_Plw4",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize.go",
+    "line": 195,
+    "originalLine": 142,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787330130,
+          "author": {
+            "__typename": "Bot",
+            "login": "qodo-code-review"
+          },
+          "body": "<img src=\"https://img.shields.io/badge/High-634FD1?style=flat-square\" height=\"20px\" alt=\"Action required\">\n\n2\\. Json output is still redacted as raw text <code>🐞 Bug</code> <code>≡ Correctness</code>\n\n<pre>\n<b><i>scanOutputFiles</i></b> still passes every output file through whole-file <b><i>pipeline.Scan</i></b> and writes\n<b><i>result.Sanitized</i></b>, without calling <b><i>SanitizeJSONDocument</i></b> or <b><i>SanitizeJSONLines</i></b>. For JSON\nartifacts such as <b><i>agent-result.json</i></b>, raw-text rewrites can break framing before the post-script\nparses the file, while encoded sensitive keys such as <b><i>pass\\u200bword</i></b> can leave opaque values\nunmasked.\n</pre>\n\n\n<details>\n<summary><strong>Agent Prompt</strong></summary>\n\n```\n## Issue description\nThe production output scan does not use the new structural JSON sanitizers. Raw-text scanning can corrupt JSON before the post-script parses it and can miss sensitive keys whose spelling is encoded in the document.\n\n## Fix Focus Areas\n- internal/cli/run.go[7259-7334]\n- internal/security/jsonsanitize.go[34-58]\n- internal/security/jsonsanitize.go[129-170]\n- internal/security/jsonsanitize.go[221-226]\n\n## Recommended Fix\nIn `scanOutputFiles`, detect JSON documents with `security.IsJSONDocument` and route them through `security.SanitizeJSONDocument`. Route `.jsonl`/`.ndjson` files, or content recognized by `security.IsJSONLines`, through `security.SanitizeJSONLines`. Keep `pipeline.Scan` as the fallback for other files, and handle sanitizer errors without leaving unredacted content available for upload. Add end-to-end output-scan tests covering an escaped quote in `agent-result.json` and an encoded sensitive key.\n```\n\n<code>ⓘ Copy this prompt and use it to remediate the issue with your preferred AI generation tools</code>\n</details>\n\n[Dismiss ↗](https://app.qodo.ai/findings/76365e46-f70d-4131-9563-1a5bd8a05e6a?action=dismiss&origin=git) | [View ↗](https://app.qodo.ai/findings/76365e46-f70d-4131-9563-1a5bd8a05e6a)",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787330130",
+          "createdAt": "2026-12-03T15:50:14Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787828388,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Addressed by making the PR's claims match what it ships, in 7153974.\n\nWiring `IsJSONDocument`/`IsJSONLines` and the structural sanitizers into `scanOutputFiles` is the next stacked PR (#10085), which adds the end-to-end output-scan tests, the fail-closed marker handling and the `::error::` annotation. Pulling that in here would have absorbed that PR's `run.go` work.\n\nSo instead, in this PR:\n\n- the docs that described the unwired `scanOutputFiles` behaviour are removed (see the doc threads below);\n- the PR body no longer claims to close #5705: it says `Refs #5705` and spells out that the structural path is a library primitive at this commit, reachable only through `SanitizeJSONDocument`/`SanitizeJSONLines`;\n- the commit's BREAKING CHANGE note now describes only the changes that do take effect here (masked-value shape and the widened `json_field` match).\n\nThe redactor fixes do run in production: every existing `Pipeline.Scan` caller picks them up.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787828388",
+          "createdAt": "2026-12-03T16:25:44Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_PlxD",
+    "isResolved": true,
+    "path": "docs/guides/user/run-artifacts-and-private-data.md",
+    "line": null,
+    "originalLine": 353,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787330146,
+          "author": {
+            "__typename": "Bot",
+            "login": "qodo-code-review"
+          },
+          "body": "<img src=\"https://img.shields.io/badge/Medium-634FD1?style=flat-square\" height=\"20px\" alt=\"Remediation recommended\">\n\n4\\. Docs promise fail-closed behaviour that does not run <code>🐞 Bug</code> <code>⚙ Maintainability</code>\n\n<pre>\nThe new docs say JSON files are sanitized structurally and that unredactable content becomes a\n<b><i>{&quot;error&quot;:...}</i></b> marker with a <b><i>::error::</i></b> annotation. They also say read/write/sanitize failures\nfail the run with joined errors. None of this happens in this PR: <b><i>scanOutputFiles</i></b> only calls\n<b><i>StepWarn</i></b> and returns nil when a write fails, which leaves the unredacted file on disk. Operators\nand users reading <b><i>run-artifacts-and-private-data.md</i></b> will assume an unwritable redaction stops the\nrun and never reaches the artifact, but today it is uploaded with only a warning.\n</pre>\n\n\n<details>\n<summary><strong>Agent Prompt</strong></summary>\n\n```\n## Issue description\nThe docs describe scanOutputFiles behaviour that is not implemented: structural JSON path, fail-closed markers, `::error::` annotations, and failing the run on read/write/sanitize errors.\n\n## Fix Focus Areas\n- docs/contributing/runtime-implementation.md[637-679]\n- docs/guides/user/run-artifacts-and-private-data.md[348-361]\n\n## Recommended Fix\nOne option is to drop these paragraphs from this PR and add them in the PR that changes `scanOutputFiles` (agent/5705-post-script-gating). The other is to implement the described behaviour in `internal/cli/run.go` in this PR.\n```\n\n<code>ⓘ Copy this prompt and use it to remediate the issue with your preferred AI generation tools</code>\n</details>\n\n[Dismiss ↗](https://app.qodo.ai/findings/8331b4a3-e2d1-455a-a3fe-8c1f2eccd415?action=dismiss&origin=git) | [View ↗](https://app.qodo.ai/findings/8331b4a3-e2d1-455a-a3fe-8c1f2eccd415)",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787330146",
+          "createdAt": "2026-12-03T15:50:14Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787828973,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Removed in 7153974.\n\nYou are right that the paragraph described behaviour `scanOutputFiles` does not have at this commit. The `run-artifacts-and-private-data.md` paragraph is gone from this PR; the structural-scan description, the fail-closed marker contract and the `::error::` annotation wording land with the code that implements them in #10085.\n\nThe commit's BREAKING CHANGE note was rewritten for the same reason: it now covers only the masked-value shape and the widened `json_field` match, both of which are live here.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787828973",
+          "createdAt": "2026-12-03T16:25:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_PlxU",
+    "isResolved": true,
+    "path": "internal/security/redactor.go",
+    "line": null,
+    "originalLine": 78,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787330169,
+          "author": {
+            "__typename": "Bot",
+            "login": "qodo-code-review"
+          },
+          "body": "<img src=\"https://img.shields.io/badge/Low-634FD1?style=flat-square\" height=\"20px\" alt=\"Informational\">\n\n5\\. Test-only registry reset is public production api <code>🐞 Bug</code> <code>⚙ Maintainability</code>\n\n<pre>\n<b><i>ResetRuntimeSecretsForTest</i></b> is an exported function in a non-test file. It clears the global\nruntime-secret registry, and no code in this PR calls it. Any production caller that imports\n<b><i>internal/security</i></b> can wipe the registered credential values, after which exact runtime secrets are\nno longer masked in output.\n</pre>\n\n\n<details>\n<summary><strong>Agent Prompt</strong></summary>\n\n```\n## Issue description\nAn exported test helper in production code can clear the runtime-secret registry.\n\n## Fix Focus Areas\n- internal/security/redactor.go[73-78]\n\n## Recommended Fix\nRemove it from this PR, since nothing uses it yet. Add it later in the PR that needs it, either in an internal test-support package or behind a `_test.go`-only export pattern, so production code cannot call it.\n```\n\n<code>ⓘ Copy this prompt and use it to remediate the issue with your preferred AI generation tools</code>\n</details>\n\n[Dismiss ↗](https://app.qodo.ai/findings/22545f1c-f4ab-45be-b0dd-28d9f43bc6ac?action=dismiss&origin=git) | [View ↗](https://app.qodo.ai/findings/22545f1c-f4ab-45be-b0dd-28d9f43bc6ac)",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787330169",
+          "createdAt": "2026-12-03T15:50:14Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787829536,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Removed in 7153974.\n\n`ResetRuntimeSecretsForTest` had no callers, so it is deleted rather than left in the production API. Its only would-be user is the `internal/cli` end-to-end output-scan test in #10085, which will add it together with the test that needs it, taking `testing.TB` and registering `t.Cleanup` instead of exporting a registry wipe that production code can reach.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787829536",
+          "createdAt": "2026-12-03T16:25:49Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBZS",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize.go",
+    "line": 192,
+    "originalLine": 139,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517766,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_adc1f0c07d377270 -->\n**[high]** logic-error\n\nThe production output pipeline never calls the structural sanitizer. The only callers of SanitizeJSONDocument and SanitizeJSONLines in the PR head are each other and tests; scanOutputFiles in internal/cli/run.go is unchanged and still calls pipeline.Scan(text). Agent output therefore never gets JSON/JSONL detection or the validity backstop, so the PR title/body claim of closing #5705 does not hold at runtime. The PR body says the run.go integration is deferred to stacked PR 3. Unit tests that call SanitizeJSONDocument directly do not exercise the runtime path.\n\n**Suggested fix:** Wire IsJSONDocument/IsJSONLines and the structural sanitizers into scanOutputFiles before the plain-text fallback, handle sanitizer errors explicitly, and add an end-to-end scanOutputFiles regression test. Otherwise retitle the PR and change its description so it no longer claims to close #5705 and only introduces library primitives (e.g. 'Refs #5705').",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517766",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787830120,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Addressed in 7153974 by making the PR say what it does rather than by pulling the wiring forward.\n\nConfirmed: at this commit the only callers of `SanitizeJSONDocument`/`SanitizeJSONLines` are each other and tests, and `scanOutputFiles` still calls `pipeline.Scan(text)`.\n\nThe PR title/body no longer claim to close #5705: it now says `Refs #5705`, states that the structural sanitizers are library primitives at this commit, and points at #10085 for the `scanOutputFiles` routing, the fail-closed marker handling and the end-to-end regression tests. The two doc files that described the unwired runtime behaviour are removed from this PR for the same reason, and the BREAKING CHANGE note now describes only the redactor changes that are live here.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787830120",
+          "createdAt": "2026-12-03T16:25:51Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBZh",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize.go",
+    "line": 192,
+    "originalLine": 139,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517787,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_860ab8857090cd10 -->\n**[medium]** secret-exposure\n\nThe structural sanitizer is not connected to the production output scan, so JSON-escaped credentials in keys or values (for example a PAT starting with \\u0067hp_) do not match the raw ghp_ pattern and can reach uploaded artifacts intact. This is a pre-existing gap that the PR does not yet close; the decoded-key/value protection and fail-closed markers are exercised only by tests.\n\n**Suggested fix:** In scanOutputFiles, route output files through JSON-document/JSONL detection and the new structural sanitizers, keep text scanning for other content, and add end-to-end CLI tests proving escaped credentials in keys and values are removed from files on disk.",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517787",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787830604,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Acknowledged. The gap stays open in this PR and is closed by #10085; in 7153974 the PR at least stops implying otherwise.\n\nThe PR body now says the structural path is a library primitive at this commit and that JSON output is not yet routed through it, and the docs describing decoded-key/value protection are out of this PR. #10085 wires `IsJSONDocument`/`IsJSONLines` and both sanitizers into `scanOutputFiles` and adds the end-to-end CLI tests for escaped credentials in keys and values, which is where that behaviour can actually be proven.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787830604",
+          "createdAt": "2026-12-03T16:25:53Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBZq",
+    "isResolved": true,
+    "path": "internal/security/scanner_test.go",
+    "line": 305,
+    "originalLine": 284,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517802,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_dac6cd283e413a53 -->\n**[medium]** test-inadequate\n\nThe new placeholder-rescan subtest fails on its first scan: 'hunt...' is seven bytes, so db_connection_password captures it and Mask returns '***' (length under 10, redactor.go Mask). require.Equal at line 284 expects 'hunt...' to survive, which contradicts the implementation and the preceding subtest asserting that 'abcd...' becomes '***'. (Traced by reading; tests could not be run in the review sandbox.)\n\n**Suggested fix:** Start the first scan with a real password of at least ten bytes whose first four characters are 'hunt', assert it becomes 'hunt...', then assert a second full scan produces '***'.",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517802",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787831106,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Already addressed on the head of this branch; no further change was needed for it.\n\nThe subtest now starts from a real password, so the first scan produces the informative placeholder and the second scan is the one that re-masks it:\n\n```go\nfirst := r.Scan(\"postgres://user:hunter2secret@host:5432/db\")\nrequire.Equal(t, \"postgres://user:hunt...@host:5432/db\", first.Sanitized)\nsecond := r.Scan(first.Sanitized)\nassert.Equal(t, \"postgres://user:***@host:5432/db\", second.Sanitized)\n```\n\n`go test ./internal/security/` passes on 7153974, including that subtest.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787831106",
+          "createdAt": "2026-12-03T16:25:56Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBZz",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize.go",
+    "line": null,
+    "originalLine": 161,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517815,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_aba8da44e18f3947 -->\n**[medium]** secret-exposure\n\nThe cross-member private-key check runs only after leaf redaction, and leaf redaction can destroy the marker needed to detect the rest of the key. Example: a sensitive-named member (e.g. private_key) holding the BEGIN marker is masked, the body and end leaves match nothing on their own, and the serialized rescan no longer sees a complete BEGIN...END block, so the key body is returned intact. JSONL has the same problem across records, and Unicode-escaped markers split across leaves are not covered. The PR body defers spanning private keys to stacked PR 2, and the sanitizer is not yet wired in, which limits current reachability.\n\n**Suggested fix:** Before masking any leaf, detect cross-leaf and cross-record private-key spans against the original decoded, normalized content; when a span cannot be localized, conservatively replace the affected document or records. Add regression tests for a sensitive BEGIN member and Unicode-escaped BEGIN/END markers (here or in the PR that lands the spanning-key handling).",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517815",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787831599,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agreed, and it is the subject of #10084 (part 2 of this stack).\n\nThis PR leaves the write-back scan as it is: `redactJSONOutput` still fails closed when a `private_key` finding survives the leaf walk, which is why a key confined to one member is already handled. What it does not do is detect a block that spans members on a decoded view before any leaf is masked.\n\n#10084 adds exactly that: detection on a decoded view of the document or stream before anything is rewritten, masking of the boundary members even when a marker is split across two members, joined-run detection for a body split into short chunks, and record replacement when the block crosses a record boundary. Its tests cover the sensitive-`BEGIN`-member case and escaped markers. Nothing here regresses that work; it is the next commit in the stack.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787831599",
+          "createdAt": "2026-12-03T16:25:58Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBZ-",
+    "isResolved": true,
+    "path": "docs/contributing/runtime-implementation.md",
+    "line": null,
+    "originalLine": 637,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517836,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_a02817cbd655b5a0 -->\n**[medium]** architectural-conflict\n\nruntime-implementation.md and docs/guides/user/run-artifacts-and-private-data.md say scanOutputFiles sanitizes JSON files structurally, replaces unlocalizable secrets with fail-closed JSON markers, emits ::error:: workflow commands on GitHub Actions, and fails closed when a write fails. scanOutputFiles in internal/cli/run.go is not modified in this PR and still runs raw pipeline.Scan(text), so the docs (and the BREAKING CHANGE declaration) describe behavior the runtime does not have at this commit.\n\n**Suggested fix:** Land the doc updates and the breaking-change marker in the PR that updates scanOutputFiles, or bring that integration into this PR.",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517836",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787832082,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 7153974 by removing the doc changes from this PR.\n\nThe new \"post-run output scan\" section in `runtime-implementation.md` and the paragraph in `run-artifacts-and-private-data.md` are gone. They describe `scanOutputFiles` behaviour (structural routing, fail-closed markers, `::error::` annotations, failing the run on a read/write/sanitize failure) that lands with the code in #10085, so they belong in that PR's diff.\n\nThe commit's BREAKING CHANGE declaration was rewritten too: it now covers the two changes that do reach the runtime here, the `***` fallback when a kept prefix carries an escape or quote, and the widened `json_field` matching.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787832082",
+          "createdAt": "2026-12-03T16:26:00Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBaG",
+    "isResolved": true,
+    "path": "internal/security/redactor.go",
+    "line": null,
+    "originalLine": 76,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517847,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_45779e8800f97a6f -->\n**[low]** api-shape\n\nResetRuntimeSecretsForTest is exported for cross-package test cleanup but has no callers anywhere in the repository; its doc comment justifies the export with internal/cli end-to-end tests that are not part of this PR.\n\n**Suggested fix:** Leave the export out until a caller exists; if needed, accept `t testing.TB`, call t.Helper(), and register t.Cleanup(resetRuntimeSecrets).",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517847",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787832514,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Removed in 7153974.\n\n`ResetRuntimeSecretsForTest` is deleted from this PR. It had no callers here, and #10085 is where the `internal/cli` end-to-end output-scan tests need a clean registry; that PR will add the helper with its caller, taking `testing.TB` and registering `t.Cleanup(resetRuntimeSecrets)` so production code has no way to clear the registry.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787832514",
+          "createdAt": "2026-12-03T16:26:02Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBaN",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize.go",
+    "line": null,
+    "originalLine": 24,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517858,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_21081a2c333215f7 -->\n**[low]** pattern-inconsistency\n\nFailClosedUnwritableJSON is exported while its siblings failClosedInvalidJSON and failClosedCrossRecordJSON are unexported; nothing outside package security references any of them.\n\n**Suggested fix:** Rename it to failClosedUnwritableJSON, or document why it is exported.",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517858",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787833027,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 7153974: renamed to `failClosedUnwritableJSON`, so it now matches `failClosedInvalidJSON` and `failClosedCrossRecordJSON`.\n\nNothing outside the package referenced it. When #10085 starts writing that marker from `internal/cli` it will export the constant there, where an actual caller justifies it.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787833027",
+          "createdAt": "2026-12-03T16:26:04Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_QBaX",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize_test.go",
+    "line": null,
+    "originalLine": 57,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787517875,
+          "author": {
+            "__typename": "Bot",
+            "login": "fullsend-ai-review"
+          },
+          "body": "<!-- finding:f_7befbc49926d95fd -->\n**[low]** doc-style\n\nMany test functions have doc comments that do not start with the name of the function below them and describe different or obsolete scenarios (e.g. the comment at line 57 names PrivateKeySplitAcrossMembersMasksCoveredMembers but the function is ShortBodyChunksMasked; similar mismatches near lines 121, 141, 161, 552, 581, 723).\n\n**Suggested fix:** Make each doc comment start with the actual function name and describe what the test asserts.",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787517875",
+          "createdAt": "2026-12-03T16:03:46Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4787833560,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 7153974.\n\nI walked every `func Test...` in `jsonsanitize_test.go` and found 13 comments whose first line did not name the function below them. All 13 now start with the function's own name and describe what that test asserts; re-running the check reports zero mismatches.\n\nTwo of them also described behaviour that no longer exists (a \"changed region\" that record alignment replaced), so those were rewritten with the code change rather than just relabelled.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787833560",
+          "createdAt": "2026-12-03T16:26:06Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_Qiqb",
+    "isResolved": true,
+    "path": "internal/security/jsonsanitize.go",
+    "line": null,
+    "originalLine": 529,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4787745169,
+          "author": {
+            "__typename": "User",
+            "login": "user-2"
+          },
+          "body": "I think the structural sanitizer drops the parent key when it descends into an array here. For example, {\"tokens\":[\"supersecretvalue\"]} passes the element to sanitizeJSONString with an empty memberKey, so sensitiveJSONKeyRe never applies and the value is emitted unchanged when it matches no other pattern.",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4787745169",
+          "createdAt": "2026-12-03T16:19:45Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        },
+        {
+          "databaseId": 4788008303,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Good catch — fixed in f6dc2ce; `{\"tokens\":[\"supersecretvalue\"]}` now comes back as `{\"tokens\":[\"supe...\"]}` with a `json_field` finding.\n\n`writeValue` already carried the governing member name for scalar members, but `writeContainer` dropped it: the array case recursed with `\"\"`, so every element was scanned as if it had no key and `sensitiveJSONKeyRe` never applied.\n\nThe array case now passes `memberKey` through to its elements (nested arrays included), so the member's name governs its whole value. The object case deliberately does not inherit: a nested object's members carry their own names, and masking every string inside a `\"credentials\"` object would mangle values such as `{\"expires_at\":\"2026-01-01T00:00:00Z\"}` that the parent name does not govern. That boundary is documented on `writeContainer` and pinned by a test, so it is easy to revisit if you think the nested-object case should be conservative too.\n\nTests: `TestSanitizeJSONDocument_SensitiveKeyMasksArrayElements` covers a flat array, a nested array, a mixed array (an element below the 8-rune `json_field` minimum stays, matching scalar behaviour), and the object boundary above. `go test ./internal/security/` (also `-race`) passes.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash\n",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4788008303",
+          "createdAt": "2026-12-03T16:39:01Z",
+          "originalCommit": {
+            "oid": "2a04c6a4c7183773effc4f3e81effb99626444e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_RpQj",
+    "isResolved": true,
+    "path": "internal/security/redactor.go",
+    "line": null,
+    "originalLine": 421,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4788228155,
+          "author": {
+            "__typename": "User",
+            "login": "user-3"
+          },
+          "body": "**[MEDIUM]** `json_field` leaves a value ending in a literal backslash unmasked on CRLF lines or when text follows the closing quote (main masked it)\n\nBoth bounded double-quoted branches only accept a closing quote followed by `[ \\t]*(?:,|\\}|\\]|$)`. Under `(?m)`, `$` matches only before `\\n`, not before `\\r`. The escape-reading branches read the final `\\\"` as an escape and then find no valid closing quote. So when the value ends in a literal backslash and the line ends in CRLF, or other text follows the closing quote, no alternative matches and the value goes out in clear text. Base commit 4db7ae7d7 masks all of these. I reproduced each case with redactor `Scan` at both commits:\n- `\"api_key\": \"abcdefgh\\\"\\r\\n\"password\": ...`: head leaves `abcdefgh` unmasked; base gives `\"***\"`.\n- `\"api_key\": \"abcdefgh\\\" + x\\n`: head finds nothing; base gives `\"***\" + x`.\n- `\"password\": \"Abc123xyzQ\\\" (rotated)\\n`: head finds nothing; base gives `\"Abc1...\" (rotated)`.\n\nWith LF line endings and a field boundary right after the quote, head still masks the value. This is a new side effect of the 7153974 fix for the 'later password escapes redaction' thread, not that thread's original issue. The BREAKING CHANGE note lists only inputs that now get masked, not this one.\n\n**Suggestion:** In both bounded branches, accept an optional CR before the line end, for example `[ \\t]*(?:,|\\}|\\]|\\r?$)`. Add a last-resort double-quoted branch, ordered last, that masks `\"([^\"\\r\\n]*\\\\)\"` with no boundary requirement (the old behaviour), so a value ending in a backslash never falls through unmasked. Add CRLF and trailing-text regression cases to `TestSecretRedactor`.\n\n_Verified: reproduced: go test probe calling NewSecretRedactor().Scan on PR head f6dc2ce7d vs base 4db7ae7d7 at f6dc2ce7d; raised by: Claude, DeepSeek_",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4788228155",
+          "createdAt": "2026-12-03T16:55:23Z",
+          "originalCommit": {
+            "oid": "f6dc2ce7d43b9b319499d357c3ce001355f86d4b"
+          }
+        },
+        {
+          "databaseId": 4789959055,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in dd29b2cc4 — all three of your inputs mask again, like the base commit.\n\n- The bounded branches now accept an optional CR before the line end, `[ \\t]*(?:,|\\}|\\]|\\r?$)`, so a CRLF line is treated like an LF one.\n- A new last-resort double-quoted branch (`\"([^\"\\r\\n]*\\\\)\"`), ordered after every other branch, masks a trailing-backslash value that is followed by neither a field nor a line end.\n\nYour repros now behave as follows:\n\n- `\"api_key\": \"abcdefgh\\\"\\r\\n\"password\": ...` — `abcdefgh` and the next field both masked, CRLF and `\"password\"` framing preserved\n- `\"api_key\": \"abcdefgh\\\" + x\\n` — `abcdefgh` masked\n- `\"password\": \"Abc123xyzQ\\\" (rotated)\\n` — `Abc123xyzQ` masked, `\" (rotated)` preserved\n\nRegression subtests: `json_field redacts a double-quoted value ending in a literal backslash on a CRLF line` and `... before trailing text` in `internal/security/scanner_test.go`.\n\nI also fixed the related escape-reading ambiguity you flagged in the same area: when the escape reading of those bytes closes the string at a JSON value boundary and covers more than the bounded reading, it now wins (`resolveJSONFieldDoubleQuote`), so a valid JSON value such as `{\"password\":\"ab\\\",cdefgh\"}` is masked whole instead of up to the escaped quote.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash\n",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4789959055",
+          "createdAt": "2026-12-03T19:06:50Z",
+          "originalCommit": {
+            "oid": "f6dc2ce7d43b9b319499d357c3ce001355f86d4b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDORiZTSM6_XYdc",
+    "isResolved": true,
+    "path": "internal/security/redactor.go",
+    "line": null,
+    "originalLine": 299,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4790743074,
+          "author": {
+            "__typename": "User",
+            "login": "user-3"
+          },
+          "body": "**[MEDIUM]** `jsonValueBoundaryRe` uses `(?m)`, so it accepts a boundary on any later line, and `json_field` swallows the separator again in multi-line raw text\n\n`jsonValueBoundaryRe` is `(?m)^[ \\t]*(?:,|\\}|\\]|\\r?$)`. `resolveJSONFieldDoubleQuote` (line 330) calls `MatchString` on `text[matchStart+loc[1]:]`. With `(?m)`, `^` matches at the start of every line, and `MatchString` searches the whole remainder. So the escape reading wins whenever any later line starts with `,`, `}` or `]`, or is blank. It should win only when the value itself ends at a boundary.\n\nReproduced at head with `OutputPipeline().Scan`:\n\n| Input | Output |\n|---|---|\n| `\"api_key\": \"ZZvalue12\\\", \"passwd_key\": \"QQother99\" more` | `\"api_key\": \"ZZva...\", \"passwd_key\": \"***\" more` (correct) |\n| same, followed by `\\n}` | `\"api_key\": \"ZZva...\"passwd_key\": \"***\" more` |\n| same, followed by `\\n\\nnext` | `\"api_key\": \"ZZva...\"passwd_key\": \"***\" more` |\n\nIn the last two rows the `\", ` separator is swallowed and the next key loses its opening quote. dd29b2cc4 says it fixed this framing corruption (the earlier thread at line 427). It comes back whenever later text has a closing brace or a blank line, which is common. It is also a regression from main, which stopped at the first quote. No secret leaks, because the second field is still masked by its own match.\n\n**Suggestion:** anchor the check to the start of the remainder. Drop `(?m)` and use `\\A[ \\t]*(?:,|\\}|\\]|\\r?\\n|\\z)`, or check the leading bytes by hand. Add regression subtests that put `\\n}` and a blank line after the single-line case.\n\n_Verified: reproduced: go test with OutputPipeline().Scan on the three inputs at 491194295; raised by: Claude, DeepSeek_",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4790743074",
+          "createdAt": "2026-12-03T20:06:30Z",
+          "originalCommit": {
+            "oid": "491194295a27617764dfd2f6058bd1030f7e7f5e"
+          }
+        },
+        {
+          "databaseId": 4790922923,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in b5f395bff — you are right that the check was searching the whole remainder.\n\n`jsonValueBoundaryRe` is now anchored to the start of the remainder and no longer uses `(?m)`:\n\n```go\nvar jsonValueBoundaryRe = regexp.MustCompile(`\\A[ \\t]*(?:,|\\}|\\]|\\r?\\n|\\z)`)\n```\n\nThe escape reading can now only win when the value itself ends at a separator, a bracket, a CRLF/LF line end or end of text. Your three inputs behave as follows at b5f395bff:\n\n| Input | Output |\n|---|---|\n| `\"api_key\": \"ZZvalue12\\\", \"passwd_key\": \"QQother99\" more` | `\"api_key\": \"ZZva...\", \"passwd_key\": \"***\" more` |\n| same, followed by `\\n}` | `\"api_key\": \"ZZva...\", \"passwd_key\": \"***\" more\\n}` |\n| same, followed by `\\n\\nnext` | `\"api_key\": \"ZZva...\", \"passwd_key\": \"***\" more\\n\\nnext` |\n\nThe `\", ` separator and the next key's opening quote survive in all three rows.\n\nRegression subtest: `json_field keeps the separator when a later line starts with a closing brace` in `internal/security/scanner_test.go` (`\\n}` and the blank-line tail); I confirmed it fails on 491194295 and passes on b5f395bff.\n\nNote: Generated with assistance from DeepSeek V4.1 Flash",
+          "url": "https://github.com/fullsend-ai/fullsend/pull/10082#discussion_r4790922923",
+          "createdAt": "2026-12-03T20:21:15Z",
+          "originalCommit": {
+            "oid": "491194295a27617764dfd2f6058bd1030f7e7f5e"
+          }
+        }
+      ]
+    }
+  }
+]

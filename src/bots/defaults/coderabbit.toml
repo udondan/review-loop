@@ -1,0 +1,100 @@
+# CodeRabbit. Walkthrough, skipped reviews and rate limits are no findings.
+# Comments with review comments that didn't fit the review summary are.
+logins = ["coderabbitai[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "<!-- walkthrough_start -->" },
+  { body_regex = "summarize by coderabbit\\.ai" },
+  { body_regex = "skip review by coderabbit\\.ai" },
+  { body_regex = "rate limited by coderabbit\\.ai" },
+  { body_regex = "(?m)^## Review skipped" },
+  { body_regex = "<!-- This is an auto-generated reply by CodeRabbit -->" },
+  { body_regex = "<!-- CodeRabbit review command invocation" },
+] }
+
+# Nitpicks and other comments in the review body, grouped by file. Comments
+# that didn't fit the review body come the same way as issue comments.
+[[split]]
+in = "reviews"
+section = '(?s)<summary>(?P<path>[^<>\n]+?)(?:-\d+-\d+)?: \d+</summary><blockquote>(?P<body>.*?)</blockquote></details>'
+item = '(?s)`(?P<line>\d+)(?:-\d+)?`: [^\n]*\n\s*(?:<picture>[^\n]*?\*\*Unverified finding\*\*[^\n]*\n[^\n]*\n\s*)?(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+[[split]]
+in = "issue_comments"
+when = { body_regex = "<!-- coderabbit-collapsed-overflow" }
+section = '(?s)<summary>(?P<path>[^<>\n]+?)(?:-\d+-\d+)?: \d+</summary><blockquote>(?P<body>.*?)</blockquote></details>'
+item = '(?s)`(?P<line>\d+)(?:-\d+)?`: [^\n]*\n\s*(?:<picture>[^\n]*?\*\*Unverified finding\*\*[^\n]*\n[^\n]*\n\s*)?(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+# Comments outside the diff, in a quoted block of the review body; the
+# section is the whole block.
+[[split]]
+in = "reviews"
+unquote = true
+section = 'Outside diff range comments \(\d+\)\*\*\n(?P<body>(?:>[^\n]*(?:\n|\z))*)'
+item = '(?s)`(?P<path>[^`:\n]+):(?P<line>\d+)(?:-\d+)?`\n[^\n]*\n(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+# Findings of the review body as a list.
+[[split]]
+in = "reviews"
+item = '(?s)<li><div><strong>(?P<title>[^\n]+?)</strong></div>\s*<div><code>(?P<path>[^<]+)</code>, lines? <code>(?P<line>\d+)[^\n]*</div>\s*(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
+
+# What a review came to. The review itself lists findings; the summary
+# comment, which is edited for every review, says if there are none.
+[[outcome]]
+in = "reviews"
+when = { body_regex = '\*\*Actionable comments posted(?:: | \()[1-9]|(?m:^## Actionable comments)|<!-- actionable-findings-layout|\*\*[1-9]\d* actionable comments? inline\*\*' }
+state = "findings"
+
+# Findings that are no actionable comments.
+[[outcome]]
+in = "reviews"
+when = { body_regex = '(?i)(?:nitpick comments|outside diff range comments|duplicate comments) \([1-9]\d*\)' }
+state = "findings"
+
+# The summary comment reports the same review, so this must not count as a
+# second one.
+[[outcome]]
+in = "reviews"
+when = { body_regex = '\*\*Actionable comments posted: 0\*\*' }
+state = "clean"
+fallback = true
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = 'No actionable comments were generated in the recent review' }
+state = "clean"
+commit = 'change_assessment_commit:"(?P<commit>[0-9a-f]{40})"'
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = 'Review rate limited\.' }
+state = "quota"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^CodeRabbit\n(?s:.*)Review rate limited' }
+state = "quota"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^CodeRabbit\n(?s:.*)Review failed' }
+state = "error"
+
+# A review that was skipped because it has to be asked for is no result.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^CodeRabbit\n(?s:.*)Review skipped: (?:\d+ files exceed the limit|reviews are disabled for this base branch|excluded by label configuration|bot user not eligible)' }
+state = "declined"
+
+# Says only that the review is over; findings come as a review.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^CodeRabbit\nFinished' }
+state = "clean"
+fallback = true
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "@coderabbitai review"

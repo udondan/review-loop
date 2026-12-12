@@ -1,0 +1,146 @@
+[
+  {
+    "id": 6069182805,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "type": "Bot"
+    },
+    "body": "Copilot was unable to review this pull request because the user who requested the review has insufficient remaining quota. Try requesting a review at a lower effort level.",
+    "state": "COMMENTED",
+    "commit_id": "e78e001df3a784cbe4fb09125d0c360d587c2b9c",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6069182805",
+    "submitted_at": "2026-11-26T05:53:14Z"
+  },
+  {
+    "id": 6069271528,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "1a7cac683c0c141d1efdbcda6dd37af214dab81b",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6069271528",
+    "submitted_at": "2026-11-26T06:04:13Z"
+  },
+  {
+    "id": 6069561645,
+    "user": {
+      "login": "user-2",
+      "type": "User"
+    },
+    "body": "The current head drops eligible historical results from continuation pages and can give search and file recall different review states for the same attested content. The inline findings cover these regressions and other read and client paths. The existing source-freshness thread also still applies. [Source freshness discussion](https://github.com/ClickHouse/loom/pull/1510#discussion_r4704473182)\n\nVerified against the exact head by tracing the read paths and checking the existing regression assertions. Full integration results are pending.",
+    "state": "CHANGES_REQUESTED",
+    "commit_id": "c38e7b2856114ed3227e8dd27af30cbb467c0649",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6069561645",
+    "submitted_at": "2026-11-26T06:35:34Z"
+  },
+  {
+    "id": 6070067260,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "b97a8b21cdfd247c5cbc735b612b6328e1de49c4",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6070067260",
+    "submitted_at": "2026-11-26T07:31:05Z"
+  },
+  {
+    "id": 6070805682,
+    "user": {
+      "login": "user-2",
+      "type": "User"
+    },
+    "body": "The current head returns expired facts on `as_of` continuation pages. The [history lookup failure](https://github.com/ClickHouse/loom/pull/1510#discussion_r4705105189) and [Postgres history metadata](https://github.com/ClickHouse/loom/pull/1510#discussion_r4705105213) also need changes before this can merge.",
+    "state": "CHANGES_REQUESTED",
+    "commit_id": "b97a8b21cdfd247c5cbc735b612b6328e1de49c4",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6070805682",
+    "submitted_at": "2026-11-26T08:36:35Z"
+  },
+  {
+    "id": 6071387613,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "cd4749bcfa62baeb9269dd1455415dd6fe840ba1",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6071387613",
+    "submitted_at": "2026-11-26T09:18:02Z"
+  },
+  {
+    "id": 6072571167,
+    "user": {
+      "login": "user-2",
+      "type": "User"
+    },
+    "body": "The head fixes the live-row expiry check. An edited historical revision can still pass after its own expiry, and `memory.touch` skips the expiry mirror for rows written before content hashes. Both cases were reproduced against this head.\n\nThe format job also fails on `docs/features/memory/history-and-provenance.md`. [Format job](https://github.com/ClickHouse/loom/actions/runs/45792060127/job/139848618718)\n",
+    "state": "CHANGES_REQUESTED",
+    "commit_id": "89afa781ba5c1175af19b630406fe594ec7c9e98",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6072571167",
+    "submitted_at": "2026-11-26T10:37:17Z"
+  },
+  {
+    "id": 6075112735,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "7448894e71e12dc9ee8c717c04743638b448e569",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6075112735",
+    "submitted_at": "2026-11-26T13:40:01Z"
+  },
+  {
+    "id": 6076608268,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "3f324c9cb04c90d9639a987d90eef11b3f3df842",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6076608268",
+    "submitted_at": "2026-11-26T15:17:19Z"
+  },
+  {
+    "id": 6079059537,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "69ef6bc2282f713f4bc805f0fb2ac13914734d91",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6079059537",
+    "submitted_at": "2026-11-26T18:36:59Z"
+  },
+  {
+    "id": 6079685397,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "43a91ac49bd4a47f26ba84e2a4f95dc0919a9c9a",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6079685397",
+    "submitted_at": "2026-11-26T19:42:50Z"
+  },
+  {
+    "id": 6088999480,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n<!-- BUGBOT_REVIEW_STALE -->\nStale Bugbot comment from a previous run.",
+    "state": "COMMENTED",
+    "commit_id": "5452f045116cdbef42c5dbe78d36cea798afb025",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#pullrequestreview-6088999480",
+    "submitted_at": "2026-11-27T13:38:08Z"
+  }
+]

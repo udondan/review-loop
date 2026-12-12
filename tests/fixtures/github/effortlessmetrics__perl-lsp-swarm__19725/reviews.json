@@ -1,0 +1,26 @@
+[
+  {
+    "id": 6310697606,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "## Review scope\nChecked the one-line generated catalog projection against the native critic cohort and #19523.\n\n## Propositions checked\nThe added strict rule changes the catalog remainder without changing the 16 pilot identities or granting any evidence.\n\n## Evidence and falsifiers\nThe candidate document matches blob 7219bed2a4ac219073cfc490e40d1e661c3f19fe from the documented generator run. The earlier count failed two tests. The corrected generator output passed all 43 there. No generator, fixture or critic-source delta intervened.\n\n## No material findings\nThe cumulative diff changes a single number. The evidence status for non-pilot rules stays MISSING.\n\n## Prior finding dispositions\nThe stale count is addressed. The separate push-workflow concern remains open.\n\n## What this establishes\nThis restores the current projection without changing the proof standard.\n\n## Residual risk / not proved\nThe evidence above is carried forward from the combined generator run. Check this head's native workflow before integration.\n\n## Current GitHub facts\nReady and mergeable with zero unresolved threads at acquisition. Qualification is pending.\n\n## Substantive review result\n- REVIEW_CURRENT\n\n## Next action\nInspect the native proof check and protected contexts before admission.\n\n<!-- semantic-review:v1 {\"head\":\"49918463b9bf8410f58ff39835e852af1ed37da7\",\"merge_base\":\"eacf9bffa57db5c0528320a482c325a701e05025\",\"pr\":19725,\"result\":\"REVIEW_CURRENT\",\"subject_sha256\":\"537eb2c308cc496f10069a47a33766b7c362498f708e4dbcd74ee62f7d6c3fc2\"} -->",
+    "state": "COMMENTED",
+    "commit_id": "49918463b9bf8410f58ff39835e852af1ed37da7",
+    "html_url": "https://github.com/EffortlessMetrics/perl-lsp-swarm/pull/19725#pullrequestreview-6310697606",
+    "submitted_at": "2026-12-12T04:39:52Z"
+  },
+  {
+    "id": 6310704048,
+    "user": {
+      "login": "cubic-dev-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- cubic:review-summary:start -->\n**No issues found** across 1 file\n<!-- cubic:review-summary:end -->\n\n<sub>You’re at about 95% of the monthly reviewed-line limit. You may want to [disable incremental reviews](https://www.cubic.dev/ai-review) to conserve quota. Reviews will continue until that limit is exceeded. If you need help avoiding interruptions, please contact contact@cubic.dev.</sub>\n\n<sub>[Turn on auto-fix](https://www.cubic.dev/action/auto-fix/pr/EffortlessMetrics/perl-lsp-swarm/19725?returnTo=https%3A%2F%2Fgithub.com%2FEffortlessMetrics%2Fperl-lsp-swarm%2Fpull%2F19725) | [Re-trigger cubic](https://www.cubic.dev/action/re-review/pr/EffortlessMetrics/perl-lsp-swarm/19725/ai_pr_review_github_delivery_f234e052cabd0860b11618c188747dfa7522ff42b64b2bac8c12775ba58c55d5?returnTo=https%3A%2F%2Fgithub.com%2FEffortlessMetrics%2Fperl-lsp-swarm%2Fpull%2F19725)</sub>\n\n<!-- cubic:review-post:ai_pr_review_github_delivery_f234e052cabd0860b11618c188747dfa7522ff42b64b2bac8c12775ba58c55d5:49918463b9bf8410f58ff39835e852af1ed37da7:47fcbe2f-0df2-5fca-ac8e-a3399f6b70b3 -->",
+    "state": "COMMENTED",
+    "commit_id": "49918463b9bf8410f58ff39835e852af1ed37da7",
+    "html_url": "https://github.com/EffortlessMetrics/perl-lsp-swarm/pull/19725#pullrequestreview-6310704048",
+    "submitted_at": "2026-12-12T04:40:51Z"
+  }
+]

@@ -1,0 +1,49 @@
+{
+  "check_runs": [
+    {
+      "id": 149481572659,
+      "name": "Cursor Bugbot",
+      "status": "completed",
+      "conclusion": "neutral",
+      "html_url": "https://github.com/ComposioHQ/composio/runs/149481572659",
+      "completed_at": "2026-12-10T20:19:55Z",
+      "app": {
+        "slug": "cursor"
+      },
+      "output": {
+        "title": "Bugbot Review",
+        "summary": "Bugbot Analysis Progress (45s elapsed)\n\n✅ Gathered PR context (15s)\n✅ Completed bug detection (29s)\n✅ Posted analysis results (1s)\n\n**Final Result:** Bugbot completed review - no issues found. 25 previously reported issues remain unresolved.\n\nRequest ID: 53f2a8fe-baf9-448e-80f7-ed10a13deb2f"
+      }
+    },
+    {
+      "id": 149481473856,
+      "name": "Greptile Review",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/ComposioHQ/composio/runs/149481473856",
+      "completed_at": "2026-12-10T20:23:13Z",
+      "app": {
+        "slug": "greptile-apps"
+      },
+      "output": {
+        "title": "Base review",
+        "summary": "Greptile has reviewed the Pull Request.\n\n328 files reviewed, 0 comments added."
+      }
+    },
+    {
+      "id": 149481362122,
+      "name": "Cursor Approval Agent: Stamposio (composio, Alberto only)",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/ComposioHQ/composio/runs/149481362122",
+      "completed_at": "2026-12-10T20:19:38Z",
+      "app": {
+        "slug": "cursor"
+      },
+      "output": {
+        "title": "Cursor Approval Agent: Stamposio (composio, Alberto only)",
+        "summary": "Approval Agent run completed successfully\n\n[View agent](https://cursor.com/agents/bc-f3697cf7-22ad-462b-91fc-a7826d5912cc)"
+      }
+    }
+  ]
+}

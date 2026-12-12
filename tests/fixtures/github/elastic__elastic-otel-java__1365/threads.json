@@ -1,0 +1,50 @@
+[
+  {
+    "id": "PRRT_kwDOKPHja87AaoHd",
+    "isResolved": false,
+    "path": "examples/openai/build.gradle.kts",
+    "line": null,
+    "originalLine": 17,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4819707324,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "The examples still use the pre-v5 required-getter API: `Chat.java:26` calls `choices().get(0)`, and `Embeddings.java:32–38` treats `data()` as a List. With v5 these getters return Optional, so these sources no longer compile. Migrate both examples to the v5 getters (such as `choicesOrThrow()` and `dataOrThrow()`, including nested required getters), or retain the existing dependency until that migration is included.",
+          "url": "https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707324",
+          "createdAt": "2026-12-07T00:29:41Z",
+          "originalCommit": {
+            "oid": "15c3255bf38e29a3c7d8cce0766b531813bdc581"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOKPHja87AaoIS",
+    "isResolved": false,
+    "path": "gradle/libs.versions.toml",
+    "line": null,
+    "originalLine": 90,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4819707395,
+          "author": {
+            "__typename": "Bot",
+            "login": "copilot-pull-request-reviewer"
+          },
+          "body": "This dependency is also the instrumentation's compile-time API, and v5 changes required getters to Optional. `InstrumentedChatCompletionService.java:264` still passes `completion.model()` and `completion.id()` to String parameters, and `TracingStreamedResponse.java:117–121` assigns those getters to Strings, so the instrumentation no longer compiles. Keep the compatible version until the wrappers and tests are migrated, preserving compatibility with the older SDK versions in the muzzle range.",
+          "url": "https://github.com/elastic/elastic-otel-java/pull/1365#discussion_r4819707395",
+          "createdAt": "2026-12-07T00:29:41Z",
+          "originalCommit": {
+            "oid": "15c3255bf38e29a3c7d8cce0766b531813bdc581"
+          }
+        }
+      ]
+    }
+  }
+]

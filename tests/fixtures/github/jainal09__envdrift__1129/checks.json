@@ -1,0 +1,34 @@
+{
+  "check_runs": [
+    {
+      "id": 143542382354,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/jainal09/envdrift/runs/143542382354",
+      "completed_at": "2026-12-02T14:40:17Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Finished",
+        "summary": "Result: Success - Review completed\nRun ID: `682099d0-315e-4d9b-adc1-842878d4ef59`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/jainal09/envdrift/pull/1129?scope=ghh_OusAJGA4HG8ljoOV0wJvVx8NmnZIjc2DdjmxOu0xZWA)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Completed | 16s 3ms |\n| Prepare repository workspace | Completed | 299ms |\n| Run analysis checks | Completed | 1m 46s 774ms |\n| Generate review feedback | Completed | 2m 41s 435ms |\n| Publish review results | Completed | 17s 256ms |\n| Time taken | | 5m 2s 19ms |\n| Recorded elapsed | | 5m 7s 393ms |\n\nRecorded elapsed is measured from the earliest recorded dispatch or receipt of this review request until this status was prepared. It includes earlier attempts and waits, but excludes time before that point and delivery of this update."
+      }
+    },
+    {
+      "id": 143526092639,
+      "name": "cubic · AI code reviewer",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/jainal09/envdrift/runs/143526092639",
+      "completed_at": "2026-12-02T14:13:43Z",
+      "app": {
+        "slug": "cubic-dev-ai"
+      },
+      "output": {
+        "title": "AI review completed",
+        "summary": "AI review completed with 1 review. 0 issues found across 1 file (changes from recent commits)."
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+# Greptile. The summary comment is no finding.
+logins = ["greptile-apps[bot]"]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "<!-- greptile_summary -->" },
+  { body_regex = "(?m)^#+ Greptile (Summary|Overview)" },
+] }
+
+# What a review came to: the check tells it for every review.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Greptile Review\n(?s:.*)\b0 comments added' }
+state = "clean"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Greptile Review\n(?s:.*)\b[1-9]\d* comments? added' }
+state = "findings"
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "@greptileai review"

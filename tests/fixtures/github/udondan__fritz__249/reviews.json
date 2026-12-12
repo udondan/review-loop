@@ -1,0 +1,14 @@
+[
+  {
+    "id": 6311424645,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "**Sorry @user-1, this pull request is too large to review**\n\nIt changes 319 files. Sourcery can review pull requests with up to 300 changed files.",
+    "state": "COMMENTED",
+    "commit_id": "eb5ac8ed3acb76235ac65f905f9f5757c0bba7b4",
+    "html_url": "https://github.com/udondan/fritz/pull/249#pullrequestreview-6311424645",
+    "submitted_at": "2026-12-12T06:37:08Z"
+  }
+]

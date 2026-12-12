@@ -1,0 +1,204 @@
+//! Asks the bots for a review of the head of a pull request.
+
+use std::collections::BTreeSet;
+
+use anyhow::Result;
+use serde::Serialize;
+
+use super::Ctx;
+use super::status::{Progress, Snapshot, Status, summarize};
+use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
+use crate::forge::Forge;
+
+/// What `request` did for a bot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Asked {
+    pub bot: String,
+    pub result: Asking,
+    /// How the bot was asked, or why it was not.
+    pub detail: String,
+}
+
+/// What `request` did.
+#[derive(Debug)]
+pub struct Requests {
+    /// What it did for each bot, by name.
+    pub asked: Vec<Asked>,
+    /// What could not be read, so a bot may be asked again.
+    pub warning: Option<String>,
+}
+
+/// Whether a bot was asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Asking {
+    Requested,
+    /// It would have been asked, without `dry_run`.
+    WouldRequest,
+    Skipped,
+}
+
+impl Asking {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Requested => "REQUESTED",
+            Self::WouldRequest => "WOULD_REQUEST",
+            Self::Skipped => "SKIPPED",
+        }
+    }
+}
+
+/// Asks `bots`, by default every bot that took part or is required, for a
+/// review of the head. A bot is skipped if it reviews by itself, has a result for the head
+/// or was asked since the head was committed. With `dry_run`, nothing is
+/// written.
+pub async fn request<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    bots: &[String],
+    dry_run: bool,
+) -> Result<Requests> {
+    super::ready::known(&ctx.config.bots, bots)?;
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(&ctx.config.bots, &snapshot);
+    Ok(Requests {
+        asked: ask(ctx, (&snapshot, &status), bots, &BTreeSet::new(), dry_run).await?,
+        warning: status.warning,
+    })
+}
+
+/// Like `request`, but leaves out the bots in `except`, and asks none if the
+/// token may not read the checks.
+pub async fn request_except<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    bots: &[String],
+    except: &BTreeSet<String>,
+    dry_run: bool,
+) -> Result<Vec<Asked>> {
+    super::ready::known(&ctx.config.bots, bots)?;
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(&ctx.config.bots, &snapshot);
+    if let Err(err) = snapshot.checks {
+        return Err(err.into());
+    }
+    ask(ctx, (&snapshot, &status), bots, except, dry_run).await
+}
+
+/// Asks `bots` for a review, as the pull request stands.
+async fn ask<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    (snapshot, status): (&Snapshot, &Status),
+    bots: &[String],
+    except: &BTreeSet<String>,
+    dry_run: bool,
+) -> Result<Vec<Asked>> {
+    let specs = &ctx.config.bots;
+    let mut names: Vec<&str> = if bots.is_empty() {
+        // The bots that took part, and those `ready` waits for in any case.
+        let required = specs
+            .iter()
+            .filter(|(_, spec)| spec.enabled && spec.ready.required == Some(true))
+            .map(|(name, _)| name.as_str());
+        let mut names: Vec<&str> = status.bots.iter().map(|b| b.bot.as_str()).collect();
+        names.extend(required);
+        names.sort_unstable();
+        names
+    } else {
+        bots.iter().map(String::as_str).collect()
+    };
+    // A bot named twice is asked once.
+    let mut seen = BTreeSet::new();
+    names.retain(|name| !except.contains(*name) && seen.insert(*name));
+    let mut asked = Vec::new();
+    for name in names {
+        let spec = &specs[name];
+        let progress = status
+            .bots
+            .iter()
+            .find(|b| b.bot == name)
+            .map_or(Progress::Waiting, |b| b.state);
+        let (result, detail) = match plan(spec, progress, snapshot) {
+            Err(reason) => (Asking::Skipped, reason.to_owned()),
+            Ok(ask) if dry_run => (Asking::WouldRequest, ask.describe()),
+            Ok(ask) => {
+                ask.send(ctx).await?;
+                (Asking::Requested, ask.describe())
+            }
+        };
+        asked.push(Asked {
+            bot: name.to_owned(),
+            result,
+            detail,
+        });
+    }
+    Ok(asked)
+}
+
+/// How a bot is asked for a review.
+#[derive(Debug, Clone, Copy)]
+enum Ask<'a> {
+    Comment(&'a str),
+    Reviewer(&'a str),
+    Label(&'a str),
+}
+
+impl Ask<'_> {
+    fn describe(self) -> String {
+        match self {
+            Self::Comment(comment) => format!("comment {comment}"),
+            Self::Reviewer(reviewer) => format!("reviewer {reviewer}"),
+            Self::Label(label) => format!("label {label}"),
+        }
+    }
+
+    /// Whether the bot was asked like this since the head was committed.
+    fn done(self, spec: &BotSpec, snapshot: &Snapshot) -> bool {
+        match self {
+            Self::Comment(comment) => snapshot.comments.iter().any(|c| {
+                c.created_at >= snapshot.since && c.body.trim().eq_ignore_ascii_case(comment.trim())
+            }),
+            Self::Reviewer(reviewer) => snapshot.pull.reviewers.iter().any(|r| {
+                strip_bot_suffix(r).eq_ignore_ascii_case(strip_bot_suffix(reviewer))
+                        // It may be listed with another of its logins.
+                        || spec.has_login(reviewer) && spec.has_login(r)
+            }),
+            Self::Label(label) => snapshot
+                .pull
+                .labels
+                .iter()
+                .any(|l| l.eq_ignore_ascii_case(label)),
+        }
+    }
+
+    async fn send<F: Forge>(self, ctx: &Ctx<'_, F>) -> Result<()> {
+        match self {
+            Self::Comment(comment) => ctx.forge.post_comment(ctx.pr, comment).await,
+            Self::Reviewer(reviewer) => ctx.forge.request_reviewer(ctx.pr, reviewer).await,
+            Self::Label(label) => ctx.forge.add_label(ctx.pr, label).await,
+        }
+    }
+}
+
+/// How to ask a bot, or why it is not asked.
+fn plan<'a>(
+    spec: &'a BotSpec,
+    progress: Progress,
+    snapshot: &Snapshot,
+) -> Result<Ask<'a>, &'static str> {
+    let ask = match &spec.request {
+        Request::Auto => return Err("reviews by itself"),
+        Request::Off => return Err("off"),
+        Request::Comment { comment } => Ask::Comment(comment),
+        Request::Reviewer { reviewer } => Ask::Reviewer(reviewer),
+        Request::Label { label } => Ask::Label(label),
+    };
+    if matches!(progress, Progress::Done(State::Clean | State::Findings)) {
+        Err("done")
+    } else if progress == Progress::Done(State::Declined) {
+        // Asking again would not change its answer.
+        Err("declined")
+    } else if ask.done(spec, snapshot) {
+        Err("requested")
+    } else {
+        Ok(ask)
+    }
+}

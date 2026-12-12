@@ -1,0 +1,311 @@
+[
+  {
+    "id": "PRRT_kwDOV1HKDc7C3bAq",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 116,
+    "originalLine": 113,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887641166,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Exhaustive matches stop compiling**\n\nWhen a downstream caller exhaustively matches `State`, downstream Rust callers that exhaustively match the public `State` enum no longer compile when this variant is added, so consumers must change their code to use the new release.\n\nTreat this as a source-breaking public API change and release it accordingly, or establish an extensible-enum contract for consumers.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887641166",
+          "createdAt": "2026-12-11T12:25:39Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        },
+        {
+          "databaseId": 4887772207,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Not fixing: State and its variants come from #239, which is not released yet (release PR #240 is still open). Adding CertificateChanged before the first release breaks no published API.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887772207",
+          "createdAt": "2026-12-11T12:37:29Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7C3bAx",
+    "isResolved": true,
+    "path": "crates/fritz-core/tests/update.rs",
+    "line": null,
+    "originalLine": 356,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887641176,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Delayed detection passes prompt-stop test**\n\nWhen certificate-mismatch handling is delayed until just before the five-second budget expires, when certificate-mismatch handling waits nearly the full five-second budget before returning, `stops_when_the_device_comes_back_with_another_certificate` still passes: this assertion only requires `waited` to be less than five whole seconds, so it does not verify that the wait ends promptly.\n\nAssert a much tighter elapsed-time bound for the simulator's prompt certificate-mismatch response.\n\n✅ Addressed in 85634915efad38178bc7b5ac70823dc8bc7af627: The test now asserts `report.waited == Some(0)`, which would fail if the wait lasted nearly the five-second budget.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887641176",
+          "createdAt": "2026-12-11T12:25:39Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        },
+        {
+          "databaseId": 4887771324,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 8563491: the module docs and the docs of wait_update name certificate_changed and that the version is not read then; the test now asserts that the wait ended within the first second (waited = 0).",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887771324",
+          "createdAt": "2026-12-11T12:37:24Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7C3bA7",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 116,
+    "originalLine": 113,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887641188,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**⚪ Low · Rustdocs omit certificate outcome**\n\nRustdoc readers of the update module are told that waiting determines whether the device runs the offered version, but `wait_update` can now end with `CertificateChanged` before reading that version, leaving the documented outcome incomplete.\n\nUpdate the module-level documentation to include the certificate-changed outcome and its follow-up.\n\n✅ Addressed in 85634915efad38178bc7b5ac70823dc8bc7af627: The module-level rustdoc now documents `CertificateChanged` as an immediate wait outcome and explains that the version is not read until the new certificate is trusted.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887641188",
+          "createdAt": "2026-12-11T12:25:39Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        },
+        {
+          "databaseId": 4887771537,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 8563491: the module docs and the docs of wait_update name certificate_changed and that the version is not read then; the test now asserts that the wait ended within the first second (waited = 0).",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887771537",
+          "createdAt": "2026-12-11T12:37:26Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7C3cPp",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update/wait.rs",
+    "line": 140,
+    "originalLine": 138,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887649547,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Certificate changes end as timeouts**\n\nWhen the certificate changes between successful reads, including after the device-info probe succeeds but before the firmware read, `check_back` retries the certificate mismatch, while `Sources::poll` suppresses errors from its update-state read, so `Answer::NewCertificate` is not produced and the wait ends as a timeout even after the device restarts.\n\nPropagate certificate mismatches from both `check_back` and `Sources::poll` as `Answer::NewCertificate` so the wait records `CertificateChanged`.\n\nAlso at `crates/fritz-core/src/change/update/wait.rs:137`.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887649547",
+          "createdAt": "2026-12-11T12:26:27Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        },
+        {
+          "databaseId": 4887773778,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Not fixing: a device that restarts with a new certificate fails at the first read of a poll, DeviceInfo:GetInfo, over a new connection, and that is where the mismatch is detected. For check_back or the UserInterface read to see it first, the certificate would have to change between two reads on the same connection, after the restart was already seen with the old certificate. The test of this PR covers the real sequence.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887773778",
+          "createdAt": "2026-12-11T12:37:39Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7C3cPv",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 116,
+    "originalLine": 113,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887649559,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Exhaustive callers stop compiling**\n\nWhen a downstream crate exhaustively matches `State` and upgrades this crate, downstream callers that exhaustively match the public `State` enum no longer compile when they upgrade, because this new variant is not marked non-exhaustive; callers must change their code even if they do not use the new outcome.\n\nTreat the addition as a breaking API change in the release version, or adopt a non-exhaustive public enum policy for future additions.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887649559",
+          "createdAt": "2026-12-11T12:26:27Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        },
+        {
+          "databaseId": 4887772704,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Not fixing: State and its variants come from #239, which is not released yet (release PR #240 is still open). Adding CertificateChanged before the first release breaks no published API.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887772704",
+          "createdAt": "2026-12-11T12:37:32Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7C3cP2",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 116,
+    "originalLine": 113,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887649568,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Existing exhaustive matches stop compiling**\n\nWhen a downstream caller exhaustively matches `fritz_core::change::update::State` or decodes serialized outcomes with a closed set of values, downstream Rust callers that exhaustively match the public `State` enum no longer compile when they update to this version, because `CertificateChanged` adds a variant they do not handle; clients decoding serialized outcomes into a closed enum also reject `certificate_changed`.\n\nTreat this as a breaking public-contract change in the release compatibility boundary and document that downstream matches and outcome decoders must handle `CertificateChanged`.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887649568",
+          "createdAt": "2026-12-11T12:26:27Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        },
+        {
+          "databaseId": 4887773186,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Not fixing: State and its variants come from #239, which is not released yet (release PR #240 is still open). Adding CertificateChanged before the first release breaks no published API.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887773186",
+          "createdAt": "2026-12-11T12:37:35Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7C3cP9",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update.rs",
+    "line": 116,
+    "originalLine": 113,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887649579,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**⚪ Low · Wait documentation omits certificate outcome**\n\nCallers reading `Changer::wait_update` are told that waiting ends when the device returns with its firmware version or times out, but the new certificate-mismatch path instead returns `Ok` immediately with `State::CertificateChanged`; API consumers can mistake that report for a completed version check.\n\nDocument `State::CertificateChanged` as another terminal result of `wait_update`, including that the firmware version is not read until the new certificate is trusted.\n\n✅ Addressed in 85634915efad38178bc7b5ac70823dc8bc7af627: The `wait_update` docs now identify `CertificateChanged` as an immediate terminal result without reading the version, and the linked state documentation gives the trust-and-read follow-up.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887649579",
+          "createdAt": "2026-12-11T12:26:27Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        },
+        {
+          "databaseId": 4887771748,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 8563491: the module docs and the docs of wait_update name certificate_changed and that the version is not read then; the test now asserts that the wait ended within the first second (waited = 0).",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887771748",
+          "createdAt": "2026-12-11T12:37:27Z",
+          "originalCommit": {
+            "oid": "238d2ff25030aceab08b3e77d232f66c9c69251b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOV1HKDc7C3yvv",
+    "isResolved": true,
+    "path": "crates/fritz-core/src/change/update/wait.rs",
+    "line": 139,
+    "originalLine": 139,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4887803853,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Some certificate changes still time out**\n\nWhen the device restarts between the info read and the update-state call, and the latter call sees the new certificate, `Sources::poll` propagates a certificate mismatch from `probe.read`, but turns one from its later update-state call into a successful poll with no update state. If that poll's info has already shown a restart, the wait switches to `check_back`; its read errors are retried until the budget expires, so the caller sees `timeout` instead of `certificate_changed`.\n\nPropagate certificate mismatches from the update-state call so the wait loop can end with `CertificateChanged`, even when the info read succeeded.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887803853",
+          "createdAt": "2026-12-11T12:40:30Z",
+          "originalCommit": {
+            "oid": "85634915efad38178bc7b5ac70823dc8bc7af627"
+          }
+        },
+        {
+          "databaseId": 4887805782,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Same finding as https://github.com/udondan/fritz/pull/241#discussion_r4887649547, rejected there: Not fixing: a device that restarts with a new certificate fails at the first read of a poll, DeviceInfo:GetInfo, over a new connection, and that is where the mismatch is detected. For check_back or the UserInterface read to see it first, the certificate would have to change between two reads on the same connection, after the restart was already seen with the old certificate. The test of this PR covers the real sequence.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887805782",
+          "createdAt": "2026-12-11T12:40:41Z",
+          "originalCommit": {
+            "oid": "85634915efad38178bc7b5ac70823dc8bc7af627"
+          }
+        },
+        {
+          "databaseId": 4887808041,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "Thanks, I'll remember this for future reviews in this repository:\n\n> Firmware update waiting need not handle a restart-related certificate mismatch first appearing in a later update-state or check-back read: after a restart with a new certificate, the mismatch is detected on the first DeviceInfo:GetInfo poll over a new connection. The later-read scenario would require the certificate to change between reads on the same connection after the restart was already seen with the old certificate.\n\nReply here to correct it.",
+          "url": "https://github.com/udondan/fritz/pull/241#discussion_r4887808041",
+          "createdAt": "2026-12-11T12:40:55Z",
+          "originalCommit": {
+            "oid": "85634915efad38178bc7b5ac70823dc8bc7af627"
+          }
+        }
+      ]
+    }
+  }
+]

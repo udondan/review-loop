@@ -1,0 +1,339 @@
+# review-loop
+
+[![Test](https://github.com/udondan/review-loop/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/udondan/review-loop/actions/workflows/test.yml?query=branch%3Amain)
+[![Coverage](https://codecov.io/gh/udondan/review-loop/graph/badge.svg)](https://codecov.io/gh/udondan/review-loop)
+[![License](https://img.shields.io/github/license/udondan/review-loop)](https://github.com/udondan/review-loop/blob/main/LICENSE)
+
+`rlp` helps you work through the findings that AI review bots leave on pull
+requests: Codex, Sourcery, CodeRabbit, Copilot, Gemini, Claude, Cursor
+Bugbot, Greptile, Qodo, cubic and others.
+
+Bots raise the same finding again after it was answered. review-loop records
+every finding you reject or fix, recognizes it when it comes back and answers
+it with the earlier reason, so a review loop ends instead of going in circles.
+
+> [!NOTE]
+> review-loop is in early development. Its commands and file formats may still
+> change.
+
+## Installation
+
+```sh
+brew install udondan/software/review-loop   # macOS and Linux
+cargo install review-loop                   # from source
+```
+
+The [releases](https://github.com/udondan/review-loop/releases) also have
+binaries for Linux (x86_64, aarch64, static), macOS and Windows.
+`SHA256SUMS.txt` lists the checksums of the archives and is signed with the
+GPG key `7B25F508D9CE8CD038695AC2F111A9BDD62F384A`:
+
+```sh
+gpg --keyserver hkps://keys.openpgp.org --recv-keys 7B25F508D9CE8CD038695AC2F111A9BDD62F384A
+gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+## Usage
+
+```sh
+# Reject a finding: reply with the reason, resolve its thread, record it.
+rlp reject owner/repo#123 <id> --reason "Intended: the value is checked above."
+rlp reject owner/repo#123 <id> --reason-file reason.md
+
+# Mark a finding as fixed, by default in the head of the pull request.
+rlp fixed owner/repo#123 <id> [--sha <commit>] [--note "Moved the check."]
+
+# Record findings you already answered by hand, without writing to GitHub.
+# The reason of a thread is your last reply in it.
+rlp record owner/repo#123 <id>... [--reason "..."]
+
+# Find the open findings of bots that repeat a rejected one or that a rule
+# covers, answer them with the earlier reason or the rule's reply, resolve and
+# record them. Prints REPEAT, RULE or NEW for each.
+rlp check owner/repo#123 [<id>...]
+rlp check owner/repo#123 --dry-run   # only report: WOULD_REPEAT, WOULD_RULE or NEW
+
+# Rules: kinds of findings that are answered the same way on every pull
+# request. --repo changes the rules of the repository instead of yours.
+rlp rule add unwrap-in-tests --description "unwrap() in tests" \
+  --reply "Panicking is fine in tests." --path "tests/**" [--bot codex] [--repo]
+rlp rule promote owner/repo#123 <id> <rule-id>   # turn a rejection into a rule
+rlp rule list
+rlp rule rm unwrap-in-tests [--repo]
+
+rlp list owner/repo#123     # the recorded findings of a pull request
+rlp list <url> --json       # the same as JSON lines
+
+# What each bot came to for the head of the pull request, and the open
+# review threads. With --json, one JSON object.
+rlp status owner/repo#123
+
+# Ask the bots for a review of the head, for example after a push. Prints
+# REQUESTED, SKIPPED or, with --dry-run, WOULD_REQUEST for each bot.
+rlp request owner/repo#123
+rlp request owner/repo#123 --bot codex,sourcery --dry-run
+
+# Whether the pull request is ready to merge. Prints READY or NOT_READY and
+# exits with 0 or 1. With --json, one JSON object.
+rlp ready owner/repo#123
+rlp ready owner/repo#123 --bot codex --clean-streak codex=2
+rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
+
+# Watch the pull request until it is ready, closed or the time is up: answer
+# repeated findings, ask the bots for reviews and print a line per change.
+rlp watch owner/repo#123 --request --timeout 3600
+
+# How the findings were handled, for example before or after the merge.
+# With --json, one JSON object.
+rlp report owner/repo#123
+```
+
+A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
+URL. A finding is the ID of the first comment of its review thread, or of a
+bot's comment on the conversation; the latter is answered with a new comment
+that links to it. Some bots put several findings into one review or comment,
+for example findings outside the diff. Each of them is `<id>.<n>`, the `n`th
+finding in the review or comment `<id>`, and is answered with a new comment
+that links to it and quotes the finding's first line. `check` lists them too.
+
+`check` compares findings with the rejected findings of the same pull
+request. Without a language model, a finding repeats one with the same text,
+ignoring case, spacing and HTML comments. With a model configured in `[llm]`,
+the other findings are compared by meaning in one call; only answers the model
+is certain about count. If the model fails, `check` warns and treats them as
+new.
+
+After the rejections of the pull request, `check` compares findings with the
+rules. A rule has an ID, a description of the findings it covers and the
+reply they get; it can be limited to one bot (`--bot`) and to files that
+match a glob (`--path`: `*` and `?` match within a folder, `**` across
+folders, and a glob without `/` matches the file name in any folder). The
+model decides whether a finding is of the kind a rule describes; without a
+model, only a finding with the same text as the rule's `--example` matches.
+`rlp` never makes up rules: they come from `rule add`, or from `rule promote`,
+which turns a rejected finding into a rule that covers findings of the same
+bot, describes them and answers them with the reason, and keeps the finding
+as its example. Your rules are in `rules.toml` next to the user
+configuration, those of a repository in `.github/review-loop-rules.toml`;
+where both have a rule with the same ID, yours counts. `rule` rewrites these
+files, so comments in them are lost.
+
+`status` prints `HEAD <sha>`, then `BOT <bot> <state> <url>` for every bot
+that took part, then `OPEN <id> <bot or author> <path:line> <url>` for every
+open review thread. The state is the bot's latest result for the head:
+`clean`, `findings`, `quota` (its usage limit was reached), `error` or
+`declined` (it would not review the pull request, for example because it is
+too large); it is
+`waiting` while there is none, and `unknown` for a bot whose adapter does not
+describe its results. A result counts for the head if it names the head
+commit, or, when it names no commit, if it came after the head was committed.
+Some bots report their results only in a check run; GitHub lists the latest
+run of a check for a commit, so such a bot has at most one result per head.
+If the token may not read checks, `status` and `request` warn on stderr and go
+on without these results; `ready` and `watch` need the checks and fail.
+All built-in bots have their results described.
+
+`request` asks every bot that took part or has `ready.required = true`, or the
+bots given with `--bot`, the way `[bots.<name>.request]` says. It skips a bot that reviews every push by
+itself (mode `auto`, the default), that is turned off (`off`), whose result
+for the head is `clean` or `findings`, or that was already asked: by the same
+comment since the head was committed, as a pending reviewer, or with the
+label on the pull request.
+
+`ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting|waived <state>
+<passes>/<needed> <url>` for every required bot, the `OPEN` lines of
+`status`, `CHECK <state> <name> <url>` for every check run or commit status
+of the head that is `pending` or a `failure`, and finally `READY` or
+`NOT_READY`. A pull request is ready when every required bot has at least
+`needed` results of `clean` or `findings` for the head and no open thread,
+no review thread is open and every check passed. The required bots are the
+ones given with `--bot`, or else every bot that took part, whose results
+`rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
+changes that. Without a required bot, a pull request is never ready.
+`--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
+code 2 means an error.
+
+A required bot that `declined` the head keeps the pull request from being
+ready: waiting does not change that, so someone has to decide. `--waive
+<bot>` (comma-separated, like `--bot`) and the label `rlp-waive:<bot>` on
+the pull request (`ready.waive_label`) waive a bot: the pull request no
+longer waits for it, and `report` lists the waivers of labels. A bot with
+`ready.on_declined = "skip"` is not required once it declined the head.
+
+`watch` polls the pull request every `--interval` seconds (default
+`watch.interval_secs`, 60) and prints a line for each change: `HEAD <sha>`
+at the start and after a push, `FINDING <id> <path:line> <url>` for a new
+finding of a bot, `REPEAT` and `RULE` (or, with `--dry-run`, `WOULD_REPEAT`
+and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or
+`WOULD_REQUEST` like `request`, the `BOT` and `CHECK` lines of `ready` when
+they change (a check that passes again shows as `success`), `THREAD`, like
+`OPEN`, for a review thread a person opened, `WARNING` when the language
+model failed, and `ERROR` when a poll failed. It ends with `READY` (exit code
+0), `DECLINED <bot> <url>` when a required bot that is not waived declined
+the head, `CLOSED` when the pull request was closed or merged, or `TIMEOUT`
+after `--timeout` seconds (all three exit code 1). After five failed polls in a row it
+gives up with exit code 2. With `--request` (or `watch.request = true`), it
+asks each bot once for each head, like `request`; a bot that should review a
+head more than once (`clean_streak` above 1) has to do that by itself. It
+takes `--bot`, `--clean-streak` and `--waive` like `ready`. With `--json`, each line is
+a JSON object whose `event` says what it is.
+
+`report` prints `PR <url> open|merged|closed`, with the merge commit of a
+merged pull request, then a line per recorded finding like `list`
+(`FIXED`, `REJECTED`, `REPEAT` or `RULE`), `OPEN <id> <bot> <path:line>
+<url>` for every open finding of a bot that is not recorded, `WAIVED <bot>`
+for every bot a label waives, and finally `TOTAL` with how many there are of
+each.
+
+`rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
+from `gh auth token`.
+
+## Coding agents
+
+A coding agent can run the whole loop: watch the pull request, fix or reject
+each new finding and stop when it is ready. The instructions for that are in
+[`skills/pr-review-loop/SKILL.md`](https://github.com/udondan/review-loop/blob/main/skills/pr-review-loop/SKILL.md).
+
+- For an agent that reads skills, such as Claude Code, copy the folder
+  `skills/pr-review-loop` into its skills folder, for example
+  `~/.claude/skills/` or `.claude/skills/` in a repository.
+- For any other agent, add the instructions to the file it reads, for example
+  `rlp agent-instructions >> AGENTS.md`. They are the same as the skill's,
+  without its front matter.
+
+## Configuration
+
+`rlp` reads its configuration from TOML files. Each overrides the one before,
+key by key:
+
+1. the built-in defaults,
+2. `config.toml` in your configuration directory (`~/.config/review-loop` on
+   Linux, `~/Library/Application Support/review-loop` on macOS), or the file
+   given with `--config`,
+3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
+   set `bots` and `replies`, and of a bot neither `enabled`, `logins`,
+   `outcome`, `took_part`, `ready` nor `request`. So a repository can't
+   choose the command that prints your token, what `request` writes, or when
+   `ready` counts a bot as done.
+
+```toml
+[forge.github]
+api_url = "https://api.github.com"   # GitHub Enterprise: https://host/api/v3
+# Prints the token when GH_TOKEN and GITHUB_TOKEN are not set. For GitHub
+# Enterprise: ["gh", "auth", "token", "--hostname", "host"]
+token_command = ["gh", "auth", "token"]
+
+[store]
+# Where the records are kept. Default: the platform's state directory
+# (~/.local/state/review-loop on Linux) or its local data directory.
+dir = "/path/to/records"
+
+[llm]
+# none (default): only findings with the same text are repeats.
+template = "none"
+timeout_secs = 300
+
+# Claude Code, without tools, MCP servers or a saved session:
+# template = "claude-cli"
+# model = "sonnet"          # default: the model the CLI uses
+# max_budget_usd = 0.5      # default: no limit
+
+# Any other command. It gets the prompt on standard input and prints JSON;
+# {schema} in an argument becomes the JSON schema of the answer, and
+# output_pointer is where the answer is in the printed JSON ("" for all of it).
+# template = "command"
+# command = ["my-model", "--schema", "{schema}"]
+# output_pointer = ""
+
+[ready]
+# A pull request with this label does not wait for the bot; {bot} is its
+# name. Empty: labels waive no bot.
+waive_label = "rlp-waive:{bot}"
+
+[watch]
+interval_secs = 60
+# Ask the bots for a review of each head, like `rlp watch --request`.
+request = false
+
+[replies]
+rejected = "{reason}"
+repeat = "Same as {url}: {reason}"
+fixed = "Fixed in {sha}.{note}"
+# A reply to a comment on the conversation.
+comment = "{url}\n\n{reply}"
+# A reply to one of several findings in a review or comment.
+part = "{url}\n\n> {title}\n\n{reply}"
+# A finding that a rule covers: the reply of the rule and its ID, {rule}.
+rule = "{reply}"
+
+# Turn off a built-in bot, or add your own.
+[bots.codex]
+enabled = false
+
+[bots.my-reviewer]
+logins = ["my-reviewer[bot]"]
+# Only for an app that also comments for other reasons: the comments and
+# reviews that show that it reviews the pull request. Default: all.
+took_part = { body_regex = "<!-- my-review -->" }
+[bots.my-reviewer.issue_comments]
+# Comments of the bot that match are no findings.
+not_finding = { any = [{ body_regex = "^## Summary" }] }
+
+# Reviews (in = "reviews") or comments (in = "issue_comments") with several
+# findings. `item` matches one finding each, with the named groups `text`
+# and optionally `title`, `path` and `line`. With `section`, items are only
+# searched in the group `body` of each section, whose group `path` applies to
+# its items. `when` limits the rule to matching bodies; `unquote = true`
+# removes the `>` of quoted lines first.
+[[bots.my-reviewer.split]]
+in = "reviews"
+when = { body_regex = "Other findings" }
+item = '(?m)^- `(?P<path>[^`:]+):(?P<line>\d+)` (?P<text>.+)$'
+
+# How the bot reports a result, for `status`. The first matching rule
+# decides. `state` is clean, findings, quota, error or declined. The group `commit` of
+# the optional `commit` pattern names the reviewed commit; without it, a
+# review counts for the commit it was made on. `in` is reviews,
+# issue_comments or checks: the completed check runs of the bot's app, as
+# text with the name, the title and the summary on one line each. A result
+# with `fallback = true` only counts while the bot has no other `clean` or
+# `findings` for the head.
+[[bots.my-reviewer.outcome]]
+in = "issue_comments"
+when = { body_regex = "No issues found" }
+state = "clean"
+commit = 'Reviewed commit: (?P<commit>[0-9a-f]+)'
+
+[[bots.my-reviewer.outcome]]
+in = "checks"
+when = { body_regex = '^My Review\nFinished' }
+state = "clean"
+fallback = true
+
+# How `request` asks the bot for a review. mode is auto (default: it reviews
+# every push by itself), off, comment, reviewer or label.
+[bots.my-reviewer.request]
+mode = "comment"
+comment = "@my-reviewer review"
+# mode = "reviewer"
+# reviewer = "my-reviewer[bot]"
+# mode = "label"
+# label = "review"
+
+# When `ready` waits for the bot. required: true or false; default: see
+# above. clean_streak: how many results for the head it needs (default 1).
+# on_declined: block (default) keeps the pull request from being ready when
+# the bot declined the head; skip leaves the bot out then.
+[bots.my-reviewer.ready]
+required = true
+clean_streak = 1
+on_declined = "block"
+```
+
+The built-in bots are defined in
+[src/bots/defaults](https://github.com/udondan/review-loop/tree/main/src/bots/defaults).
+
+## License
+
+[Apache-2.0](https://github.com/udondan/review-loop/blob/main/LICENSE)

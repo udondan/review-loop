@@ -1,0 +1,63 @@
+[
+  {
+    "id": "PRRT_kwDOSa6n_s7DNTYn",
+    "isResolved": true,
+    "path": "netproxy/proxy/tap.go",
+    "line": null,
+    "originalLine": 245,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897155388,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 Requests a policy Gate should check can now reach the AI host unchecked, even small ones, whenever the shared held-body budget is full. Before this change every body up to MaxHeldBody was checked. When `take` fails, `overBudget` forwards the request without calling `gate.Check`. The 64 MiB total is shared across accounts, so four accounts, or the shared \"\" bucket for connections that cannot be attributed, can fill it for everyone. Fix: when the budget is exhausted, refuse the gated request (for example 503, or wait briefly for budget) instead of forwarding it unchecked. That still bounds memory and never skips Check.\n\n<details>\n<summary>Why this was flagged</summary>\n\nThe Gate interface doc (tap.go:84-94) says a Gate is \"a request a policy may refuse\", and Check runs before anything goes upstream. In `hold`, `t.p.held.take(account, holdChunk)` can return false because the per-account 16 MiB is used up or the global `DefaultHeldBodyBudget` of 64 MiB is used up. Either way `overBudget` is set, and the request is forwarded through `heldBody{rest: req.Body}` with `return nil, nil`, so `gate.Check` never runs (tap.go:233-245). The global total is shared by every account. Connections whose peercred lookup fails all land in one shared UID \"\" (attribution.go:30-33). So several accounts holding slow bodies, through stalls of up to 30 s each or simply heavy load, make other users' small prompts skip policy enforcement and adapter correlation. On the base branch, a body of 4 MiB or less was always held and checked. The only fail-open there was the explicit oversize case. The per-request idle deadline does not prevent this, because a trickling client resets it on every chunk.\n\n**Verification:** Trigger: local accounts deliberately hold trickled gated bodies until the held-body budget is exhausted. In netproxy/proxy/tap.go hold(), a failed `take` sets overBudget and returns before `gate.Check(held)`, so Check never runs, even for a tiny body. On the base, every body up to 4 MiB was checked, so this fail-open path is new.\n\n</details>\n\n<!-- bhfs:558678083bbb48b0a195e173c7914fa5e82637c53c2a703a -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/Asymptote-Labs/agent-beacon/pull/1771#discussion_r4897155388",
+          "createdAt": "2026-12-12T05:51:16Z",
+          "originalCommit": {
+            "oid": "e41e831a5c2ec60117d5ec5a3b4f1fb64f5865bd"
+          }
+        },
+        {
+          "databaseId": 4897694374,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 7a681e78. A gated request that the held-body budget has no room for never skips `Check` now. `heldBudget.take` waits up to `HoldIdleTimeout` for bytes to be given back; a `give` wakes the waiters. If room still has not come, the request gets a 503 with `Retry-After: 1`, its Flow is closed with the new `ErrHoldBudget`, and it never reaches the host. Memory stays bounded and a short spike just waits. The only case still forwarded unchecked is a body over `MaxHeldBody`, as on main. I rewrote `TestHeldBodiesAreBoundedPerAccount` (HTTP/1.1 and HTTP/2). It checks that a request past the budget is refused with Retry-After and does not reach the host unchecked, and that a request waiting for room is checked and forwarded once the held one finishes. The README, docs/runtimes/network-proxy.mdx and CLAUDE.md are updated.",
+          "url": "https://github.com/Asymptote-Labs/agent-beacon/pull/1771#discussion_r4897694374",
+          "createdAt": "2026-12-12T08:17:40Z",
+          "originalCommit": {
+            "oid": "e41e831a5c2ec60117d5ec5a3b4f1fb64f5865bd"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSa6n_s7DOrF0",
+    "isResolved": false,
+    "path": "netproxy/proxy/tap.go",
+    "line": 225,
+    "originalLine": 225,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897724215,
+          "author": {
+            "__typename": "Bot",
+            "login": "claude"
+          },
+          "body": "🔴 Four concurrent large uploads from one account can stall for 30 s, and then one gets a 503. On the base branch they went through at once. `hold` keeps the 32 KiB chunks it has already reserved while `take` waits for more. Requests that each hold part of the budget then wait on one another until `HoldIdleTimeout` runs out. Fix: no request may wait while it keeps a partial reservation. Reserve the whole hold at once (from Content-Length, capped at MaxHeldBody+holdChunk), or give back what it holds before waiting. Also make sure the per-account budget always fits the number of concurrent maximum-size holds you mean to allow. [also at: netproxy/proxy/tap.go:226 - Several large gated requests sent at once by one account can all stall for 30 s and then all fail with 503, even though each would fit if run alone.]\n\n<details>\n<summary>Why this was flagged</summary>\n\nA body of about MaxHeldBody (4 MiB) or more reserves 129 chunks of `holdChunk` (32 KiB), which is 4 MiB+32 KiB. The loop at tap.go:220-226 still reserves one more chunk when len(held)==MaxHeldBody. DefaultHeldBodyBudgetPerAccount is 16 MiB, which is 512 chunks, so four such holds from one UID need 516 chunks. Their reads interleave, so each can reach 128 chunks, and then all four block in heldBudget.take (limits.go:50-79) until `wait` (30 s) runs out. None of them gives anything back while it waits. The first to time out returns overBudget, so the app gets holdBudgetAnswer's 503 and the others go on. Bodies over MaxHeldBody (tap.go:255-260) are forwarded unchecked anyway, yet they now stall and get refused. On the base branch they were streamed upstream at once. The global 64 MiB budget has the same problem across accounts, with 16 such holds. The 'freed' channel does not help, because nothing is freed while every holder is waiting.\n\n**Verification:** Trigger: one account sends gated requests at the same time, and their held bodies add up to more than DefaultHeldBodyBudgetPerAccount (16 MiB). While a request waits in `take` (tap.go:226), it keeps everything it has already reserved. The result is a 30 s stall for all of them, then about one 503. On the base, `hold` had no budget, so these requests went through at once.\n\n</details>\n\n<!-- bhfs:9faa2dfde109cce857b67c38d16384adfe7538bd261ec688 -->\n\n<!-- bhfn:1:normal -->",
+          "url": "https://github.com/Asymptote-Labs/agent-beacon/pull/1771#discussion_r4897724215",
+          "createdAt": "2026-12-12T08:26:10Z",
+          "originalCommit": {
+            "oid": "7a681e78eda12efc5738b47c5808257a0f02cf37"
+          }
+        }
+      ]
+    }
+  }
+]

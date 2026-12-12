@@ -1,0 +1,54 @@
+# Qodo. Summaries and reviewer guides are no findings, and neither is its
+# code review comment: it lists the findings of its review threads again.
+# Its replies quote the comment they answer.
+logins = [
+  "qodo-code-review[bot]",
+  "qodo-free-for-open-source-projects[bot]",
+  "qodo-merge-pro[bot]",
+]
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "PR Summary by Qodo" },
+  { body_regex = "PR Reviewer Guide" },
+  { body_regex = "(?i)Review Summary by Qodo" },
+  { body_regex = "<h3>Code Review by Qodo</h3>" },
+  { body_regex = "^> " },
+] }
+
+# What a review came to. The code review comment is edited for every review;
+# its header counts the findings that are open.
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '<h3>Code Review by Qodo</h3>(?s:.*)Great, no issues found!' }
+state = "clean"
+commit = '<!-- https?://[^ ]+/commit/(?P<commit>[0-9a-f]{40}) -->'
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '<h3>Code Review by Qodo</h3>\s*(?:<code>[^<]*</code>\s*)*<code>[^<]* \([1-9]\d*\)</code>' }
+state = "findings"
+commit = '<!-- https?://[^ ]+/commit/(?P<commit>[0-9a-f]{40}) -->'
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '<h3>Code Review by Qodo</h3>\s*(?:<code>[^<]* \(0\)</code>\s*)+' }
+state = "clean"
+commit = '<!-- https?://[^ ]+/commit/(?P<commit>[0-9a-f]{40}) -->'
+
+# Without counts, the findings are numbered.
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '<h3>Code Review by Qodo</h3>(?s:.*)<summary>\s*\d+\.' }
+state = "findings"
+commit = '<!-- https?://[^ ]+/commit/(?P<commit>[0-9a-f]{40}) -->'
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '<!-- qodo:billing-blocked -->|Qodo reviews are paused' }
+state = "quota"
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "/agentic_review"

@@ -1,0 +1,47 @@
+---
+name: Schedule Release Automerge
+
+on:
+  schedule:
+    - cron: '0 9 * * 1' # Every Monday at 9am UTC
+  workflow_dispatch:
+
+# Uses OVERRIDE_TOKEN, not the workflow token.
+permissions: {}
+
+jobs:
+  automerge:
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enable auto-merge on the release pull request
+        env:
+          GH_TOKEN: ${{ secrets.OVERRIDE_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          prs=$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --label "autorelease: pending" \
+            --base "$DEFAULT_BRANCH" \
+            --state open \
+            --json number)
+
+          count=$(printf '%s' "$prs" | jq 'length')
+          if [ "$count" -gt 1 ]; then
+            echo "Expected at most one open release pull request, found $count"
+            exit 1
+          fi
+
+          pr=$(printf '%s' "$prs" | jq -r '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "No open release pull request"
+            exit 0
+          fi
+
+          # Auto-merge waits for the branch to be up to date with main, and
+          # Release Please leaves it behind when new commits don't change the
+          # release notes.
+          gh pr update-branch "$pr" --repo "$GITHUB_REPOSITORY"
+          gh pr merge "$pr" --auto --squash --delete-branch --repo "$GITHUB_REPOSITORY"
+          echo "Auto-merge enabled on #$pr"

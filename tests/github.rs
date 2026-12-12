@@ -1,0 +1,380 @@
+//! The GitHub client: requests, pagination and errors.
+
+mod common;
+
+use common::threads_page;
+use review_loop::forge::github::GitHub;
+use review_loop::forge::{Check, CheckState, Comment, Forge, Pull};
+use review_loop::pr_ref::PrRef;
+use serde_json::{Value, json};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, query_param,
+};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+fn pr() -> PrRef {
+    "octo/repo#7".parse().unwrap()
+}
+
+fn thread(n: u64) -> Value {
+    json!({
+        "id": format!("T{n}"), "isResolved": false, "path": "src/lib.rs",
+        "line": null, "originalLine": n,
+        "comments": { "nodes": [{
+            "databaseId": n, "author": null, "body": "b",
+            "url": format!("https://github.com/octo/repo/pull/7#discussion_r{n}"),
+            "createdAt": "2026-12-11T12:00:00Z", "originalCommit": null,
+        }] },
+    })
+}
+
+fn comment(n: u64) -> Value {
+    json!({
+        "id": n, "user": { "login": "octocat" }, "body": null,
+        "html_url": format!("https://github.com/octo/repo/pull/7#issuecomment-{n}"),
+        "created_at": "2026-12-11T12:00:00Z",
+    })
+}
+
+fn err<T>(result: anyhow::Result<T>) -> String {
+    format!("{:#}", result.err().unwrap())
+}
+
+async fn setup() -> (MockServer, GitHub) {
+    let server = MockServer::start().await;
+    let github = GitHub::new(&server.uri(), "secret".into()).unwrap();
+    (server, github)
+}
+
+#[tokio::test]
+async fn reads_every_page_of_threads() {
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("authorization", "Bearer secret"))
+        .and(body_partial_json(json!({ "variables": { "after": null } })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(threads_page(&json!([thread(1)]), Some("c1"))),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_partial_json(json!({ "variables": { "after": "c1" } })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(threads_page(&json!([thread(2)]), None)),
+        )
+        .mount(&server)
+        .await;
+    let threads = github.review_threads(&pr()).await.unwrap();
+    assert_eq!(threads.len(), 2);
+    assert_eq!(threads[0].id, "T1");
+    assert_eq!(threads[1].line, Some(2), "falls back to the original line");
+    assert_eq!(threads[1].comments[0].author, None);
+}
+
+#[tokio::test]
+async fn reads_every_page_of_comments() {
+    let (server, github) = setup().await;
+    let full: Vec<Value> = (1..=100).map(comment).collect();
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(full))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([comment(101)])))
+        .mount(&server)
+        .await;
+    let comments = github.issue_comments(&pr()).await.unwrap();
+    assert_eq!(comments.len(), 101);
+    assert_eq!(comments[100].id, 101);
+    assert_eq!(comments[100].body, "");
+    assert_eq!(comments[100].author.as_deref(), Some("octocat"));
+}
+
+#[tokio::test]
+async fn reads_user_and_head() {
+    let (server, github) = setup().await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "login": "me" })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "head": { "sha": "abc" },
+            "labels": [{ "name": "bug" }],
+            "requested_reviewers": [{ "login": "rev[bot]" }],
+            "state": "closed",
+            "html_url": "https://github.com/octo/repo/pull/7",
+            "merged": true,
+            "merge_commit_sha": "def",
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/commits/abc"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),
+        ))
+        .mount(&server)
+        .await;
+    assert_eq!(github.current_user().await.unwrap(), "me");
+    assert_eq!(
+        github.pull(&pr()).await.unwrap(),
+        Pull {
+            head: "abc".to_owned(),
+            labels: vec!["bug".to_owned()],
+            reviewers: vec!["rev[bot]".to_owned()],
+            open: false,
+            url: Some("https://github.com/octo/repo/pull/7".to_owned()),
+            merged: Some("def".to_owned()),
+        }
+    );
+    assert_eq!(
+        github.commit_time(&pr(), "abc").await.unwrap().to_string(),
+        "2026-12-11T12:00:00Z"
+    );
+}
+
+#[tokio::test]
+async fn writes_replies_and_resolves() {
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/pulls/7/comments/5/replies"))
+        .and(body_partial_json(json!({ "body": "reply" })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 6 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_partial_json(json!({ "body": "comment" })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 8 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("resolveReviewThread"))
+        .and(body_partial_json(json!({ "variables": { "id": "T1" } })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "data": { "resolveReviewThread": { "thread": { "id": "T1" } } } }),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/pulls/7/requested_reviewers"))
+        .and(body_partial_json(json!({ "reviewers": ["rev[bot]"] })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "number": 7 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/labels"))
+        .and(body_partial_json(json!({ "labels": ["review"] })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{ "name": "review" }])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    github.request_reviewer(&pr(), "rev[bot]").await.unwrap();
+    github.add_label(&pr(), "review").await.unwrap();
+    github.reply_in_thread(&pr(), 5, "reply").await.unwrap();
+    github.post_comment(&pr(), "comment").await.unwrap();
+    github.resolve_thread("T1").await.unwrap();
+}
+
+fn run(n: usize, status: &str, conclusion: Option<&str>) -> Value {
+    json!({ "name": format!("run-{n}"), "status": status, "conclusion": conclusion,
+            "html_url": format!("https://github.com/octo/repo/runs/{n}") })
+}
+
+/// Check runs over two pages and commit statuses, in every state.
+#[tokio::test]
+async fn reads_the_checks_of_a_commit() {
+    let (server, github) = setup().await;
+    let base = "/repos/octo/repo/commits/abc/";
+    let full: Vec<Value> = (0..100)
+        .map(|n| run(n, "completed", Some("success")))
+        .collect();
+    let rest = json!([
+        run(100, "completed", Some("neutral")),
+        run(101, "completed", Some("skipped")),
+        run(102, "completed", Some("failure")),
+        run(103, "completed", None),
+        run(104, "in_progress", None),
+        { "id": 9, "name": "Review", "status": "completed", "conclusion": "success",
+          "html_url": null, "completed_at": "2026-12-11T12:00:00Z", "app": { "slug": "lab" },
+          "output": { "title": "Done", "summary": "No issues\nfound" } },
+    ]);
+    for (page, runs) in [("1", json!(full)), ("2", rest)] {
+        Mock::given(method("GET"))
+            .and(path(format!("{base}check-runs")))
+            .and(query_param("page", page))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "total_count": 106, "check_runs": runs })),
+            )
+            .mount(&server)
+            .await;
+    }
+    let statuses = json!([
+        { "context": "ok", "state": "success", "target_url": null },
+        { "context": "wait", "state": "pending", "target_url": "https://ci/2" },
+        { "context": "bad", "state": "error", "target_url": null },
+    ]);
+    Mock::given(method("GET"))
+        .and(path(format!("{base}status")))
+        .and(query_param("page", "1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "state": "pending", "statuses": statuses })),
+        )
+        .mount(&server)
+        .await;
+    let checks = github.checks(&pr(), "abc").await.unwrap();
+    assert_eq!(checks.len(), 109);
+    // What a completed run of an app says, as a comment of the app.
+    assert!(checks[..105].iter().all(|c| c.report.is_none()));
+    let at = "2026-12-11T12:00:00Z".parse().unwrap();
+    assert_eq!(
+        checks[105].report,
+        Some(Comment {
+            id: 9,
+            author: Some("lab[bot]".into()),
+            body: "Review\nDone\nNo issues\nfound".into(),
+            url: String::new(),
+            created_at: at,
+            updated_at: at,
+            commit: Some("abc".into()),
+        })
+    );
+    let states: Vec<CheckState> = checks[99..].iter().map(|c| c.state).collect();
+    assert_eq!(
+        states,
+        [
+            CheckState::Success,
+            CheckState::Success,
+            CheckState::Success,
+            CheckState::Failure,
+            CheckState::Failure,
+            CheckState::Pending,
+            CheckState::Success,
+            CheckState::Success,
+            CheckState::Pending,
+            CheckState::Failure,
+        ]
+    );
+    assert_eq!(
+        checks[106],
+        Check {
+            name: "ok".into(),
+            state: CheckState::Success,
+            url: None,
+            report: None,
+        }
+    );
+    assert_eq!(checks[107].url.as_deref(), Some("https://ci/2"));
+    let names: Vec<&str> = states[3..6].iter().map(|s| s.as_str()).collect();
+    assert_eq!(names, ["failure", "failure", "pending"]);
+    assert_eq!(checks[106].state.as_str(), "success");
+}
+
+#[tokio::test]
+async fn reports_errors() {
+    let (server, github) = setup().await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(
+            ResponseTemplate::new(401).set_body_json(json!({ "message": "Bad credentials" })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(502).set_body_string("<html>"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("not json"))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("resolveReviewThread"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "data": null, "errors": [{ "message": "Could not resolve to a node" }] }),
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "data": { "repository": null } })),
+        )
+        .mount(&server)
+        .await;
+    assert_eq!(
+        err(github.current_user().await),
+        "GitHub refused to read the current user: 401 Unauthorized: Bad credentials"
+    );
+    assert_eq!(
+        err(github.pull(&pr()).await),
+        "GitHub refused to read octo/repo#7: 502 Bad Gateway: no message"
+    );
+    assert!(
+        err(github.issue_comments(&pr()).await)
+            .starts_with("unexpected answer from GitHub to read the comments of octo/repo#7")
+    );
+    assert_eq!(
+        err(github.resolve_thread("T1").await),
+        "GitHub refused to resolve thread T1: Could not resolve to a node"
+    );
+    assert_eq!(
+        err(github.review_threads(&pr()).await),
+        "octo/repo#7 not found"
+    );
+}
+
+#[tokio::test]
+async fn reports_missing_data_and_unreachable_hosts() {
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+    let err = github.resolve_thread("T1").await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "unexpected answer from GitHub to resolve thread T1"
+    );
+
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{"))
+        .mount(&server)
+        .await;
+    let err = github.resolve_thread("T1").await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "unexpected answer from GitHub to resolve thread T1"
+    );
+
+    // Nothing listens on port 9 of the local host.
+    let offline = GitHub::new("http://127.0.0.1:9", "t".into()).unwrap();
+    let err = offline.current_user().await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "can't reach GitHub to read the current user"
+    );
+}

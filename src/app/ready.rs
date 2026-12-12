@@ -1,0 +1,171 @@
+//! Whether a pull request is ready to merge: every required bot is done with
+//! its head, no review thread is open and every check passed.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Result, bail};
+use serde::Serialize;
+
+use super::Ctx;
+use super::status::{OpenThread, Progress, Snapshot, summarize};
+use crate::bots::{BotSpec, OnDeclined, Request, State};
+use crate::forge::{Check, CheckState, Forge};
+
+/// Whether a pull request is ready to merge, and what it waits for.
+#[derive(Debug, Serialize)]
+pub struct Readiness {
+    pub ready: bool,
+    pub head: String,
+    /// The required bots, by name.
+    pub bots: Vec<BotReady>,
+    pub open_threads: Vec<OpenThread>,
+    /// The checks that did not pass.
+    pub checks: Vec<Check>,
+}
+
+/// Whether a required bot is done with the head.
+#[derive(Debug, Serialize)]
+pub struct BotReady {
+    pub bot: String,
+    pub ready: bool,
+    /// Whether the pull request does not wait for the bot, by `--waive` or
+    /// by its label.
+    pub waived: bool,
+    pub state: Progress,
+    /// How many reviews of the head came to `clean` or `findings`.
+    pub passes: u32,
+    /// How many are needed.
+    pub needed: u32,
+    pub url: Option<String>,
+}
+
+/// What `ready` waits for, beyond the configuration.
+#[derive(Debug, Default)]
+pub struct Options<'a> {
+    /// The required bots. Default: the configured ones.
+    pub bots: &'a [String],
+    /// How many reviews of the head each named bot needs.
+    pub clean_streak: &'a [(String, u32)],
+    /// The bots the pull request does not wait for.
+    pub waive: &'a [String],
+}
+
+impl Options<'_> {
+    /// The bots named in the options.
+    pub fn names(&self) -> impl Iterator<Item = &String> {
+        self.bots
+            .iter()
+            .chain(self.clean_streak.iter().map(|(bot, _)| bot))
+            .chain(self.waive)
+    }
+}
+
+/// Fails unless every bot in `names` is configured and enabled.
+pub fn known<'a>(
+    specs: &BTreeMap<String, BotSpec>,
+    names: impl IntoIterator<Item = &'a String>,
+) -> Result<()> {
+    for name in names {
+        if !specs.get(name).is_some_and(|s| s.enabled) {
+            bail!("unknown bot {name}");
+        }
+    }
+    Ok(())
+}
+
+/// Whether the pull request is ready to merge. It never is while no bot is
+/// required.
+pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
+    let specs = &ctx.config.bots;
+    known(specs, options.names())?;
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(specs, &snapshot);
+    let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
+
+    let mut required: Vec<&str> = if options.bots.is_empty() {
+        specs
+            .iter()
+            .filter(|(name, spec)| {
+                spec.enabled
+                    && spec.ready.required.unwrap_or_else(|| {
+                        // rlp can only wait for results it can read.
+                        spec.request != Request::Off
+                            && !spec.outcome.is_empty()
+                            && took_part(name).is_some()
+                    })
+            })
+            .map(|(name, _)| name.as_str())
+            .collect()
+    } else {
+        options.bots.iter().map(String::as_str).collect()
+    };
+    // A bot that declined the head drops out if its configuration says so.
+    required.retain(|name| {
+        specs[*name].ready.on_declined == OnDeclined::Block
+            || took_part(name).is_none_or(|b| b.state != Progress::Done(State::Declined))
+    });
+    required.sort_unstable();
+    required.dedup();
+    let waived = |name: &str| {
+        options.waive.iter().any(|w| w == name)
+            || ctx
+                .config
+                .ready
+                .waived_by_label(&snapshot.pull.labels, name)
+    };
+    let streaks: BTreeMap<&str, u32> = options
+        .clean_streak
+        .iter()
+        .map(|(bot, n)| (bot.as_str(), *n))
+        .collect();
+
+    let bots: Vec<BotReady> = required
+        .into_iter()
+        .map(|name| {
+            // A bot is never done without a result.
+            let needed = streaks
+                .get(name)
+                .copied()
+                .unwrap_or(specs[name].ready.clean_streak)
+                .max(1);
+            let (state, passes, url) = took_part(name).map_or((Progress::Waiting, 0, None), |b| {
+                (b.state, b.passes, b.url.clone())
+            });
+            let open = status
+                .open_threads
+                .iter()
+                .any(|t| t.bot.as_deref() == Some(name));
+            let waived = waived(name);
+            BotReady {
+                bot: name.to_owned(),
+                // A later error or quota for the head ends the streak.
+                ready: waived
+                    || passes >= needed
+                        && matches!(state, Progress::Done(State::Clean | State::Findings))
+                        && !open,
+                waived,
+                state,
+                passes,
+                needed,
+                url,
+            }
+        })
+        .collect();
+    // Without the checks, nothing is ready.
+    let checks: Vec<Check> = snapshot
+        .checks?
+        .into_iter()
+        .filter(|c| c.state != CheckState::Success)
+        .collect();
+    Ok(Readiness {
+        // Without a bot, nothing has reviewed the pull request yet.
+        ready: !bots.is_empty()
+            && bots.iter().all(|b| b.ready)
+            && status.open_threads.is_empty()
+            && checks.is_empty(),
+        head: status.head,
+        bots,
+        open_threads: status.open_threads,
+        checks,
+    })
+}

@@ -1,0 +1,42 @@
+# Cursor Bugbot.
+logins = ["cursor[bot]"]
+
+# The app also posts what automations and agents write; this is Bugbot.
+took_part = { body_regex = "<!-- (BUGBOT_|DESCRIPTION START)" }
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "<!-- BUGBOT_TOO_LARGE_TO_REVIEW -->" },
+  { body_regex = "<!-- BUGBOT_(REVIEW|STATUS)" },
+] }
+
+# What a review came to: the check tells it for every review.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Cursor Bugbot\n(?s:.*)Bugbot completed review - no issues found' }
+state = "clean"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Cursor Bugbot\n(?s:.*)Bugbot completed review and found [1-9]\d* potential issue' }
+state = "findings"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Cursor Bugbot\n(?s:.*)Bugbot skipped this commit because no file changed since the last review' }
+state = "clean"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Cursor Bugbot\n(?:Error\n|(?s:.*)Bugbot failed to run)' }
+state = "error"
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '<!-- BUGBOT_TOO_LARGE_TO_REVIEW -->' }
+state = "declined"
+
+# How `rlp request` asks for a review.
+[request]
+mode = "comment"
+comment = "bugbot run"

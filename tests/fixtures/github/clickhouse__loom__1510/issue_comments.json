@@ -1,0 +1,90 @@
+[
+  {
+    "id": 7180687625,
+    "user": {
+      "login": "cla-assistant[bot]",
+      "type": "Bot"
+    },
+    "body": "[![CLA assistant check](https://cla-assistant.io/pull/badge/signed)](https://cla-assistant.io/ClickHouse/loom?pullRequest=1510) <br/>All committers have signed the CLA.",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7180687625",
+    "created_at": "2026-11-26T02:19:14Z",
+    "updated_at": "2026-11-29T12:56:06Z"
+  },
+  {
+    "id": 7180687729,
+    "user": {
+      "login": "vercel[bot]",
+      "type": "Bot"
+    },
+    "body": "[vc]: #P2NstNzbQIapGxnCrysRrEdO7JQHgOt0hoQZpT7O5cY=:eyJpc01vbm9yZXBvIjp0cnVlLCJ0eXBlIjoiZ2l0aHViIiwicHJvamVjdHMiOlt7Im5hbWUiOiJsb29tLWRvY3MiLCJwcm9qZWN0SWQiOiJwcmpfRXBneWY0RzdFdkcwNUpVbmxrY1J4ZGJlVVM4eCIsInJvb3REaXJlY3RvcnkiOiJkb2NzIiwiaW5zcGVjdG9yVXJsIjoiaHR0cHM6Ly92ZXJjZWwuY29tL2NsaWNraG91c2UvbG9vbS1kb2NzL2NCYTRwc3JIb3V2ZmZFdjhNNHJnQTRTejVlR04iLCJwcmV2aWV3VXJsIjoibG9vbS1kb2NzLWdpdC1mb3JrLWtyaXNobmFkb2JoYWwtZmVhdC1yZXRyaWV2LTdjMGQ1Yy1jbGlja2hvdXNlLnZlcmNlbC5hcHAiLCJuZXh0Q29tbWl0U3RhdHVzIjoiREVQTE9ZRUQiLCJsaXZlRmVlZGJhY2siOnsicmVzb2x2ZWQiOjAsInVucmVzb2x2ZWQiOjAsInRvdGFsIjowLCJsaW5rIjoibG9vbS1kb2NzLWdpdC1mb3JrLWtyaXNobmFkb2JoYWwtZmVhdC1yZXRyaWV2LTdjMGQ1Yy1jbGlja2hvdXNlLnZlcmNlbC5hcHAifX0seyJuYW1lIjoibG9vbS10ZWxlbWV0cnkiLCJwcm9qZWN0SWQiOiJwcmpfQ29RU2FqRHlKa0R0ZmZySVFtTHI5enhtS0NiZyIsInJvb3REaXJlY3RvcnkiOiJkZXBsb3kvdGVsZW1ldHJ5IiwiaW5zcGVjdG9yVXJsIjoiaHR0cHM6Ly92ZXJjZWwuY29tL2NsaWNraG91c2UvbG9vbS10ZWxlbWV0cnkvNU1IeFU2OWI2SDgzWFRxS1d1NFB5YUxVU0NkVCIsInByZXZpZXdVcmwiOiJsb29tLXRlbGVtZXRyeS1naXQtZm9yay1rcmlzaG5hZG9iaGFsLWZlYXQtcmUtMzg5NjM1LWNsaWNraG91c2UudmVyY2VsLmFwcCIsIm5leHRDb21taXRTdGF0dXMiOiJERVBMT1lFRCIsImxpdmVGZWVkYmFjayI6eyJyZXNvbHZlZCI6MCwidW5yZXNvbHZlZCI6MCwidG90YWwiOjAsImxpbmsiOiJsb29tLXRlbGVtZXRyeS1naXQtZm9yay1rcmlzaG5hZG9iaGFsLWZlYXQtcmUtMzg5NjM1LWNsaWNraG91c2UudmVyY2VsLmFwcCJ9fV0sInJlcXVlc3RSZXZpZXdVcmwiOiJodHRwczovL3ZlcmNlbC5jb20vdmVyY2VsLWFnZW50L3JlcXVlc3QtcmV2aWV3P293bmVyPUNsaWNrSG91c2UmcmVwbz1sb29tJnByPTE1MTAifQ==\nThe latest updates on your projects. Learn more about [Vercel for GitHub](https://vercel.link/github-learn-more).\n\n| Project | Deployment | Actions | Updated |\n| :--- | :----- | :------ | :------ |\n| <a href=\"https://vercel.com/clickhouse/loom-docs\"><sup><img src=\"https://vercel.com/api/www/avatar?projectId=prj_Epgyf4G7EvG05JUnlkcRxdbeUS8x&teamId=team_DWJ00HGSHdIytxiTXAA4nXzf&s=32\" width=\"16\" height=\"16\" align=\"middle\" alt=\"\" /></sup></a> [loom-docs](https://vercel.com/clickhouse/loom-docs) | ![Ready](https://vercel.com/static/status/ready.svg) [Ready](https://vercel.com/clickhouse/loom-docs/cBa4psrHouvffEv8M4rgA4Sz5eGN) | [Preview](https://loom-docs-git-fork-krishnadobhal-feat-retriev-7c0d5c-clickhouse.vercel.app) | <relative-time datetime=\"2026-12-07T06:38:43.322Z\">Dec 7, 2026 6:38am UTC</relative-time> |\n| <a href=\"https://vercel.com/clickhouse/loom-telemetry\"><sup><img src=\"https://vercel.com/api/www/avatar?projectId=prj_CoQSajDyJkDtffrIQmLr9zxmKCbg&teamId=team_DWJ00HGSHdIytxiTXAA4nXzf&s=32\" width=\"16\" height=\"16\" align=\"middle\" alt=\"\" /></sup></a> [loom-telemetry](https://vercel.com/clickhouse/loom-telemetry) | ![Ready](https://vercel.com/static/status/ready.svg) [Ready](https://vercel.com/clickhouse/loom-telemetry/5MHxU69b6H83XTqKWu4PyaLUSCdT) | [Preview](https://loom-telemetry-git-fork-krishnadobhal-feat-re-389635-clickhouse.vercel.app) | <relative-time datetime=\"2026-12-07T06:38:43.322Z\">Dec 7, 2026 6:38am UTC</relative-time> |\n\n<a href=\"https://vercel.com/vercel-agent/request-review?owner=ClickHouse&repo=loom&pr=1510\" rel=\"noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://agents-vade-review.vercel.sh/request-review-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://agents-vade-review.vercel.sh/request-review-light.svg\"><img src=\"https://agents-vade-review.vercel.sh/request-review-light.svg\" alt=\"Request Review\"></picture></a>\n\n\n",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7180687729",
+    "created_at": "2026-11-26T02:19:14Z",
+    "updated_at": "2026-12-07T06:38:43Z"
+  },
+  {
+    "id": 7186381094,
+    "user": {
+      "login": "user-2",
+      "type": "User"
+    },
+    "body": "plz fix merge conflicts",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7186381094",
+    "created_at": "2026-11-26T08:15:42Z",
+    "updated_at": "2026-11-26T08:15:42Z"
+  },
+  {
+    "id": 7189738124,
+    "user": {
+      "login": "user-2",
+      "type": "User"
+    },
+    "body": "The tunable-constant check reports the same five constants on this PR and on clean main. The check passes with the tracked repair. [Failed job](https://github.com/ClickHouse/loom/actions/runs/45792060127/job/139848716505) · [Repair #1503](https://github.com/ClickHouse/loom/pull/1503)\n",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7189738124",
+    "created_at": "2026-11-26T10:43:01Z",
+    "updated_at": "2026-11-26T10:43:01Z"
+  },
+  {
+    "id": 7222541149,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "I rechecked this on `769426bf`. Verdict recalculation now uses the retained excerpts before `bodies=\"none\"` clears them, and Memories compares exact revision strings. A failed file parse can still leave code guidance marked `fresh`. I also reproduced the reach-manifest failure for `memory.delete_version`, and the Recall Lab rolling-upgrade issue is still open.",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7222541149",
+    "created_at": "2026-11-27T15:50:15Z",
+    "updated_at": "2026-11-27T15:50:15Z"
+  },
+  {
+    "id": 7388392063,
+    "user": {
+      "login": "vercel[bot]",
+      "type": "Bot"
+    },
+    "body": "Deployment failed for project [loom-telemetry](https://vercel.com/clickhouse/loom-telemetry) with the following error:\n~~~\nThe provided GitHub repository does not contain the requested branch or commit reference. Please ensure the repository is not empty.\n~~~\n",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7388392063",
+    "created_at": "2026-12-03T18:36:09Z",
+    "updated_at": "2026-12-03T18:36:09Z"
+  },
+  {
+    "id": 7388392714,
+    "user": {
+      "login": "vercel[bot]",
+      "type": "Bot"
+    },
+    "body": "Deployment failed for project [loom-docs](https://vercel.com/clickhouse/loom-docs) with the following error:\n~~~\nThe provided GitHub repository does not contain the requested branch or commit reference. Please ensure the repository is not empty.\n~~~\n",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7388392714",
+    "created_at": "2026-12-03T18:36:10Z",
+    "updated_at": "2026-12-03T18:36:10Z"
+  },
+  {
+    "id": 7407854676,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_TOO_LARGE_TO_REVIEW -->\nThis PR is too large for Bugbot to review. It changes 11,050 lines and 1,329,746 characters. Split the change into smaller pull requests to get a review.",
+    "html_url": "https://github.com/ClickHouse/loom/pull/1510#issuecomment-7407854676",
+    "created_at": "2026-12-04T09:49:01Z",
+    "updated_at": "2026-12-04T09:49:01Z"
+  }
+]

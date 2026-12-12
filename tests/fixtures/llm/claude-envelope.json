@@ -1,0 +1,1 @@
+{"type":"result","subtype":"success","is_error":false,"duration_ms":4210,"num_turns":1,"result":"","session_id":"00000000-0000-0000-0000-000000000000","total_cost_usd":0.0123,"structured_output":{"results":[{"finding":"2","candidate":"101","certain":true,"why":"Both say the HTTP client has no timeout."},{"finding":"6","candidate":"101","certain":false,"why":"Unrelated."}]}}

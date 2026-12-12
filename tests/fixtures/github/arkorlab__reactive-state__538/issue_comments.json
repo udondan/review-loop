@@ -1,0 +1,189 @@
+[
+  {
+    "id": 7316359081,
+    "user": {
+      "login": "rac-vitest-mvp[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- rac:pr-checks -->\n- [ ] Run the checks on this pull request\n\nPushes to this pull request do not run the checks here by themselves. Ticking the box runs them on the pull request merged into its base branch, as it is then; their results come as the `rac / …` checks.\n\n> Started by k-taro56 for 3757fc5 merged into sync/r3-11c-constructor-and-collection-origins.",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7316359081",
+    "created_at": "2026-12-01T15:42:03Z",
+    "updated_at": "2026-12-08T12:36:51Z"
+  },
+  {
+    "id": 7316361662,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- review_stack_entry_start -->\n\n<a href=\"https://app.coderabbit.ai/change-stack/arkorlab/reactive-state/pull/538?scope=ghh_OusAJGA4HG8ljoOV0wJvVx8NmnZIjc2DdjmxOu0xZWA&amp;cs_source=review_comment\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-buttons-v1/explain-change-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-buttons-v1/explain-change.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-buttons-v1/explain-change.svg\" alt=\"Explain Change →\" height=\"32\"></picture></a>\n\n<!-- review_stack_entry_end -->\n<!-- walkthrough_start -->\n\n<details>\n<summary><strong>Walkthrough</strong></summary>\n<dl>\n<dd>\n<br>\n\nThe PR adds compiler analyses for callable resolution, accessor execution, instance construction and dispatch, collection inputs, and value origins. It also adds tests for execution reachability, member certainty, constructor fields, native sources, and traced values.\n\n**Changes: Compiler analysis**\n\n|Layer / File(s)|Summary|\n|:---|:---|\n|**Callable sources and accessor execution** <br> `packages/reactive-state/src/compiler/factory-answer-sources.ts`, `packages/reactive-state/src/compiler/held-object-methods.ts`, `packages/reactive-state/src/compiler/cross-functions.ts`, `packages/reactive-state/src/compiler/native-pipe-*`, `packages/reactive-state/src/compiler/native-reader-generator-receivers.ts`, `packages/reactive-state/src/compiler/native-source-callable.ts`, `packages/reactive-state/src/compiler/render-regexp-construction-callables.ts`, `packages/reactive-state/src/compiler/array-accessor-*`, `packages/reactive-state/src/compiler/class-instance-home.ts`, `packages/reactive-state/src/compiler/immediate-body.ts`, `packages/reactive-state/src/compiler/input-tags.ts`|Callable analysis follows aliases, selections, member values, object spreads, and factories. Native-source analysis identifies pipe destinations and callable sources. Accessor analysis tracks execution order, completion, reached helpers and getters, construction roots, and tagged-template defaults.|\n|**Instance construction and member dispatch** <br> `packages/reactive-state/src/compiler/instance-fields.ts`, `packages/reactive-state/src/compiler/array-accessor-constructions.ts`, `packages/reactive-state/src/compiler/class-member-entries.ts`, `packages/reactive-state/src/compiler/method-uncertainty.ts`, `packages/reactive-state/src/compiler/write-instance-*`, `packages/reactive-state/src/compiler/write-constructor-*`|The analyses track construction inputs and fields, resolve instance helper and getter/setter dispatch, and account for own-property state and deletions.|\n|**Value origins and collection tracing** <br> `packages/reactive-state/src/compiler/write-*`, `packages/reactive-state/src/compiler/framed-*`, `packages/reactive-state/src/compiler/input-callees.ts`, `packages/reactive-state/src/compiler/native-call-arguments.ts`|The analyses trace values through formals, answers, constructors, class members, collections, and call frames.|\n|**Compiler analysis tests** <br> `packages/reactive-state/test/compiler-constructor-field-origins.test.ts`, `packages/reactive-state/test/compiler-native-source-readers.test.ts`, `packages/reactive-state/test/compiler-untraced-input-origins.test.ts`, `packages/reactive-state/test/compiler-handed-origin-paths.test.ts`, `packages/reactive-state/test/compiler-collection-helper-origins.test.ts`, `packages/reactive-state/test/compiler-event-and-class-roots.test.ts`, `packages/reactive-state/test/compiler-runtime-member-declarations.test.ts`, `packages/reactive-state/test/compiler-mixed-call-origins.test.ts`, `packages/reactive-state/test/compiler-handed-method-receivers.test.ts`|Tests cover accessor reachability, member certainty, constructor fields, native sources, collection helpers, and value-origin paths.|\n\n<!-- change_assessment_start -->\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n**Estimated code review effort:** 5 (Critical) | ~120 minutes\n\n<!-- change_assessment_commit:\"c54bf93607228b41a6cebec2999e6a2fd8ae60aa\" -->\n<!-- change_assessment_priority:{\"version\":1,\"urgency\":\"p3\",\"manual\":false} -->\n**Change:** Feature\n<!-- change_assessment_end -->\n\n### Sequence Diagram(s)\n\n```mermaid\nsequenceDiagram\n  participant SourceFile\n  participant accessorExecutions\n  participant accessorConstructions\n  participant SourceHelpers\n  SourceFile->>accessorExecutions: provide operation and owner\n  accessorExecutions->>accessorConstructions: resolve construction roots\n  accessorConstructions-->>accessorExecutions: return constructor and field roots\n  accessorExecutions->>SourceHelpers: follow reached helper bodies\n  SourceHelpers-->>accessorExecutions: return reachable execution roots\n```\n\n</dd>\n</dl>\n</details>\n\n<!-- walkthrough_end -->\n<details>\n<summary><strong>Merge Risk:</strong> <strong><picture><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/risk-low-16.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Low</strong> · up to <code>c54bf</code></summary>\n<dl>\n<dd>\n<br>\n\n<!-- final_review_risk_start -->\n<!-- final_review_risk_label\n**Merge Risk:** **🔵 Low** · up to `c54bf`\n-->\n<!-- final_review_risk_coverage:{\"sourceCommitId\":\"c54bf93607228b41a6cebec2999e6a2fd8ae60aa\",\"coveredCommitId\":\"c54bf93607228b41a6cebec2999e6a2fd8ae60aa\",\"kind\":\"reviewed\"} -->\n\nThis change adds compiler analysis modules that nothing imports yet, so existing compile behavior and request paths are unchanged. Some analyses can still miss or over-report write origins in edge cases, and these should be fixed before the modules are wired in.\n<!-- final_review_risk_end -->\n\n</dd>\n</dl>\n</details>\n<!-- pre_merge_checks_walkthrough_start -->\n\n<details>\n<summary><strong>Pre-merge checks: <sup><picture><img src=\"https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-counter-passed-14-v2.svg\" width=\"14\" height=\"14\" align=\"middle\" alt=\"Passed\" title=\"Passed\"></picture></sup> 4</strong></summary>\n<dl>\n<dd>\n<br>\n\n|         Check name         |                                             Status                                             | Explanation                                                                                                                                                                                               |\n| :------------------------ | :--------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |\n|         Title check        | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | The title \"feat(compiler): add the instance, pipe and untraced-answer leaf modules\" matches the main change. The PR adds 17 new compiler source modules covering instance member tracing, native pipes a… |\n|     Linked Issues check    | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | Check skipped because no linked issues were found for this pull request.                                                                                                                                  |\n| Out of Scope Changes check | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | Check skipped because no linked issues were found for this pull request.                                                                                                                                  |\n|      Description Check     | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | Check skipped - CodeRabbit’s high-level summary is enabled.                                                                                                                                               |\n\n<details>\n<summary><strong>Full details: Title check</strong></summary>\n<dl>\n<dd>\n<br>\n\n**Explanation**\n\nThe title \"feat(compiler): add the instance, pipe and untraced-answer leaf modules\" matches the main change. The PR adds 17 new compiler source modules covering instance member tracing, native pipes and readers, untraced answers, array accessors, and related analyses. The title names the three most prominent groups and the nature of the change (new leaf modules). It is somewhat broad because the PR covers more areas than the title lists, but it is related to the changeset and is not vague or misleading.\n\n</dd>\n</dl>\n</details>\n\n</dd>\n</dl>\n</details>\n\n<!-- pre_merge_checks_walkthrough_end -->\n<!-- finishing_touch_checkbox_start -->\n\n<details>\n<summary><strong>Finishing Touches</strong></summary>\n<dl>\n<dd>\n<br>\n\n<details open>\n<summary><strong>Generate unit tests (beta)</strong></summary>\n<dl>\n<dd>\n<br>\n\n- [ ] <!-- {\"checkboxId\": \"6ba7b810-9dad-11d1-80b4-00c04fd430c8\", \"radioGroupId\": \"utg-output-choice-group-unknown_comment_id\"} --> Commit to this branch\n- [ ] <!-- {\"checkboxId\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\", \"radioGroupId\": \"utg-output-choice-group-unknown_comment_id\"} --> Create a new PR\n\n</dd>\n</dl>\n</details>\n\n\n<!-- finishing_touch_suggestion:fix_ci -->\n<details open>\n<summary><strong>Fix failing CI checks</strong></summary>\n<dl>\n<dd>\n<br>\n\n- [ ] <!-- {\"checkboxId\": \"9f0d24fb-b419-4f01-baf0-8b26b6424f34\", \"radioGroupId\": \"fix-ci-output-choice-group-unknown_comment_id\"} --> Commit to this branch\n- [ ] <!-- {\"checkboxId\": \"6d21cfe8-ec3f-40e2-9222-b8318b64d3b0\", \"radioGroupId\": \"fix-ci-output-choice-group-unknown_comment_id\"} --> Create a new PR\n\n</dd>\n</dl>\n</details>\n</dd>\n</dl>\n</details>\n\n<!-- finishing_touch_checkbox_end -->\n\n<!-- autopilot:start -->\n- [ ] <!-- {\"checkboxId\":\"2708ad07-9f24-4260-9c11-7dc76a49f2e3\"} --> <strong title=\"Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts\">Autofix</strong> · Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts\n<!-- autopilot:end -->\n<!-- tips_start -->\n\n\n\nThanks for using [CodeRabbit](https://coderabbit.ai?utm_source=oss&utm_medium=github&utm_campaign=arkorlab/reactive-state&utm_content=538)! It's free for OSS, and your support helps us grow. If you like it, consider giving us a shout-out.\n\n<details>\n<summary><strong>Share</strong></summary>\n<dl>\n<dd>\n<br>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20used%20%40coderabbitai%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20the%20proprietary%20code.%20Check%20it%20out%3A&url=https%3A//coderabbit.ai)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20used%20%40coderabbitai%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20the%20proprietary%20code.%20Check%20it%20out%3A%20https%3A%2F%2Fcoderabbit.ai)\n- [Reddit](https://www.reddit.com/submit?title=Great%20tool%20for%20code%20review%20-%20CodeRabbit&text=I%20just%20used%20CodeRabbit%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20proprietary%20code.%20Check%20it%20out%3A%20https%3A//coderabbit.ai)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fcoderabbit.ai&mini=true&title=Great%20tool%20for%20code%20review%20-%20CodeRabbit&summary=I%20just%20used%20CodeRabbit%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20proprietary%20code)\n\n</dd>\n</dl>\n</details>\n\n<!-- tips_end -->",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7316361662",
+    "created_at": "2026-12-01T15:42:08Z",
+    "updated_at": "2026-12-08T13:54:20Z"
+  },
+  {
+    "id": 7316363510,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"3b5c918f1c44d285d35ab059d3fb6000549a6483\",\"has_any_findings\":true,\"has_unresolved_findings\":true,\"status\":\"completed\"},\"security_review\":{\"commit_sha\":\"3b5c918f1c44d285d35ab059d3fb6000549a6483\",\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":\"completed\"}} -->\n<!-- codex-security-review:v1 {\"blockingSeverityThreshold\":\"P0\",\"headSha\":\"3b5c918f1c44d285d35ab059d3fb6000549a6483\",\"mergeGateEnabled\":false,\"pullRequestNumber\":538,\"repository\":\"arkorlab/reactive-state\",\"status\":\"completed\"} -->\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | ✅ **Completed** <relative-time datetime=\"2026-12-08T13:37:26.991340Z\">2026-12-08T13:37:26.991340Z</relative-time> | `3b5c918` | New commits |\n| 🔒 **Security Review** | ✅ **Completed** <relative-time datetime=\"2026-12-08T13:34:52.781589Z\">2026-12-08T13:34:52.781589Z</relative-time> | `3b5c918` | New commits |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7316363510",
+    "created_at": "2026-12-01T15:42:12Z",
+    "updated_at": "2026-12-08T13:37:27Z"
+  },
+  {
+    "id": 7356360562,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex usage limits have been reached for code reviews. Please check with the admins of this repo to increase the limits by adding credits.\nRepo admins can enable using credits for code reviews in their [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356360562",
+    "created_at": "2026-12-02T19:33:24Z",
+    "updated_at": "2026-12-02T19:33:24Z"
+  },
+  {
+    "id": 7356362452,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "The account paying for this security review has reached its Codex usage limits. The payer can check the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage). For personal accounts, using credits requires enabling “Use credits for security reviews” in [Code review settings](https://chatgpt.com/settings/code-review). If you do not manage the paying account, contact this repository's admins.",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356362452",
+    "created_at": "2026-12-02T19:33:28Z",
+    "updated_at": "2026-12-02T19:33:28Z"
+  },
+  {
+    "id": 7356370355,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "@codex review",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356370355",
+    "created_at": "2026-12-02T19:33:46Z",
+    "updated_at": "2026-12-02T19:33:46Z"
+  },
+  {
+    "id": 7356371342,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "@codex security review",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356371342",
+    "created_at": "2026-12-02T19:33:48Z",
+    "updated_at": "2026-12-02T19:33:48Z"
+  },
+  {
+    "id": 7356441575,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n### 🛡️ Codex Security Review\n\nSecurity review completed. No security issues were found in this pull request.\n\n**Reviewed commit:** `72dab8031d`\n\n[View security finding report](https://chatgpt.com/codex/cloud/tasks/task_e_6b1072a5b9148323a513d090ce3ffe99)\n\n_Only the user who started this review can view the report in Codex._\n\n<details> <summary>ℹ️ About Codex security reviews in GitHub</summary>\n<br/>\n\nThis is an experimental Codex feature. Security reviews are triggered when:\n- You comment \"@codex security review\"\n- A regular code review gets triggered (for example, \"@codex review\" or when a PR is opened), and you’re opted in so security review runs alongside code review\n\nOnce complete, Codex will leave suggestions, or a comment if no findings are found.\n\n\n</details>",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356441575",
+    "created_at": "2026-12-02T19:36:30Z",
+    "updated_at": "2026-12-02T19:36:30Z"
+  },
+  {
+    "id": 7356968101,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex usage limits have been reached for code reviews. Please check with the admins of this repo to increase the limits by adding credits.\nRepo admins can enable using credits for code reviews in their [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356968101",
+    "created_at": "2026-12-02T19:56:37Z",
+    "updated_at": "2026-12-02T19:56:37Z"
+  },
+  {
+    "id": 7356970289,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "The account paying for this security review has reached its Codex usage limits. The payer can check the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage). For personal accounts, using credits requires enabling “Use credits for security reviews” in [Code review settings](https://chatgpt.com/settings/code-review). If you do not manage the paying account, contact this repository's admins.",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356970289",
+    "created_at": "2026-12-02T19:56:42Z",
+    "updated_at": "2026-12-02T19:56:42Z"
+  },
+  {
+    "id": 7356978584,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "@codex review",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7356978584",
+    "created_at": "2026-12-02T19:57:00Z",
+    "updated_at": "2026-12-02T19:57:00Z"
+  },
+  {
+    "id": 7357098433,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n### 🛡️ Codex Security Review\n\nSecurity review completed. No security issues were found in this pull request.\n\n**Reviewed commit:** `6edf6aa9c1`\n\n[View security finding report](https://chatgpt.com/codex/cloud/tasks/task_e_6b1078182e90832382b5376ae5172fe7)\n\n_Only the user who started this review can view the report in Codex._\n\n<details> <summary>ℹ️ About Codex security reviews in GitHub</summary>\n<br/>\n\nThis is an experimental Codex feature. Security reviews are triggered when:\n- You comment \"@codex security review\"\n- A regular code review gets triggered (for example, \"@codex review\" or when a PR is opened), and you’re opted in so security review runs alongside code review\n\nOnce complete, Codex will leave suggestions, or a comment if no findings are found.\n\n\n</details>",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7357098433",
+    "created_at": "2026-12-02T20:01:38Z",
+    "updated_at": "2026-12-02T20:01:38Z"
+  },
+  {
+    "id": 7357436286,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex usage limits have been reached for code reviews. Please check with the admins of this repo to increase the limits by adding credits.\nRepo admins can enable using credits for code reviews in their [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7357436286",
+    "created_at": "2026-12-02T20:14:34Z",
+    "updated_at": "2026-12-02T20:14:34Z"
+  },
+  {
+    "id": 7400393550,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated reply by CodeRabbit -->\n<!-- CodeRabbit review command invocation: v2:c157b725e72b87010a60de755fee8f848db0b28664c2b455ab75ee63d382a951 -->\n<details>\n<summary>Action not completed</summary>\n<dl>\n<dd>\n<br>\n\nIncremental review skipped.\n\n> Note: CodeRabbit is an incremental review system and does not re-review already reviewed commits. This command is applicable only when automatic reviews are paused.\n\n</dd>\n</dl>\n</details>",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7400393550",
+    "created_at": "2026-12-04T03:44:02Z",
+    "updated_at": "2026-12-04T03:44:11Z"
+  },
+  {
+    "id": 7400416964,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated reply by CodeRabbit -->\n<!-- CodeRabbit review command invocation: v2:6f87ae344068f69b8c5d230381a2b3d09ac43047a3b7d626c534857a83f5843b -->\n<details>\n<summary>Action not completed</summary>\n<dl>\n<dd>\n<br>\n\nReview rate limited.\n\n---\n\nYour included review limit is currently reached under our [Fair Usage Limits Policy](https://docs.coderabbit.ai/management/rate-limits#fair-usage-limits-policy). This review may still proceed through usage-based billing if eligible. Your next included review will be available in 22 minutes.\n\n</dd>\n</dl>\n</details>",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7400416964",
+    "created_at": "2026-12-04T03:45:15Z",
+    "updated_at": "2026-12-04T03:46:25Z"
+  },
+  {
+    "id": 7413897578,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated reply by CodeRabbit -->\n<!-- CodeRabbit review command invocation: v2:8680d0cdd0a8297cc1770e603f5bffb87a5ef9371a727840d52d77c2ee2a8a29 -->\n<details>\n<summary>Action not completed</summary>\n<dl>\n<dd>\n<br>\n\nReview rate limited.\n\n> Note: CodeRabbit is an incremental review system and does not re-review already reviewed commits. This command is applicable only when automatic reviews are paused.\n\n</dd>\n</dl>\n</details>",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7413897578",
+    "created_at": "2026-12-04T14:09:05Z",
+    "updated_at": "2026-12-04T14:09:15Z"
+  },
+  {
+    "id": 7492375520,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile_summary -->\n\n<h2>Confidence Score: 5/5<a href=\"https://app.greptile.com/api/retrigger?id=125616850&amp;sig=33dd8c12869a9a61a85841d7060da8c26889638f47fc8f89183864a62460302e\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/RetriggerDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\"><img alt=\"Retrigger\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\" align=\"right\"></picture></a><a href=\"https://app.greptile.com/-/switch-tenant?tenant=arkor&amp;next=%2Farkorlab%2Freactive-state%2Fpull%2F538&amp;utm_source=greptile_review&amp;utm_medium=github&amp;utm_campaign=view_in_greptile\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptileDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\"><img alt=\"View in Greptile\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\" align=\"right\"></picture></a></h2>\n\n**[Medium impact]** The latest changes appear safe to merge, with no new blocking issues found.\n\n<h3>Summary</h3>\n\nThe latest change keeps a returned name alongside the branches of its initializer. This preserves later member writes and earlier awaits.\n\n- The compiler follows caller values through returned functions, closures, and instances.\n- Array and generator readers follow values that callbacks and iteration can pass on.\n- Promise readers follow values through handlers, settlements, and awaited results.\n- Native callback readers trace results from reducers, grouped maps, and JSON parsing.\n- Static class reads include values written by reached methods and setters.\n\n<!-- greptile_confidence_score:5 -->\n\n<sub>Reviews (6) · Last reviewed commit: [\"Merge reviewed changes from #626 into #5...\"](https://github.com/arkorlab/reactive-state/commit/3b5c918f1c44d285d35ab059d3fb6000549a6483) · [Reviewed by Greptile](https://www.greptile.com/?utm_source=greptile_review&utm_medium=github&utm_campaign=review_public&utm_content=arkorlab/reactive-state)</sub>",
+    "html_url": "https://github.com/arkorlab/reactive-state/pull/538#issuecomment-7492375520",
+    "created_at": "2026-12-07T18:41:31Z",
+    "updated_at": "2026-12-08T13:29:42Z"
+  }
+]

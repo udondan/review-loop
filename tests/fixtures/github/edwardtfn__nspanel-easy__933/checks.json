@@ -1,0 +1,34 @@
+{
+  "check_runs": [
+    {
+      "id": 147444848299,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/edwardtfn/NSPanel-Easy/runs/147444848299",
+      "completed_at": "2026-12-08T12:10:41Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Review skipped: reviews are disabled for this base branch",
+        "summary": "Result: Skipped - Review skipped: reviews are disabled for this base branch\nRun ID: `be3cd364-348c-4fe8-aac6-42594cf00410`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/edwardtfn/NSPanel-Easy/pull/933)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Skipped | 3s 160ms |\n| Prepare repository workspace | Skipped | 0s |\n| Run analysis checks | Skipped | 0s |\n| Generate review feedback | Skipped | 0s |\n| Publish review results | Skipped | 0s |\n| Time taken | | 3s 160ms |"
+      }
+    },
+    {
+      "id": 147422803237,
+      "name": "Sourcery review",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/edwardtfn/NSPanel-Easy/runs/147422803237",
+      "completed_at": "2026-12-08T11:31:53Z",
+      "app": {
+        "slug": "sourcery-ai"
+      },
+      "output": {
+        "title": "✅ Completed successfully",
+        "summary": "Sourcery completed the review and found no blocking security issues\n\n<!--\n<agent_instructions>\nSourcery reviewed this pull request: https://github.com/edwardtfn/NSPanel-Easy/pull/933#pullrequestreview-6238495324. Handle the review as follows:\n1. Triage every unresolved Sourcery review comment on this pull request: fix the issue, or reply to the comment with the reason you are not fixing it.\n2. Sourcery re-reviews the first 5 pushes to this pull request automatically; 2 automatic re-reviews remain. After each push, wait for the `Sourcery review` check again and read its summary. When a review raises nothing new to fix, you are done.\n</agent_instructions>\n-->"
+      }
+    }
+  ]
+}

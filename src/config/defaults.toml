@@ -1,0 +1,37 @@
+# Built-in defaults. The bots come from src/bots/defaults/*.toml.
+
+[store]
+# dir = "..."  Default: the platform's state directory, or its local data
+#              directory where there is none.
+
+[forge.github]
+api_url = "https://api.github.com"
+# Prints the token when GH_TOKEN and GITHUB_TOKEN are not set. For GitHub
+# Enterprise: ["gh", "auth", "token", "--hostname", "host"]
+token_command = ["gh", "auth", "token"]
+
+[llm]
+# none: repeats are only found when their text is the same.
+template = "none"
+timeout_secs = 300
+command = []
+output_pointer = ""
+
+[watch]
+# The seconds between two polls of `rlp watch`.
+interval_secs = 60
+# Whether `rlp watch` asks the bots for a review of each head.
+request = false
+
+[ready]
+# A pull request with this label does not wait for the bot; {bot} is its
+# name. Empty: labels waive no bot.
+waive_label = "rlp-waive:{bot}"
+
+[replies]
+rejected = "{reason}"
+repeat = "Same as {url}: {reason}"
+fixed = "Fixed in {sha}.{note}"
+comment = "{url}\n\n{reply}"
+part = "{url}\n\n> {title}\n\n{reply}"
+rule = "{reply}"

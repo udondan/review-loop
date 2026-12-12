@@ -1,0 +1,134 @@
+[
+  {
+    "id": 6173480271,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7384190024) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "2a04c6a4c7183773effc4f3e81effb99626444e5",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6173480271",
+    "submitted_at": "2026-12-03T16:03:47Z"
+  },
+  {
+    "id": 6174479960,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7385808418) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "f6dc2ce7d43b9b319499d357c3ce001355f86d4b",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6174479960",
+    "submitted_at": "2026-12-03T17:00:34Z"
+  },
+  {
+    "id": 6176949529,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7389748333) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "dd29b2cc460fb6eb1bd8b105d14294fdc56d90ad",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6176949529",
+    "submitted_at": "2026-12-03T19:28:25Z"
+  },
+  {
+    "id": 6177455309,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7390562942) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "491194295a27617764dfd2f6058bd1030f7e7f5e",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6177455309",
+    "submitted_at": "2026-12-03T20:00:17Z"
+  },
+  {
+    "id": 6177573088,
+    "user": {
+      "login": "user-3",
+      "type": "User"
+    },
+    "body": "Two findings from a review pass at 491194295. Both were reproduced with `go test` at that head. Neither one leaks a secret on its own, but each undoes a guarantee that an earlier thread on this PR says is fixed.",
+    "state": "COMMENTED",
+    "commit_id": "491194295a27617764dfd2f6058bd1030f7e7f5e",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6177573088",
+    "submitted_at": "2026-12-03T20:06:30Z"
+  },
+  {
+    "id": 6178314378,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7391897677) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "364b1ffdb7ddd0353a3a1a75839171cc519df7ee",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6178314378",
+    "submitted_at": "2026-12-03T20:51:07Z"
+  },
+  {
+    "id": 6178422935,
+    "user": {
+      "login": "user-3",
+      "type": "User"
+    },
+    "body": "Two MEDIUM findings from a review-only pass, posted inline.",
+    "state": "COMMENTED",
+    "commit_id": "364b1ffdb7ddd0353a3a1a75839171cc519df7ee",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6178422935",
+    "submitted_at": "2026-12-03T20:57:47Z"
+  },
+  {
+    "id": 6179259351,
+    "user": {
+      "login": "user-4",
+      "type": "User"
+    },
+    "body": "Council verdict: **REQUEST CHANGES** (7 runs: 2 REQUEST CHANGES, 2 APPROVE WITH ADVISORIES, 3 APPROVE). This review is pinned to commit 4911942. b5f395b (\"anchor the JSON boundary check and keep clean tied records\") landed while the council ran and appears to target both blocking findings; a fresh review of that commit is the natural next step.\n\nfrom what I can tell, the structural approach is right: escape-aware bounded matching in the redactor, token-preserving re-encoding in the sanitizer, fail-closed markers, and honest BREAKING CHANGE labeling. The happy paths carry strong coverage.\n\ntwo findings block at 4911942:\n\n- **HIGH** `jsonsanitize.go:436`: the `nextAnchor` tie-break keeps the earliest run, so a covered duplicate record is written back verbatim while the clean copy is replaced; part of the runtime secret survives, contradicting the `failClosedRecordSpans` doc comment (adversary + fullsend; escalates waynesun09's open MEDIUM).\n- **HIGH** `jsonsanitize_test.go`: no contract test fails on the current implementation for either defective branch; both functions sit at CRAP over 30 with low contract coverage, and `add_tests` is the cheapest risk reduction (gaze-testing).\n\nfour MEDIUM and four LOW findings round out the review (line anchors folded into this body because the PR head moved mid-review; inline positions no longer resolve):\n\n- **MEDIUM** `redactor.go:299`: `jsonValueBoundaryRe` compiles with `(?m)`, so `^` matches after every newline and the escape-reading check scans the whole remaining suffix; in multiline raw text `json_field` swallows the separator and the next field (adversary + fullsend, waynesun09's other open MEDIUM).\n- **MEDIUM** `jsonsanitize_test.go:8` and `scanner_test.go:1`: testify imports and test naming versus the loaded Go pack (gaze-testing). The repo already depends on testify across 688 test files, so this reads as a pack versus repo question.\n- **MEDIUM** `jsonsanitize_test.go:1606`: the closing comment pins the error-wrap contract to `TestScanOutputFiles_SanitizerErrorContainsFileAndContinues`, which exists only in stacked draft #10085 (testing).\n- **LOW** `jsonsanitize.go:652`: no assertion pins HTML-character preservation through a rewrite (the #9555 cases were not carried over).\n- **LOW** `jsonsanitize.go:467`: `dec.UseNumber()` passthrough is unpinned; every numeric fixture formats identically as float64.\n- **LOW** `jsonsanitize.go:424`: the `anchorSearchBudget` exhaustion branch has no test.\n- **LOW** `jsonsanitize_test.go:267`: the JSONL split/require.Len idiom repeats roughly 16 times; a `splitJSONLRecords` helper would centralize the framing convention.\n\nCI: all non-skipped checks pass at 4911942. Local gates did not run (UNTRUSTED_HEAD: fork PR whose author has read permission); this review proceeds on CI evidence.\n\n_This review was generated by /uf.review-pr (AI-assisted)._",
+    "state": "CHANGES_REQUESTED",
+    "commit_id": "491194295a27617764dfd2f6058bd1030f7e7f5e",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6179259351",
+    "submitted_at": "2026-12-03T21:53:29Z"
+  },
+  {
+    "id": 6205907348,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7445318934) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "713fe384f63b8fca562aab9284c1cc58d87b37a2",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6205907348",
+    "submitted_at": "2026-12-05T21:03:04Z"
+  },
+  {
+    "id": 6206116975,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7445706132) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "660d51abf2d0bb174fb3001b3457427846874848",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6206116975",
+    "submitted_at": "2026-12-05T21:29:31Z"
+  },
+  {
+    "id": 6222893332,
+    "user": {
+      "login": "fullsend-ai-review[bot]",
+      "type": "Bot"
+    },
+    "body": "See the [review comment](https://github.com/fullsend-ai/fullsend/pull/10082#issuecomment-7484882062) for full details.",
+    "state": "DISMISSED",
+    "commit_id": "7be0a52665d23812cbcafd2c991842e16ea0bf1c",
+    "html_url": "https://github.com/fullsend-ai/fullsend/pull/10082#pullrequestreview-6222893332",
+    "submitted_at": "2026-12-07T14:19:08Z"
+  }
+]

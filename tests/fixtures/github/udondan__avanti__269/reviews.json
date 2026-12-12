@@ -1,0 +1,110 @@
+[
+  {
+    "id": 4499686165,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request introduces a helper function `githubHttpError` to parse error messages from GitHub API responses and appends these details to thrown errors. However, similar error-parsing logic is duplicated inline across several other API functions. The reviewer suggests extracting a common helper function, `getErrorDetail`, to parse the response body and reuse it across all error-handling paths to reduce code duplication.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "57697023089ca6c448bb94bbdde4cfb5b9ec925e",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499686165",
+    "submitted_at": "2026-06-15T17:39:37Z"
+  },
+  {
+    "id": 4499720919,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `5769702308`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "57697023089ca6c448bb94bbdde4cfb5b9ec925e",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499720919",
+    "submitted_at": "2026-06-15T17:44:36Z"
+  },
+  {
+    "id": 4499765266,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request improves error reporting for GitHub API interactions by introducing helper functions `getErrorDetail` and `githubHttpError` to extract and append detailed error messages from response bodies. These helpers are integrated across several API-fetching functions. The feedback suggests checking the `Content-Type` header in `getErrorDetail` before parsing the response as JSON to prevent unnecessary overhead and parsing errors when handling non-JSON responses (such as HTML error pages from proxies or CDNs).\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "b2117828c178f7a1782f74063daa16fcb8fd3f54",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499765266",
+    "submitted_at": "2026-06-15T17:50:52Z"
+  },
+  {
+    "id": 4499794978,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request introduces helper functions `getErrorDetail` and `githubHttpError` in `src/sources/github.ts` to extract detailed error messages from GitHub API responses and format HTTP errors, updating several API call error paths to use them. The review feedback suggests making the content-type check more robust by matching `'json'` instead of `'application/json'` to accommodate custom GitHub media types. Additionally, the reviewer recommends refactoring `githubHttpError` to return an `HttpError` instead of a generic `Error`, which would allow reusing this helper across multiple other error-handling blocks to reduce code duplication.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "f833bb126cbcbe96efc04518a3e5bbbc7537dd46",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499794978",
+    "submitted_at": "2026-06-15T17:55:27Z"
+  },
+  {
+    "id": 4499845539,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request introduces helper functions `getErrorDetail` and `githubHttpError` to extract detailed error messages from GitHub API JSON responses, and refactors several API-calling functions to throw these enriched errors. A review comment suggests ensuring that `body.message` is a string before appending it to the error message to prevent interpolating unexpected non-string values.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "69686cde6409fde0f743cc729d388a57dd46a014",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499845539",
+    "submitted_at": "2026-06-15T18:02:44Z"
+  },
+  {
+    "id": 4499886024,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request introduces helper functions `getErrorDetail` and `githubHttpError` to parse and include detailed error messages from GitHub API JSON responses when HTTP requests fail. The feedback suggests performing a case-insensitive check on the `Content-Type` header to ensure robust compatibility with various API gateways or proxies that might return different casing.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "25ed95bca67af57813fde3a8ff3fa5a4aaea8f70",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499886024",
+    "submitted_at": "2026-06-15T18:07:28Z"
+  },
+  {
+    "id": 4499919911,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request refactors GitHub API error handling by introducing helper functions `getErrorDetail` and `githubHttpError` to extract and format detailed error messages from JSON responses. These helpers are integrated across several API-calling functions to provide more informative error messages. The reviewer suggested a defensive check in `getErrorDetail` to verify that `res.json` is a function before invoking it, preventing potential runtime crashes when dealing with mocked or non-standard `Response` objects.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "46df1df7228579d17aadc8b7ef72c2a60be0cbda",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499919911",
+    "submitted_at": "2026-06-15T18:11:22Z"
+  },
+  {
+    "id": 4499959602,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request introduces `getErrorDetail` and `githubHttpError` helper functions in `src/sources/github.ts` to extract detailed error messages from JSON response bodies on GitHub API failures. Multiple API-calling functions are refactored to use these helpers, providing more descriptive error reporting. As there are no review comments, we have no feedback to provide.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "46df1df7228579d17aadc8b7ef72c2a60be0cbda",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499959602",
+    "submitted_at": "2026-06-15T18:16:00Z"
+  },
+  {
+    "id": 4499980166,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "## Code Review\n\nThis pull request introduces helper functions getErrorDetail and githubHttpError to extract and format detailed error messages from GitHub API JSON responses. It refactors multiple API error-handling paths across src/sources/github.ts to utilize these helpers, providing more informative error messages when requests fail. I have no feedback to provide as there are no review comments to evaluate.\n\n> [!IMPORTANT]\n> The [consumer version of Gemini Code Assist on GitHub](https://developers.google.com/gemini-code-assist/docs/review-repo-code) is being sunset. Starting **June 18, 2026**, new organization installations will be blocked, and all code review activity will officially cease on **July 17, 2026**.\n> For more details on the timeline and next steps, please review the [Help Documentation](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review).",
+    "state": "COMMENTED",
+    "commit_id": "46df1df7228579d17aadc8b7ef72c2a60be0cbda",
+    "html_url": "https://github.com/udondan/avanti/pull/269#pullrequestreview-4499980166",
+    "submitted_at": "2026-06-15T18:18:52Z"
+  }
+]
