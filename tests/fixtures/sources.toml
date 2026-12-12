@@ -120,3 +120,9 @@ bots = ["cubic"]
 purpose = "review summary"
 parts = { "6139224094" = 2, "6142265113" = 5, "6143967316" = 2, "6145209577" = 1, "6145829824" = 1 }
 results = { "6139087450" = "findings" }
+
+[[pr]]
+pr = "udondan/fritz#249"
+bots = ["sourcery", "codex"]
+purpose = "a review declined because the pull request is too large"
+results = { "6311424645" = "declined", "7646518632" = "clean" }

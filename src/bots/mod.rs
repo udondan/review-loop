@@ -68,6 +68,9 @@ pub struct Ready {
     /// How many reviews of the head must come to `clean` or `findings`.
     #[serde(default = "one")]
     pub clean_streak: u32,
+    /// What a review the bot declined for the head means.
+    #[serde(default)]
+    pub on_declined: OnDeclined,
 }
 
 impl Default for Ready {
@@ -75,8 +78,20 @@ impl Default for Ready {
         Self {
             required: None,
             clean_streak: one(),
+            on_declined: OnDeclined::default(),
         }
     }
+}
+
+/// What `rlp ready` makes of a bot that declined to review the head.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnDeclined {
+    /// The pull request is not ready, unless the bot is waived.
+    #[default]
+    Block,
+    /// The bot is not required for the head; the other bots decide.
+    Skip,
 }
 
 fn one() -> u32 {

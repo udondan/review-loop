@@ -78,6 +78,7 @@ rlp request owner/repo#123 --bot codex,sourcery --dry-run
 # exits with 0 or 1. With --json, one JSON object.
 rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
+rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
 
 # Watch the pull request until it is ready, closed or the time is up: answer
 # repeated findings, ask the bots for reviews and print a line per change.
@@ -121,7 +122,9 @@ files, so comments in them are lost.
 `status` prints `HEAD <sha>`, then `BOT <bot> <state> <url>` for every bot
 that took part, then `OPEN <id> <bot or author> <path:line> <url>` for every
 open review thread. The state is the bot's latest result for the head:
-`clean`, `findings`, `quota` (its usage limit was reached) or `error`; it is
+`clean`, `findings`, `quota` (its usage limit was reached), `error` or
+`declined` (it would not review the pull request, for example because it is
+too large); it is
 `waiting` while there is none, and `unknown` for a bot whose adapter does not
 describe its results. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
@@ -133,7 +136,7 @@ for the head is `clean` or `findings`, or that was already asked: by the same
 comment since the head was committed, as a pending reviewer, or with the
 label on the pull request.
 
-`ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting <state>
+`ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting|waived <state>
 <passes>/<needed> <url>` for every required bot, the `OPEN` lines of
 `status`, `CHECK <state> <name> <url>` for every check run or commit status
 of the head that is `pending` or a `failure`, and finally `READY` or
@@ -146,6 +149,13 @@ changes that. Without a required bot, a pull request is never ready.
 `--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
 code 2 means an error.
 
+A required bot that `declined` the head keeps the pull request from being
+ready: waiting does not change that, so someone has to decide. `--waive
+<bot>` (comma-separated, like `--bot`) and the label `rlp-waive:<bot>` on
+the pull request (`ready.waive_label`) waive a bot: the pull request no
+longer waits for it, and `report` lists the waivers of labels. A bot with
+`ready.on_declined = "skip"` is not required once it declined the head.
+
 `watch` polls the pull request every `--interval` seconds (default
 `watch.interval_secs`, 60) and prints a line for each change: `HEAD <sha>`
 at the start and after a push, `FINDING <id> <path:line> <url>` for a new
@@ -155,19 +165,21 @@ and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or
 they change (a check that passes again shows as `success`), `THREAD`, like
 `OPEN`, for a review thread a person opened, `WARNING` when the language
 model failed, and `ERROR` when a poll failed. It ends with `READY` (exit code
-0), `CLOSED` when the pull request was closed or merged, or `TIMEOUT` after
-`--timeout` seconds (both exit code 1). After five failed polls in a row it
+0), `DECLINED <bot> <url>` when a required bot that is not waived declined
+the head, `CLOSED` when the pull request was closed or merged, or `TIMEOUT`
+after `--timeout` seconds (all three exit code 1). After five failed polls in a row it
 gives up with exit code 2. With `--request` (or `watch.request = true`), it
 asks each bot once for each head, like `request`; a bot that should review a
 head more than once (`clean_streak` above 1) has to do that by itself. It
-takes `--bot` and `--clean-streak` like `ready`. With `--json`, each line is
+takes `--bot`, `--clean-streak` and `--waive` like `ready`. With `--json`, each line is
 a JSON object whose `event` says what it is.
 
 `report` prints `PR <url> open|merged|closed`, with the merge commit of a
 merged pull request, then a line per recorded finding like `list`
 (`FIXED`, `REJECTED`, `REPEAT` or `RULE`), `OPEN <id> <bot> <path:line>
-<url>` for every open finding of a bot that is not recorded, and finally
-`TOTAL` with how many there are of each.
+<url>` for every open finding of a bot that is not recorded, `WAIVED <bot>`
+for every bot a label waives, and finally `TOTAL` with how many there are of
+each.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
@@ -229,6 +241,11 @@ timeout_secs = 300
 # command = ["my-model", "--schema", "{schema}"]
 # output_pointer = ""
 
+[ready]
+# A pull request with this label does not wait for the bot; {bot} is its
+# name. Empty: labels waive no bot.
+waive_label = "rlp-waive:{bot}"
+
 [watch]
 interval_secs = 60
 # Ask the bots for a review of each head, like `rlp watch --request`.
@@ -267,7 +284,7 @@ when = { body_regex = "Other findings" }
 item = '(?m)^- `(?P<path>[^`:]+):(?P<line>\d+)` (?P<text>.+)$'
 
 # How the bot reports a result, for `status`. The first matching rule
-# decides. `state` is clean, findings, quota or error. The group `commit` of
+# decides. `state` is clean, findings, quota, error or declined. The group `commit` of
 # the optional `commit` pattern names the reviewed commit; without it, a
 # review counts for the commit it was made on.
 [[bots.my-reviewer.outcome]]
@@ -288,9 +305,12 @@ comment = "@my-reviewer review"
 
 # When `ready` waits for the bot. required: true or false; default: see
 # above. clean_streak: how many results for the head it needs (default 1).
+# on_declined: block (default) keeps the pull request from being ready when
+# the bot declined the head; skip leaves the bot out then.
 [bots.my-reviewer.ready]
 required = true
 clean_streak = 1
+on_declined = "block"
 ```
 
 The built-in bots are defined in

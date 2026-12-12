@@ -8,6 +8,7 @@ not_finding = { any = [
   { body_regex = "(?i)^Sorry @[^,]+, (I|you)" },
   { body_regex = "(?i)^(Hi|Hey) @[^!]+! 👋" },
   { body_regex = "(?i)We failed to fetch the diff" },
+  { body_regex = "(?i)this pull request is too large to review" },
 ] }
 
 # What a review came to. Only the full review counts: a short "Approved."
@@ -22,6 +23,12 @@ state = "clean"
 in = "reviews"
 when = { body_regex = "^Hey - I've found \\d+ issues?" }
 state = "findings"
+
+# Sourcery reviews up to 300 changed files.
+[[outcome]]
+in = "reviews"
+when = { body_regex = "(?i)this pull request is too large to review" }
+state = "declined"
 
 # How `rlp request` asks for a review.
 [request]

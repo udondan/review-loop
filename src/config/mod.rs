@@ -37,6 +37,7 @@ pub struct Config {
     pub llm: LlmConfig,
     pub replies: Replies,
     pub watch: WatchConfig,
+    pub ready: ReadyConfig,
     pub bots: BTreeMap<String, BotSpec>,
     /// The rules, yours first; see [`crate::rules`].
     #[serde(skip)]
@@ -75,6 +76,23 @@ pub struct WatchConfig {
     pub interval_secs: u64,
     /// Whether to ask the bots for a review of each head.
     pub request: bool,
+}
+
+/// How `rlp ready` works.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadyConfig {
+    /// The label that waives a bot for a pull request; `{bot}` is the name
+    /// of the bot. Empty: labels waive no bot.
+    pub waive_label: String,
+}
+
+impl ReadyConfig {
+    /// Whether one of `labels` waives the bot `name`.
+    #[must_use]
+    pub fn waived_by_label(&self, labels: &[String], name: &str) -> bool {
+        !self.waive_label.is_empty() && labels.contains(&self.waive_label.replace("{bot}", name))
+    }
 }
 
 /// The language model that recognizes repeated findings by meaning.

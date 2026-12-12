@@ -54,6 +54,7 @@ struct Pull {
     reviews: Value,
     runs: Value,
     statuses: Value,
+    labels: Value,
 }
 
 impl Default for Pull {
@@ -64,6 +65,7 @@ impl Default for Pull {
             reviews: reviews(),
             runs: passed(),
             statuses: json!([]),
+            labels: json!([]),
         }
     }
 }
@@ -72,7 +74,10 @@ async fn serve(pull: Pull) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "head": { "sha": HEAD } })))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "head": { "sha": HEAD }, "labels": pull.labels })),
+        )
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -211,9 +216,9 @@ async fn follows_the_configuration() {
             "head": HEAD,
             "bots": [
                 { "bot": "coderabbit", "ready": false, "state": "unknown", "passes": 0,
-                  "needed": 1, "url": null },
+                  "needed": 1, "url": null, "waived": false },
                 { "bot": "sourcery", "ready": false, "state": "findings", "passes": 1,
-                  "needed": 2, "url": url(22) },
+                  "needed": 2, "url": url(22), "waived": false },
             ],
             "open_threads": [],
             "checks": [],
@@ -293,6 +298,7 @@ async fn rejects_unknown_bots_and_bad_streaks() {
         (["--bot", "nobody"], "unknown bot nobody"),
         (["--bot", "gemini"], "unknown bot gemini"),
         (["--clean-streak", "nobody=2"], "unknown bot nobody"),
+        (["--waive", "nobody"], "unknown bot nobody"),
         (["--clean-streak", "codex"], "expected bot=n, got \"codex\""),
         (["--clean-streak", "codex=x"], "not a count: \"x\""),
     ] {
@@ -303,4 +309,84 @@ async fn rejects_unknown_bots_and_bad_streaks() {
         assert!(err.to_string().contains(error), "{err}");
         assert_eq!(text, "");
     }
+}
+
+/// Sourcery would not review the head because the pull request is too
+/// large.
+fn declined() -> Pull {
+    Pull {
+        reviews: json!([{ "id": 23, "user": { "login": "sourcery-ai[bot]" },
+                          "body": "Sorry, this pull request is too large to review.",
+                          "html_url": url(23), "submitted_at": "2026-12-11T12:20:00Z",
+                          "commit_id": HEAD, "state": "COMMENTED" }]),
+        ..Pull::default()
+    }
+}
+
+/// A bot that declined the head blocks the pull request: waiting would not
+/// change that.
+#[tokio::test]
+async fn a_declined_review_blocks() {
+    let server = serve(declined()).await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(
+        text,
+        format!(
+            "HEAD {HEAD}\n\
+             BOT codex ready clean 1/1 {}\n\
+             BOT sourcery waiting declined 0/1 {}\n\
+             NOT_READY\n",
+            url(12),
+            url(23)
+        )
+    );
+}
+
+/// `--waive` and the waiver label let the pull request go without the bot.
+#[tokio::test]
+async fn a_waived_bot_does_not_block() {
+    let server = serve(declined()).await;
+    let setup = Setup::new(&server.uri());
+    let text = setup
+        .run(&["ready", "octo/repo#7", "--waive", "sourcery"])
+        .await
+        .unwrap();
+    assert!(
+        text.ends_with(&format!(
+            "BOT sourcery waived declined 0/1 {}\nREADY\n",
+            url(23)
+        )),
+        "{text}"
+    );
+
+    let server = serve(Pull {
+        labels: json!([{ "name": "rlp-waive:sourcery" }]),
+        ..declined()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    assert!(text.ends_with("READY\n"), "{text}");
+    // Without a waiver label, labels waive nothing.
+    setup.configure("ready.waive_label = \"\"\n");
+    let (result, _) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+}
+
+/// A bot configured to be skipped when it declines is not required.
+#[tokio::test]
+async fn a_declined_bot_can_be_skipped() {
+    let server = serve(declined()).await;
+    let setup = Setup::new(&server.uri());
+    setup.configure("bots.sourcery.ready = { on_declined = \"skip\" }\n");
+    let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "HEAD {HEAD}\nBOT codex ready clean 1/1 {}\nREADY\n",
+            url(12)
+        )
+    );
 }
