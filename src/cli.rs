@@ -315,6 +315,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
         Command::Status { pr } => {
             let forge = github(env, &config).await?;
             let status = app::status::status(&ctx(&forge, &store, &config, pr)).await?;
+            warn(status.warning.as_deref());
             print_status(&status, cli.json, out)?;
             (pr, None)
         }
@@ -331,8 +332,9 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
         Command::Request { pr, bot, dry_run } => {
             let forge = github(env, &config).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            let asked = app::request::request(&ctx, bot, *dry_run).await?;
-            print_asked(&asked, cli.json, out)?;
+            let requests = app::request::request(&ctx, bot, *dry_run).await?;
+            warn(requests.warning.as_deref());
+            print_asked(&requests.asked, cli.json, out)?;
             (pr, None)
         }
         Command::Check { pr, ids, dry_run } => {
@@ -345,9 +347,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
                 *dry_run,
             )
             .await?;
-            if let Some(warning) = &report.warning {
-                eprintln!("rlp: warning: {}", one_line(warning));
-            }
+            warn(report.warning.as_deref());
             print_checked(&report.checked, *dry_run, cli.json, out)?;
             (pr, None)
         }
@@ -550,6 +550,13 @@ fn checked_line(verdict: &str, checked: &Checked) -> String {
         (None, None) => head,
     };
     one_line(&text)
+}
+
+/// Prints `warning` to stderr, if there is one.
+fn warn(warning: Option<&str>) {
+    if let Some(warning) = warning {
+        eprintln!("rlp: warning: {}", one_line(warning));
+    }
 }
 
 /// Prints the status of a pull request: its head, then a line per bot and

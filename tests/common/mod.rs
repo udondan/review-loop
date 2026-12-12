@@ -41,8 +41,8 @@ pub fn threads_page(nodes: &Value, next: Option<&str>) -> Value {
     } } } } })
 }
 
-/// Serves the review threads, reviews and conversation comments of a recorded pull
-/// request.
+/// Serves the review threads, reviews, conversation comments and checks of a
+/// recorded pull request, with `head` as its head.
 pub async fn serve_fixture(server: &MockServer, pr: &str) {
     let (owner, repo, number) = parts(pr);
     Mock::given(method("POST"))
@@ -73,6 +73,17 @@ pub async fn serve_fixture(server: &MockServer, pr: &str) {
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture(pr, "reviews.json")))
         .mount(server)
         .await;
+    for (name, body) in [
+        ("check-runs", fixture(pr, "checks.json")),
+        ("status", json!({ "statuses": [] })),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/{owner}/{repo}/commits/head/{name}")))
+            .and(query_param("page", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(server)
+            .await;
+    }
 }
 
 /// A store and a configuration in a temporary directory, with GitHub at

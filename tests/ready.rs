@@ -24,14 +24,14 @@ fn thread(id: u64, resolved: bool) -> Value {
             }] } })
 }
 
-/// Codex found nothing in the head, Sourcery found something; `coderabbit`
-/// took part, but its adapter does not say how its results look.
+/// Codex found nothing in the head, Sourcery found something; `plain` took
+/// part, but its adapter does not say how its results look.
 fn comments() -> Value {
     json!([
         { "id": 12, "user": { "login": "chatgpt-codex-connector[bot]" },
           "body": "Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `abc123d`",
           "html_url": url(12), "created_at": "2026-12-11T12:30:00Z" },
-        { "id": 13, "user": { "login": "coderabbitai[bot]" }, "body": "summary",
+        { "id": 13, "user": { "login": "plain[bot]" }, "body": "summary",
           "html_url": url(13), "created_at": "2026-12-11T12:31:00Z" },
     ])
 }
@@ -128,6 +128,7 @@ fn rlp(setup: &Setup, args: &[&str]) -> Command {
 async fn ready_when_every_bot_is_done() {
     let server = serve(Pull::default()).await;
     let setup = Setup::new(&server.uri());
+    setup.configure("bots.plain = { logins = [\"plain[bot]\"] }\n");
     // A bot needs at least one result, even with a streak of 0.
     let args = ["ready", "octo/repo#7", "--clean-streak", "sourcery=0"];
     let text = setup.run(&args).await.unwrap();
@@ -202,7 +203,7 @@ async fn follows_the_configuration() {
     let server = serve(Pull::default()).await;
     let setup = Setup::new(&server.uri());
     setup.configure(
-        "bots.coderabbit.ready = { required = true }\n\
+        "bots.plain = { logins = [\"plain[bot]\"], ready = { required = true } }\n\
          bots.codex.ready = { required = false }\n\
          bots.sourcery.ready = { clean_streak = 2 }\n",
     );
@@ -215,7 +216,7 @@ async fn follows_the_configuration() {
             "ready": false,
             "head": HEAD,
             "bots": [
-                { "bot": "coderabbit", "ready": false, "state": "unknown", "passes": 0,
+                { "bot": "plain", "ready": false, "state": "unknown", "passes": 0,
                   "needed": 1, "url": null, "waived": false },
                 { "bot": "sourcery", "ready": false, "state": "findings", "passes": 1,
                   "needed": 2, "url": url(22), "waived": false },

@@ -128,6 +128,11 @@ too large); it is
 `waiting` while there is none, and `unknown` for a bot whose adapter does not
 describe its results. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
+Some bots report their results only in a check run; GitHub lists the latest
+run of a check for a commit, so such a bot has at most one result per head.
+If the token may not read checks, `status` and `request` warn on stderr and go
+on without these results; `ready` and `watch` need the checks and fail.
+All built-in bots have their results described.
 
 `request` asks every bot that took part or has `ready.required = true`, or the
 bots given with `--bot`, the way `[bots.<name>.request]` says. It skips a bot that reviews every push by
@@ -208,9 +213,9 @@ key by key:
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
    set `bots` and `replies`, and of a bot neither `enabled`, `logins`,
-   `outcome`, `ready` nor `request`. So a repository can't choose the command
-   that prints your token, what `request` writes, or when `ready` counts a
-   bot as done.
+   `outcome`, `took_part`, `ready` nor `request`. So a repository can't
+   choose the command that prints your token, what `request` writes, or when
+   `ready` counts a bot as done.
 
 ```toml
 [forge.github]
@@ -268,6 +273,9 @@ enabled = false
 
 [bots.my-reviewer]
 logins = ["my-reviewer[bot]"]
+# Only for an app that also comments for other reasons: the comments and
+# reviews that show that it reviews the pull request. Default: all.
+took_part = { body_regex = "<!-- my-review -->" }
 [bots.my-reviewer.issue_comments]
 # Comments of the bot that match are no findings.
 not_finding = { any = [{ body_regex = "^## Summary" }] }
@@ -286,12 +294,22 @@ item = '(?m)^- `(?P<path>[^`:]+):(?P<line>\d+)` (?P<text>.+)$'
 # How the bot reports a result, for `status`. The first matching rule
 # decides. `state` is clean, findings, quota, error or declined. The group `commit` of
 # the optional `commit` pattern names the reviewed commit; without it, a
-# review counts for the commit it was made on.
+# review counts for the commit it was made on. `in` is reviews,
+# issue_comments or checks: the completed check runs of the bot's app, as
+# text with the name, the title and the summary on one line each. A result
+# with `fallback = true` only counts while the bot has no other `clean` or
+# `findings` for the head.
 [[bots.my-reviewer.outcome]]
 in = "issue_comments"
 when = { body_regex = "No issues found" }
 state = "clean"
 commit = 'Reviewed commit: (?P<commit>[0-9a-f]+)'
+
+[[bots.my-reviewer.outcome]]
+in = "checks"
+when = { body_regex = '^My Review\nFinished' }
+state = "clean"
+fallback = true
 
 # How `request` asks the bot for a review. mode is auto (default: it reviews
 # every push by itself), off, comment, reviewer or label.

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use common::serve_fixture;
-use review_loop::bots::{Bots, CommentKind, Place};
+use review_loop::bots::{Bots, CommentKind, Place, ReportedIn};
 use review_loop::config::{Config, UserFile};
 use review_loop::forge::Forge;
 use review_loop::forge::github::GitHub;
@@ -29,7 +29,7 @@ struct Source {
     findings: Vec<u64>,
     #[serde(default)]
     parts: BTreeMap<String, usize>,
-    /// The comments and reviews that report a result, with its state.
+    /// The comments, reviews and checks that report a result, with its state.
     #[serde(default)]
     results: BTreeMap<String, String>,
 }
@@ -77,7 +77,7 @@ async fn adapters_read_real_comments() {
                 if !found.is_empty() {
                     parts.insert(comment.id.to_string(), found.len());
                 }
-                if let Some(verdict) = spec.verdict(Place::IssueComments, &comment.body) {
+                if let Some(verdict) = spec.verdict(ReportedIn::IssueComments, &comment.body) {
                     results.insert(comment.id.to_string(), verdict.state.as_str().to_owned());
                 }
             }
@@ -88,9 +88,17 @@ async fn adapters_read_real_comments() {
                 if !found.is_empty() {
                     parts.insert(review.id.to_string(), found.len());
                 }
-                if let Some(verdict) = spec.verdict(Place::Reviews, &review.body) {
+                if let Some(verdict) = spec.verdict(ReportedIn::Reviews, &review.body) {
                     results.insert(review.id.to_string(), verdict.state.as_str().to_owned());
                 }
+            }
+        }
+        for check in github.checks(&pr, "head").await.unwrap() {
+            let report = check.report.unwrap();
+            if let Some((_, spec)) = identify(report.author.as_deref())
+                && let Some(verdict) = spec.verdict(ReportedIn::Checks, &report.body)
+            {
+                results.insert(report.id.to_string(), verdict.state.as_str().to_owned());
             }
         }
 

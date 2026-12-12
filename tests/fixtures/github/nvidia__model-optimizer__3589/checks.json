@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 142955729813,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/NVIDIA/Model-Optimizer/runs/142955729813",
+      "completed_at": "2026-12-01T20:17:43Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Finished",
+        "summary": "Result: Success - Review completed\nRun ID: `cbc245f3-0962-445d-9368-cc80ce48005f`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/NVIDIA/Model-Optimizer/pull/3589?scope=ghh_OusAJGA4HG8ljoOV0wJvVx8NmnZIjc2DdjmxOu0xZWA)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Completed | 11s 316ms |\n| Prepare repository workspace | Completed | 193ms |\n| Run analysis checks | Completed | 1m 34s 83ms |\n| Generate review feedback | Completed | 4m 29s 412ms |\n| Publish review results | Completed | 24s 409ms |\n| Time taken | | 6m 39s 622ms |\n| Recorded elapsed | | 6m 40s 983ms |\n\nRecorded elapsed is measured from the earliest recorded dispatch or receipt of this review request until this status was prepared. It includes earlier attempts and waits, but excludes time before that point and delivery of this update."
+      }
+    }
+  ]
+}

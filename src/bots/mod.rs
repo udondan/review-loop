@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 pub use condition::{Condition, Pattern};
-pub use outcome::{Outcome, State, Verdict};
+pub use outcome::{Outcome, ReportedIn, State, Verdict};
 pub use request::Request;
 pub use split::{Groups, Item, Part, Place, Split};
 
@@ -41,12 +41,16 @@ pub struct BotSpec {
     /// The logins the bot posts with. `[bot]` at the end is optional: the
     /// GraphQL API leaves it out.
     pub logins: Vec<String>,
+    /// The comments and reviews that show that the bot reviews the pull
+    /// request, for an app that also comments for other reasons. A comment
+    /// that reports a result always does. Default: every comment.
+    pub took_part: Option<Condition>,
     #[serde(default)]
     pub issue_comments: IssueComments,
     /// Comments with several findings and how to take them apart.
     #[serde(default)]
     pub split: Vec<Split>,
-    /// The comments and reviews that report what a review came to.
+    /// The comments, reviews and checks that report what a review came to.
     #[serde(default)]
     pub outcome: Vec<Outcome>,
     /// How `rlp request` asks the bot for a review.
@@ -121,7 +125,8 @@ pub enum CommentKind {
 }
 
 impl BotSpec {
-    fn has_login(&self, login: &str) -> bool {
+    /// Whether the bot posts as `login`.
+    pub fn has_login(&self, login: &str) -> bool {
         let login = strip_bot_suffix(login);
         self.logins
             .iter()
@@ -144,8 +149,14 @@ impl BotSpec {
             .collect()
     }
 
-    /// The result of a review that a comment or review at `place` reports.
-    pub fn verdict(&self, place: Place, body: &str) -> Option<Verdict> {
+    /// Whether a comment or review shows that the bot reviews the pull
+    /// request.
+    pub fn takes_part(&self, body: &str) -> bool {
+        self.took_part.as_ref().is_none_or(|c| c.matches(body))
+    }
+
+    /// The result of a review that a comment, review or check reports.
+    pub fn verdict(&self, place: ReportedIn, body: &str) -> Option<Verdict> {
         self.outcome.iter().find_map(|rule| rule.read(place, body))
     }
 }

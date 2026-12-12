@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 148664943738,
+      "name": "Claude Code Review",
+      "status": "completed",
+      "conclusion": "neutral",
+      "html_url": "https://github.com/tempoxyz/wallet-cli/runs/148664943738",
+      "completed_at": "2026-12-09T21:11:25Z",
+      "app": {
+        "slug": "claude"
+      },
+      "output": {
+        "title": "Code review found no new issues (1 earlier finding still open)",
+        "summary": "No new issues found in this review. Still open from earlier code reviews: 1 finding. See the existing review comments.\n\nThis pull request changes so many files that the review planned its work from the changed folders, not from the full list of files, and may have looked less closely at some files. Pull requests that change fewer than 300 files avoid this."
+      }
+    }
+  ]
+}

@@ -6,7 +6,8 @@
 # what it covers. `findings` lists the comments of bots on the conversation
 # that are findings; every other comment of a known bot there is not.
 # `parts` counts the findings in each review or comment that holds several.
-# `results` gives the state of each review or comment that reports a result.
+# `results` gives the state of each review, comment or check that reports a
+# result.
 
 [[pr]]
 pr = "udondan/fritz#241"
@@ -18,7 +19,7 @@ results = { "6298563233" = "findings", "6298573995" = "findings", "6298774275" =
 pr = "udondan/goproxy-gh-pages#1"
 bots = ["codex"]
 purpose = "many threads over several rounds"
-results = { "5838200943" = "findings", "5838371173" = "findings", "5838498717" = "findings", "5838649751" = "findings", "5838864699" = "findings", "5839159274" = "findings", "6762887319" = "clean", "6762975170" = "clean", "6763345215" = "clean", "6763458173" = "clean", "6763547955" = "clean" }
+results = { "5838200943" = "findings", "5838308481" = "quota", "5838371173" = "findings", "5838498717" = "findings", "5838649751" = "findings", "5838864699" = "findings", "5839159274" = "findings", "6762887319" = "clean", "6762975170" = "clean", "6763345215" = "clean", "6763458173" = "clean", "6763547955" = "clean" }
 
 [[pr]]
 pr = "udondan/fritz#239"
@@ -30,18 +31,19 @@ results = { "6294652592" = "findings", "6294666065" = "findings", "6294908417" =
 pr = "edwardtfn/NSPanel-Easy#932"
 bots = ["sourcery"]
 purpose = "threads and an approving review"
-results = { "6238538142" = "findings" }
+results = { "148063635915" = "declined", "6238538142" = "findings" }
 
 [[pr]]
 pr = "edwardtfn/NSPanel-Easy#933"
 bots = ["coderabbit"]
 purpose = "review skipped"
-results = { "6238495324" = "clean" }
+results = { "148063635915" = "declined", "6238495324" = "clean" }
 
 [[pr]]
 pr = "udondan/cdk-athena#92"
 bots = ["coderabbit"]
 purpose = "older format with findings in the review body"
+results = { "1977699396" = "findings", "1980762120" = "findings" }
 
 [[pr]]
 pr = "AgentWorkforce/relay#2336"
@@ -53,73 +55,78 @@ findings = [
   7400174310,
 ]
 parts = { "6141102263" = 2, "6141229244" = 2, "6141531749" = 1, "6142756263" = 1, "7372452852" = 6, "7375719653" = 12, "7379892004" = 12, "7385876175" = 10, "7394076282" = 11, "7396483421" = 21, "7400174310" = 15 }
-results = { "6131274731" = "findings" }
+results = { "145445641909" = "clean", "145445747147" = "clean", "6131274731" = "findings", "6138444908" = "findings", "6140231523" = "findings", "6141102263" = "findings", "6141229244" = "findings", "6141531749" = "findings", "6142262075" = "findings", "6142756263" = "findings", "6143174000" = "findings" }
 
 [[pr]]
 pr = "folo-rs/folo#1025"
 bots = ["copilot"]
 purpose = "threads over several rounds, overview"
 parts = { "6185347888" = 2 }
+results = { "6178541161" = "findings", "6185116431" = "findings", "6185347888" = "findings", "6185625985" = "findings", "6189468374" = "findings", "6189900827" = "findings", "6190296042" = "clean", "6202034295" = "findings" }
 
 [[pr]]
 pr = "udondan/boarding-gate#50"
 bots = ["copilot"]
 purpose = "quota error"
-results = { "6578653044" = "clean" }
+results = { "5737383313" = "quota", "6578653044" = "clean" }
 
 [[pr]]
 pr = "udondan/avanti#269"
 bots = ["gemini"]
 purpose = "threads over several rounds, summary"
-results = { "4499720919" = "findings", "4710759456" = "clean", "4710796911" = "clean", "4710890910" = "clean", "4710961212" = "clean", "4711177034" = "clean" }
+results = { "4499686165" = "findings", "4499720919" = "findings", "4499765266" = "findings", "4499794978" = "findings", "4499845539" = "findings", "4499886024" = "findings", "4499919911" = "findings", "4499959602" = "clean", "4499980166" = "clean", "4710759456" = "clean", "4710796911" = "clean", "4710890910" = "clean", "4710961212" = "clean", "4711177034" = "clean" }
 
 [[pr]]
 pr = "udondan/cdk-ec2-key-pair#1454"
 bots = ["gemini"]
 purpose = "summary and quota warning"
-results = { "4716537919" = "clean", "4716572333" = "quota", "4716588499" = "clean" }
+results = { "4504487997" = "clean", "4504498061" = "clean", "4504547938" = "clean", "4504563139" = "clean", "4504575277" = "clean", "4504586639" = "clean", "4504599998" = "clean", "4716537919" = "clean", "4716572333" = "quota", "4716588499" = "clean" }
 
 [[pr]]
 pr = "tempoxyz/wallet-cli#364"
 bots = ["claude"]
 purpose = "threads with severity, findings in the review body"
 parts = { "6247519716" = 1 }
-results = { "6247474165" = "findings", "6249476292" = "findings", "6250313077" = "findings", "6252177183" = "findings", "6253607673" = "findings", "6253801225" = "findings", "6253947496" = "findings", "6254013344" = "findings" }
+results = { "148664943738" = "clean", "6247474165" = "findings", "6249476292" = "findings", "6250313077" = "findings", "6252177183" = "findings", "6253607673" = "findings", "6253801225" = "findings", "6253947496" = "findings", "6254013344" = "findings" }
 
 [[pr]]
 pr = "NVIDIA/Model-Optimizer#3589"
 bots = ["claude"]
 purpose = "many reviews"
 parts = { "6081153654" = 1 }
+results = { "142955729813" = "clean", "6080947184" = "findings", "6081153654" = "findings", "6081578348" = "findings", "6082144179" = "findings", "6082301182" = "findings", "6082708194" = "findings", "6082921486" = "findings", "6083417145" = "findings" }
 
 [[pr]]
 pr = "ClickHouse/loom#1510"
 bots = ["cursor"]
 purpose = "threads over several rounds"
+results = { "146448425564" = "clean", "6069182805" = "quota", "7407854676" = "declined" }
 
 [[pr]]
 pr = "ComposioHQ/composio#5701"
 bots = ["cursor", "greptile"]
 purpose = "two bots on one pull request, summary"
+results = { "149481473856" = "clean", "149481572659" = "clean" }
 
 [[pr]]
 pr = "fullsend-ai/fullsend#10082"
 bots = ["qodo"]
 purpose = "threads and summary"
+results = { "7383812652" = "findings" }
 
 [[pr]]
 pr = "arkorlab/reactive-state#538"
 bots = ["cubic"]
 purpose = "threads and review summary"
 parts = { "6157699895" = 2, "6159732935" = 2, "6160611291" = 1, "6161346779" = 2, "6168320475" = 1 }
-results = { "6157605100" = "findings", "6157992109" = "findings", "6158304404" = "findings", "6158479585" = "findings", "6158725053" = "findings", "6159015936" = "findings", "6159374975" = "findings", "6159571721" = "findings", "7356360562" = "quota", "7356968101" = "quota", "7357436286" = "quota" }
+results = { "147490900990" = "clean", "147490952234" = "quota", "6157605100" = "findings", "6157699895" = "findings", "6157992109" = "findings", "6158304404" = "findings", "6158479585" = "findings", "6158725053" = "findings", "6158765608" = "findings", "6159015936" = "findings", "6159374975" = "findings", "6159571721" = "findings", "6159732935" = "findings", "6160611291" = "findings", "6161346779" = "findings", "6162252696" = "findings", "6167087668" = "findings", "6168320475" = "findings", "7356360562" = "quota", "7356968101" = "quota", "7357436286" = "quota", "7400416964" = "quota", "7413897578" = "quota" }
 
 [[pr]]
 pr = "jainal09/envdrift#1129"
 bots = ["cubic"]
 purpose = "review summary"
 parts = { "6139224094" = 2, "6142265113" = 5, "6143967316" = 2, "6145209577" = 1, "6145829824" = 1 }
-results = { "6139087450" = "findings" }
+results = { "143526092639" = "clean", "143542382354" = "clean", "6138920164" = "quota", "6139087450" = "findings", "6139224094" = "findings", "6141424562" = "findings", "6142265113" = "findings", "6143292463" = "findings", "6143967316" = "findings", "6144602952" = "findings", "6145209577" = "findings", "6145829824" = "findings" }
 
 [[pr]]
 pr = "udondan/fritz#249"
@@ -131,3 +138,69 @@ results = { "6311424645" = "declined", "7646518632" = "clean" }
 pr = "udondan/cfn-teleport#1544"
 bots = ["sourcery"]
 purpose = "an approval withdrawn after the limit of automatic reviews"
+
+[[pr]]
+pr = "stablyai/orca#65255"
+bots = ["coderabbit"]
+purpose = "a review without findings"
+results = { "150561793261" = "clean", "7647613652" = "clean" }
+
+[[pr]]
+pr = "stablyai/orca#65260"
+bots = ["coderabbit"]
+purpose = "a review with findings and its check"
+results = { "150561793261" = "clean", "6311769992" = "findings", "7647620307" = "clean" }
+
+[[pr]]
+pr = "aegra/aegra#814"
+bots = ["coderabbit", "greptile"]
+purpose = "checks: a review skipped for a bot's pull request, and a clean one"
+results = { "150562430509" = "clean", "150562435430" = "declined" }
+
+[[pr]]
+pr = "tracebloc/model-zoo#620"
+bots = ["cursor"]
+purpose = "checks: a clean review"
+results = { "148659913675" = "clean" }
+
+[[pr]]
+pr = "MindLink-ApS/bitsov-app#842"
+bots = ["cursor"]
+purpose = "checks: a review with findings"
+results = { "150558161776" = "findings", "6311357291" = "findings" }
+
+[[pr]]
+pr = "george-bonespirito/uncle-bob-best-practices-with-ia#46"
+bots = ["cursor"]
+purpose = "an automation of the app, without a review"
+
+[[pr]]
+pr = "Asymptote-Labs/agent-beacon#1771"
+bots = ["claude"]
+purpose = "checks: findings, and a review over the usage limit"
+parts = { "6311134859" = 1 }
+results = { "150559405216" = "findings", "6308322973" = "quota" }
+
+[[pr]]
+pr = "ReviewStage/vespin#12868"
+bots = ["qodo"]
+purpose = "a review without findings"
+results = { "150543975888" = "declined", "7426155857" = "clean" }
+
+[[pr]]
+pr = "EffortlessMetrics/perl-lsp-swarm#19725"
+bots = ["cubic"]
+purpose = "checks: a clean review"
+results = { "150495961282" = "clean", "150495976620" = "quota", "7644577054" = "quota" }
+
+[[pr]]
+pr = "ShubhamTiwari909/zentauri-ui#216"
+bots = ["cubic"]
+purpose = "checks: a clean review of the latest commits"
+results = { "150565857056" = "clean", "6311945660" = "quota" }
+
+[[pr]]
+pr = "elastic/elastic-otel-java#1365"
+bots = ["copilot"]
+purpose = "findings over several rounds"
+results = { "6214208523" = "findings", "6268664003" = "findings", "6308901469" = "findings", "6311943362" = "findings" }

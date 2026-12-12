@@ -1,0 +1,26 @@
+[
+  {
+    "id": "PRRT_kwDORpCz1s7DOYqh",
+    "isResolved": false,
+    "path": "src/cli/automations/automation-bot-create.ts",
+    "line": null,
+    "originalLine": 291,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897603322,
+          "author": {
+            "__typename": "Bot",
+            "login": "coderabbitai"
+          },
+          "body": "<!-- coderabbit-ai-generated:v1 -->\n\n**<picture><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/amber-16.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Minor** · **Functional Correctness** · **Quick win**\n\n**Reject values that underflow to zero.**\n\n`--missed-run-grace-minutes=-1e-324` now passes this parser and sends zero instead of failing. The same issue affects `src/cli/automations/automations.ts:167,220`. The previous parser rejected this input.\n\nA Node 24.24.0 probe converted `-1e-324` to `-0`, which passes the new check and serializes as `0`. Validate the input without losing its sign or fractional value, while keeping valid zero accepted.\n\n<!-- fingerprinting:phantom:triton:okapi -->\n\n<!-- cr-indicator-types:potential_issue -->\n\n<!-- cr-comment:v1:0c31474b4d67f57919714c88 -->\n\n<!-- This is an auto-generated comment by CodeRabbit -->",
+          "url": "https://github.com/stablyai/orca/pull/65260#discussion_r4897603322",
+          "createdAt": "2026-12-12T07:50:49Z",
+          "originalCommit": {
+            "oid": "edbdd142455b8d2c3b2c11730bcfd1596018aebe"
+          }
+        }
+      ]
+    }
+  }
+]

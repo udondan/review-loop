@@ -15,3 +15,46 @@ in = "reviews"
 when = { body_regex = "<!-- ccr-overview" }
 section = '(?s)previously missed issues?</strong></summary>(?P<body>.*?\n</details>)\n</details>'
 item = '(?s)<summary>(?:[^\n]*</picture>)? *(?P<title>[^<\n]+)</summary>\s*`(?P<path>[^`:]+):(?P<line>\d+)`\s*(?P<text>.*?)\s*</details>'
+
+# What a review came to.
+[[outcome]]
+in = "reviews"
+when = { body_regex = '<strong>[1-9]\d* (?:open issue|previously missed issue)' }
+state = "findings"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = '\*\*No open issues\*\*' }
+state = "clean"
+
+# The older format.
+[[outcome]]
+in = "reviews"
+when = { body_regex = 'generated no (?:new )?comments' }
+state = "clean"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = 'generated [1-9]\d* comments?' }
+state = "findings"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = 'insufficient remaining quota' }
+state = "quota"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = 'Copilot encountered an error and was unable to review' }
+state = "error"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = 'Copilot wasn.t able to review any files' }
+state = "declined"
+
+# How `rlp request` asks for a review. Copilot reviews a push by itself only
+# if the repository is set up for it.
+[request]
+mode = "reviewer"
+reviewer = "copilot-pull-request-reviewer[bot]"

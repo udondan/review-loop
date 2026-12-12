@@ -1,0 +1,14 @@
+[
+  {
+    "id": 6269118287,
+    "user": {
+      "login": "cursor[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- BUGBOT_REVIEW -->\n✅ Bugbot reviewed your changes and found no new issues!\n\n_Comment `@cursor review` or `bugbot run` to trigger another review on this PR_\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit eb5dc39bc04de9283cc16d5e9bc3ea281031e978. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>",
+    "state": "COMMENTED",
+    "commit_id": "eb5dc39bc04de9283cc16d5e9bc3ea281031e978",
+    "html_url": "https://github.com/tracebloc/model-zoo/pull/620#pullrequestreview-6269118287",
+    "submitted_at": "2026-12-09T20:58:03Z"
+  }
+]

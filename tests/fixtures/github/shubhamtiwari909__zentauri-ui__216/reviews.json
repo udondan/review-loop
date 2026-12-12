@@ -1,0 +1,26 @@
+[
+  {
+    "id": 6311945660,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "type": "Bot"
+    },
+    "body": "Copilot was unable to review this pull request because the user who requested the review has insufficient remaining quota. Try requesting a review at a lower effort level.",
+    "state": "COMMENTED",
+    "commit_id": "d9fb12b7b6d325c55cd3ed8adb433686cabf2dc3",
+    "html_url": "https://github.com/ShubhamTiwari909/zentauri-ui/pull/216#pullrequestreview-6311945660",
+    "submitted_at": "2026-12-12T08:30:10Z"
+  },
+  {
+    "id": 6311959185,
+    "user": {
+      "login": "cubic-dev-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- cubic:review-summary:start -->\n**All reported issues were addressed** across 30 files\n<!-- cubic:review-summary:end -->\n\n<sub>Reply with feedback, questions, or to request a fix.<br /><br />[View guided diff](https://www.cubic.dev/pr/ShubhamTiwari909/zentauri-ui/pull/216?utm_source=github&utm_medium=review_footer) | [Turn on auto-fix](https://www.cubic.dev/action/auto-fix/pr/ShubhamTiwari909/zentauri-ui/216?returnTo=https%3A%2F%2Fgithub.com%2FShubhamTiwari909%2Fzentauri-ui%2Fpull%2F216) | [Re-trigger cubic](https://www.cubic.dev/action/re-review/pr/ShubhamTiwari909/zentauri-ui/216/ai_pr_review_github_delivery_70dc65b7711fda1c1e043c3bbddb5d05fdaf06af6ee46da7410faadc64ee9058?returnTo=https%3A%2F%2Fgithub.com%2FShubhamTiwari909%2Fzentauri-ui%2Fpull%2F216)</sub>\n\n<!-- cubic:review-post:ai_pr_review_github_delivery_70dc65b7711fda1c1e043c3bbddb5d05fdaf06af6ee46da7410faadc64ee9058:d9fb12b7b6d325c55cd3ed8adb433686cabf2dc3:9d11dcf3-30e2-59cd-9c17-61aeda95b691 -->",
+    "state": "COMMENTED",
+    "commit_id": "d9fb12b7b6d325c55cd3ed8adb433686cabf2dc3",
+    "html_url": "https://github.com/ShubhamTiwari909/zentauri-ui/pull/216#pullrequestreview-6311959185",
+    "submitted_at": "2026-12-12T08:33:36Z"
+  }
+]

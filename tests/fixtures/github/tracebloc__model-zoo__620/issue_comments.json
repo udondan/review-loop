@@ -1,0 +1,13 @@
+[
+  {
+    "id": 7565613187,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "bugbot run",
+    "html_url": "https://github.com/tracebloc/model-zoo/pull/620#issuecomment-7565613187",
+    "created_at": "2026-12-09T20:57:50Z",
+    "updated_at": "2026-12-09T20:57:50Z"
+  }
+]

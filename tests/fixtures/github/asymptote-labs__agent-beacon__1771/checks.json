@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 150559405216,
+      "name": "Claude Code Review",
+      "status": "completed",
+      "conclusion": "neutral",
+      "html_url": "https://github.com/Asymptote-Labs/agent-beacon/runs/150559405216",
+      "completed_at": "2026-12-12T08:26:11Z",
+      "app": {
+        "slug": "claude"
+      },
+      "output": {
+        "title": "Code review found 1 important issue",
+        "summary": "Found 3 candidates, confirmed 1. See review comments for details. 1 optional suggestion (a nit or a note on pre-existing code) was found and not posted."
+      }
+    }
+  ]
+}

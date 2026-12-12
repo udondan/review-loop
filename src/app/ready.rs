@@ -79,7 +79,6 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let specs = &ctx.config.bots;
     known(specs, options.names())?;
     let snapshot = Snapshot::read(ctx).await?;
-    let checks = ctx.forge.checks(ctx.pr, &snapshot.pull.head).await?;
     let status = summarize(specs, &snapshot);
     let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
 
@@ -152,7 +151,9 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             }
         })
         .collect();
-    let checks: Vec<Check> = checks
+    // Without the checks, nothing is ready.
+    let checks: Vec<Check> = snapshot
+        .checks?
         .into_iter()
         .filter(|c| c.state != CheckState::Success)
         .collect();

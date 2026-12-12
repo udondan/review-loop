@@ -2,7 +2,7 @@
 """Record the pull requests of tests/fixtures/sources.toml as test fixtures.
 
 Reads with the GitHub CLI (`gh api`) and writes, per pull request, the review
-threads, the conversation comments and the reviews to
+threads, the conversation comments, the reviews and the checks of the bots to
 tests/fixtures/github/<owner>__<repo>__<number>/. Only the fields rlp reads are
 kept, and only enough of a long pull request to cover its cases: of every
 bot, the first PER_BOT threads it started, comments and reviews with a body;
@@ -86,6 +86,48 @@ def threads(owner, repo, number):
         if not page["pageInfo"]["hasNextPage"]:
             return nodes
         after = page["pageInfo"]["endCursor"]
+
+
+def check_runs(owner, repo, number, bots):
+    """The check runs the apps in bots made for the head of a pull request."""
+    sha = gh("api", f"repos/{owner}/{repo}/pulls/{number}")["head"]["sha"]
+    runs = []
+    page = 1
+    while True:
+        batch = gh(
+            "api",
+            f"repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=100&page={page}",
+        )["check_runs"]
+        runs.extend(batch)
+        if len(batch) < 100:
+            break
+        page += 1
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "status": r["status"],
+            "conclusion": r["conclusion"],
+            "html_url": r["html_url"],
+            "completed_at": r["completed_at"],
+            "app": {"slug": r["app"]["slug"]},
+            "output": {
+                "title": r["output"]["title"],
+                "summary": r["output"]["summary"],
+            },
+        }
+        for r in runs
+        if r["app"] and r["app"]["slug"] in bots
+    ]
+
+
+def bot_logins():
+    """The logins of the built-in bots, without the [bot] at the end."""
+    logins = set()
+    for file in (ROOT / "src" / "bots" / "defaults").glob("*.toml"):
+        spec = tomllib.loads(file.read_text("utf-8"))
+        logins.update(login.removesuffix("[bot]") for login in spec["logins"])
+    return logins
 
 
 class Anonymizer:
@@ -210,6 +252,7 @@ def record(spec):
             "body": anon.text(c["body"] or ""),
             "html_url": c["html_url"],
             "created_at": c["created_at"],
+            "updated_at": c["updated_at"],
         }
         for c in raw_comments
     ]
@@ -225,6 +268,10 @@ def record(spec):
         }
         for r in raw_reviews
     ]
+    out_checks = check_runs(owner, repo, number, bot_logins())
+    for check in out_checks:
+        for key, text in check["output"].items():
+            check["output"][key] = anon.text(text or "")
 
     target = FIXTURES / "github" / f"{owner}__{repo}__{number}".lower()
     target.mkdir(parents=True, exist_ok=True)
@@ -232,12 +279,13 @@ def record(spec):
         ("threads.json", out_threads),
         ("issue_comments.json", out_comments),
         ("reviews.json", out_reviews),
+        ("checks.json", {"check_runs": out_checks}),
     ]:
         text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
         (target / name).write_text(text, encoding="utf-8")
     print(
         f"{spec}: {len(out_threads)} threads, {len(out_comments)} comments, "
-        f"{len(out_reviews)} reviews"
+        f"{len(out_reviews)} reviews, {len(out_checks)} checks"
     )
 
 

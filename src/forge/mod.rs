@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::pr_ref::PrRef;
 
 /// A comment on a pull request: in a review thread or on the conversation.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
     pub id: u64,
     /// The login of the author; `None` for a deleted account.
@@ -20,6 +20,8 @@ pub struct Comment {
     pub body: String,
     pub url: String,
     pub created_at: Timestamp,
+    /// When its text was last changed, as far as the service tells.
+    pub updated_at: Timestamp,
     /// The commit a review comment was made on.
     pub commit: Option<String>,
 }
@@ -58,6 +60,10 @@ pub struct Check {
     pub name: String,
     pub state: CheckState,
     pub url: Option<String>,
+    /// What a completed check run says, as a comment of its app on the
+    /// commit: the name, the title and the summary, on one line each.
+    #[serde(skip)]
+    pub report: Option<Comment>,
 }
 
 /// Whether a check passed.
@@ -80,6 +86,18 @@ impl CheckState {
     }
 }
 
+/// The token may not do what was asked.
+#[derive(Debug)]
+pub struct Forbidden(pub String);
+
+impl std::fmt::Display for Forbidden {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Forbidden {}
+
 /// What `rlp` reads from and writes to a pull request.
 pub trait Forge {
     /// The login of the user the token belongs to.
@@ -88,7 +106,8 @@ pub trait Forge {
     fn pull(&self, pr: &PrRef) -> impl Future<Output = Result<Pull>>;
     /// When the commit `sha` of the pull request was committed.
     fn commit_time(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Timestamp>>;
-    /// The latest check runs and commit statuses of the commit `sha`.
+    /// The latest check runs and commit statuses of the commit `sha`; fails
+    /// with `Forbidden` if the token may not read them.
     fn checks(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<Check>>>;
     /// Every review thread of the pull request.
     fn review_threads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Thread>>>;

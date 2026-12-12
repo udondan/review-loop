@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 150561793261,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/stablyai/orca/runs/150561793261",
+      "completed_at": "2026-12-12T08:29:15Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Finished",
+        "summary": "Result: Success - Review completed\nRun ID: `956960e6-69d3-4f96-87c0-a4dc5199abd9`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/stablyai/orca/pull/65255?scope=ghh_OusAJGA4HG8ljoOV0wJvVx8NmnZIjc2DdjmxOu0xZWA)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Completed | 51s 929ms |\n| Prepare repository workspace | Completed | 297ms |\n| Run analysis checks | Completed | 39s 695ms |\n| Generate review feedback | Completed | 2m 34s 28ms |\n| Publish review results | Completed | 3s 286ms |\n| Time taken | | 4m 9s 422ms |\n| Recorded elapsed | | 4m 10s 403ms |"
+      }
+    }
+  ]
+}

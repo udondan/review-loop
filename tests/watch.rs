@@ -411,6 +411,44 @@ async fn answers_repeats_and_asks_for_reviews() {
     assert_eq!(entries.last().unwrap().rule.as_deref(), Some("else"));
 }
 
+/// `watch` can't tell what is done without the checks, so it asks no bot.
+#[tokio::test]
+async fn asks_no_bot_if_the_token_may_not_read_checks() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/repo/commits/{HEAD}/check-runs")))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let pull = Pull {
+        comments: json!([]),
+        ..Pull::default()
+    };
+    serve(&server, pull).await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "watch",
+        "octo/repo#7",
+        "--bot",
+        "codex",
+        "--request",
+        "--timeout",
+        "0",
+    ];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.is_err());
+    assert!(
+        text.contains("ERROR GitHub refused to read the checks"),
+        "{text}"
+    );
+}
+
 /// A thread that can't be resolved is answered once; `watch` waits between
 /// polls only until the time is up.
 #[tokio::test]

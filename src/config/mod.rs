@@ -175,7 +175,14 @@ impl Config {
 
 /// The keys of a bot that only you can set: who the bot is, how its results
 /// look, whether `ready` waits for it and what `request` writes.
-const TRUSTED_BOT_KEYS: [&str; 5] = ["enabled", "logins", "outcome", "ready", "request"];
+const TRUSTED_BOT_KEYS: [&str; 6] = [
+    "enabled",
+    "logins",
+    "outcome",
+    "ready",
+    "request",
+    "took_part",
+];
 
 /// The first bot and key of it that the configuration sets, of
 /// [`TRUSTED_BOT_KEYS`].
@@ -380,6 +387,7 @@ mod tests {
             "enabled = false",
             "logins = []",
             "outcome = []",
+            "took_part = { body_regex = \"x\" }",
             "ready = {}",
         ] {
             write(dir.path(), REPO_FILE, &format!("bots.codex.{key}"));

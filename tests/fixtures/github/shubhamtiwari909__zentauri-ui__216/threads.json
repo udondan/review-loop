@@ -1,0 +1,98 @@
+[
+  {
+    "id": "PRRT_kwDOR9_MRc7DOvAd",
+    "isResolved": true,
+    "path": "packages/components/src/ui/release-beacon/types.ts",
+    "line": 6,
+    "originalLine": 6,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897750264,
+          "author": {
+            "__typename": "Bot",
+            "login": "cubic-dev-ai"
+          },
+          "body": "<!-- cubic:v=72da238b-0988-4457-8524-dabd55cf9403 -->\n<!-- cubic:review-run=9d11dcf3-30e2-59cd-9c17-61aeda95b691 -->\n<!-- metadata:{\"confidence\":10} -->\nP2: The generated animated API metadata loses the `appearance` and `size` variant options and defaults because `ReleaseBeaconAnimatedProps` inherits them indirectly. Make prop generation follow inherited `VariantProps` definitions, or reference the beacon variants directly from the animated props type.\n\n(Based on your team's feedback about merging referenced `VariantProps` definitions.) [7ab2ee7d-0817-421c-9220-39dd2b0a8867].\n\n<details>\n<summary>Prompt for AI agents</summary>\n\n```text\nCheck if this issue is valid — if so, understand the root cause and fix it. When an issue isn't valid or won't be fixed in this PR, reply in its thread with the reason and then resolve the thread. At packages/components/src/ui/release-beacon/types.ts, line 6:\n\n<comment>The generated animated API metadata loses the `appearance` and `size` variant options and defaults because `ReleaseBeaconAnimatedProps` inherits them indirectly. Make prop generation follow inherited `VariantProps` definitions, or reference the beacon variants directly from the animated props type.\n\n(Based on your team's feedback about merging referenced `VariantProps` definitions.) [7ab2ee7d-0817-421c-9220-39dd2b0a8867].</comment>\n\n<file context>\n@@ -0,0 +1,26 @@\n+\n+import type { releaseBeaconVariants } from \"./variants\";\n+\n+export interface ReleaseBeaconProps extends Omit<\n+  ComponentPropsWithRef<\"div\">,\n+  \"children\" | \"title\"\n</file context>\n```\n\n</details>",
+          "url": "https://github.com/ShubhamTiwari909/zentauri-ui/pull/216#discussion_r4897750264",
+          "createdAt": "2026-12-12T08:33:36Z",
+          "originalCommit": {
+            "oid": "d9fb12b7b6d325c55cd3ed8adb433686cabf2dc3"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOR9_MRc7DOvAj",
+    "isResolved": true,
+    "path": "apps/component-library/content/seo/preview/components/release-beacon.json",
+    "line": 27,
+    "originalLine": 27,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897750270,
+          "author": {
+            "__typename": "Bot",
+            "login": "cubic-dev-ai"
+          },
+          "body": "<!-- cubic:v=58e51341-2045-4e21-bf97-144a3a75bc50 -->\n<!-- cubic:review-run=9d11dcf3-30e2-59cd-9c17-61aeda95b691 -->\n<!-- metadata:{\"confidence\":7} -->\nP2: The `useCases` bullets never render: the renderer only shows them for an empty-body section whose heading is \"Common use cases\", and this file has none. Add that heading to `headings.h2` and add a matching `{ \"heading\": \"Common use cases\", \"body\": \"\" }` row to `sections`, or the two bullets are dead data.\n\n<details>\n<summary>Prompt for AI agents</summary>\n\n```text\nCheck if this issue is valid — if so, understand the root cause and fix it. When an issue isn't valid or won't be fixed in this PR, reply in its thread with the reason and then resolve the thread. At apps/component-library/content/seo/preview/components/release-beacon.json, line 27:\n\n<comment>The `useCases` bullets never render: the renderer only shows them for an empty-body section whose heading is \"Common use cases\", and this file has none. Add that heading to `headings.h2` and add a matching `{ \"heading\": \"Common use cases\", \"body\": \"\" }` row to `sections`, or the two bullets are dead data.</comment>\n\n<file context>\n@@ -0,0 +1,47 @@\n+    \"h2\": [\"Deployment confirmation\", \"FAQ\"]\n+  },\n+  \"intro\": \"Show when a release finishes and where it was deployed. Add a Live label when the release is serving traffic.\",\n+  \"useCases\": [\n+    \"Confirm a deployment in a release dashboard.\",\n+    \"Show the version running in a preview environment.\"\n</file context>\n```\n\n</details>\n\n✅ Addressed in [`55eefaf`](https://github.com/ShubhamTiwari909/zentauri-ui/commit/55eefafebb75241814e5f3a7efe40f01772bfcc3)",
+          "url": "https://github.com/ShubhamTiwari909/zentauri-ui/pull/216#discussion_r4897750270",
+          "createdAt": "2026-12-12T08:33:36Z",
+          "originalCommit": {
+            "oid": "d9fb12b7b6d325c55cd3ed8adb433686cabf2dc3"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOR9_MRc7DOvAn",
+    "isResolved": true,
+    "path": "packages/components/src/ui/release-beacon/release-beacon.test.tsx",
+    "line": 5,
+    "originalLine": 5,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897750275,
+          "author": {
+            "__typename": "Bot",
+            "login": "cubic-dev-ai"
+          },
+          "body": "<!-- cubic:v=db1a60ea-c02d-4c0d-9d93-adaddd806ade -->\n<!-- cubic:review-run=9d11dcf3-30e2-59cd-9c17-61aeda95b691 -->\n<!-- metadata:{\"confidence\":6} -->\nP2: The animated variant's reveal and reduced-motion behavior has no test here. The global `matchMedia` mock always reports matches, so the reduced-motion branch can't run in this file. Add a reduced-motion test in a separate file, following `bento-grid.reduced-motion.test.tsx`, that asserts the reduced-motion output.\n\n<details>\n<summary>Prompt for AI agents</summary>\n\n```text\nCheck if this issue is valid — if so, understand the root cause and fix it. When an issue isn't valid or won't be fixed in this PR, reply in its thread with the reason and then resolve the thread. At packages/components/src/ui/release-beacon/release-beacon.test.tsx, line 5:\n\n<comment>The animated variant's reveal and reduced-motion behavior has no test here. The global `matchMedia` mock always reports matches, so the reduced-motion branch can't run in this file. Add a reduced-motion test in a separate file, following `bento-grid.reduced-motion.test.tsx`, that asserts the reduced-motion output.</comment>\n\n<file context>\n@@ -0,0 +1,81 @@\n+import { createRef } from \"react\";\n+import { describe, expect, it } from \"vitest\";\n+\n+import { ReleaseBeaconAnimated } from \"./animated\";\n+import { ReleaseBeacon } from \"./index\";\n+\n</file context>\n```\n\n</details>\n\n✅ Addressed in [`55eefaf`](https://github.com/ShubhamTiwari909/zentauri-ui/commit/55eefafebb75241814e5f3a7efe40f01772bfcc3)",
+          "url": "https://github.com/ShubhamTiwari909/zentauri-ui/pull/216#discussion_r4897750275",
+          "createdAt": "2026-12-12T08:33:36Z",
+          "originalCommit": {
+            "oid": "d9fb12b7b6d325c55cd3ed8adb433686cabf2dc3"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOR9_MRc7DOvAr",
+    "isResolved": true,
+    "path": "packages/components/src/ui/release-beacon/animated/release-beacon-animated.tsx",
+    "line": null,
+    "originalLine": 40,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897750281,
+          "author": {
+            "__typename": "Bot",
+            "login": "cubic-dev-ai"
+          },
+          "body": "<!-- cubic:v=29df09f1-b3cf-4582-bf0f-60cfbb1752ac -->\n<!-- cubic:review-run=9d11dcf3-30e2-59cd-9c17-61aeda95b691 -->\n<!-- metadata:{\"confidence\":6} -->\nP2: `useMediaQuery` starts as `false` and resolves in an effect, so every reveal-animated beacon first paints the completed state and then remounts into the hidden start frame. Read the preference synchronously with framer-motion's `useReducedMotion()`, as the other animated components do, and gate on `!reducedMotion`. Import it from `framer-motion` alongside `motion`.\n\n<details>\n<summary>Prompt for AI agents</summary>\n\n```text\nCheck if this issue is valid — if so, understand the root cause and fix it. When an issue isn't valid or won't be fixed in this PR, reply in its thread with the reason and then resolve the thread. At packages/components/src/ui/release-beacon/animated/release-beacon-animated.tsx, line 40:\n\n<comment>`useMediaQuery` starts as `false` and resolves in an effect, so every reveal-animated beacon first paints the completed state and then remounts into the hidden start frame. Read the preference synchronously with framer-motion's `useReducedMotion()`, as the other animated components do, and gate on `!reducedMotion`. Import it from `framer-motion` alongside `motion`.</comment>\n\n<file context>\n@@ -0,0 +1,48 @@\n+  animation = \"reveal\",\n+  ...props\n+}: ReleaseBeaconAnimatedProps) {\n+  const allowMotion = useMediaQuery(\"(prefers-reduced-motion: no-preference)\");\n+\n+  return (\n</file context>\n```\n\n</details>\n\n✅ Addressed in [`55eefaf`](https://github.com/ShubhamTiwari909/zentauri-ui/commit/55eefafebb75241814e5f3a7efe40f01772bfcc3)",
+          "url": "https://github.com/ShubhamTiwari909/zentauri-ui/pull/216#discussion_r4897750281",
+          "createdAt": "2026-12-12T08:33:36Z",
+          "originalCommit": {
+            "oid": "d9fb12b7b6d325c55cd3ed8adb433686cabf2dc3"
+          }
+        }
+      ]
+    }
+  }
+]

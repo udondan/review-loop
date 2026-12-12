@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::Ctx;
-use super::status::{Progress, Snapshot, summarize};
+use super::status::{Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
 use crate::forge::Forge;
 
@@ -17,6 +17,15 @@ pub struct Asked {
     pub result: Asking,
     /// How the bot was asked, or why it was not.
     pub detail: String,
+}
+
+/// What `request` did.
+#[derive(Debug)]
+pub struct Requests {
+    /// What it did for each bot, by name.
+    pub asked: Vec<Asked>,
+    /// What could not be read, so a bot may be asked again.
+    pub warning: Option<String>,
 }
 
 /// Whether a bot was asked.
@@ -47,21 +56,42 @@ pub async fn request<F: Forge>(
     ctx: &Ctx<'_, F>,
     bots: &[String],
     dry_run: bool,
-) -> Result<Vec<Asked>> {
-    request_except(ctx, bots, &BTreeSet::new(), dry_run).await
+) -> Result<Requests> {
+    super::ready::known(&ctx.config.bots, bots)?;
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(&ctx.config.bots, &snapshot);
+    Ok(Requests {
+        asked: ask(ctx, (&snapshot, &status), bots, &BTreeSet::new(), dry_run).await?,
+        warning: status.warning,
+    })
 }
 
-/// Like `request`, but leaves out the bots in `except`.
+/// Like `request`, but leaves out the bots in `except`, and asks none if the
+/// token may not read the checks.
 pub async fn request_except<F: Forge>(
     ctx: &Ctx<'_, F>,
     bots: &[String],
     except: &BTreeSet<String>,
     dry_run: bool,
 ) -> Result<Vec<Asked>> {
-    let specs = &ctx.config.bots;
-    super::ready::known(specs, bots)?;
+    super::ready::known(&ctx.config.bots, bots)?;
     let snapshot = Snapshot::read(ctx).await?;
-    let status = summarize(specs, &snapshot);
+    let status = summarize(&ctx.config.bots, &snapshot);
+    if let Err(err) = snapshot.checks {
+        return Err(err.into());
+    }
+    ask(ctx, (&snapshot, &status), bots, except, dry_run).await
+}
+
+/// Asks `bots` for a review, as the pull request stands.
+async fn ask<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    (snapshot, status): (&Snapshot, &Status),
+    bots: &[String],
+    except: &BTreeSet<String>,
+    dry_run: bool,
+) -> Result<Vec<Asked>> {
+    let specs = &ctx.config.bots;
     let mut names: Vec<&str> = if bots.is_empty() {
         // The bots that took part, and those `ready` waits for in any case.
         let required = specs
@@ -86,7 +116,7 @@ pub async fn request_except<F: Forge>(
             .iter()
             .find(|b| b.bot == name)
             .map_or(Progress::Waiting, |b| b.state);
-        let (result, detail) = match plan(spec, progress, &snapshot) {
+        let (result, detail) = match plan(spec, progress, snapshot) {
             Err(reason) => (Asking::Skipped, reason.to_owned()),
             Ok(ask) if dry_run => (Asking::WouldRequest, ask.describe()),
             Ok(ask) => {
@@ -121,16 +151,16 @@ impl Ask<'_> {
     }
 
     /// Whether the bot was asked like this since the head was committed.
-    fn done(self, snapshot: &Snapshot) -> bool {
+    fn done(self, spec: &BotSpec, snapshot: &Snapshot) -> bool {
         match self {
             Self::Comment(comment) => snapshot.comments.iter().any(|c| {
                 c.created_at >= snapshot.since && c.body.trim().eq_ignore_ascii_case(comment.trim())
             }),
-            Self::Reviewer(reviewer) => snapshot
-                .pull
-                .reviewers
-                .iter()
-                .any(|r| strip_bot_suffix(r).eq_ignore_ascii_case(strip_bot_suffix(reviewer))),
+            Self::Reviewer(reviewer) => snapshot.pull.reviewers.iter().any(|r| {
+                strip_bot_suffix(r).eq_ignore_ascii_case(strip_bot_suffix(reviewer))
+                        // It may be listed with another of its logins.
+                        || spec.has_login(reviewer) && spec.has_login(r)
+            }),
             Self::Label(label) => snapshot
                 .pull
                 .labels
@@ -166,7 +196,7 @@ fn plan<'a>(
     } else if progress == Progress::Done(State::Declined) {
         // Asking again would not change its answer.
         Err("declined")
-    } else if ask.done(snapshot) {
+    } else if ask.done(spec, snapshot) {
         Err("requested")
     } else {
         Ok(ask)

@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
-use reqwest::{Client, Method, RequestBuilder, Response};
+use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Check, CheckState, Comment, Forge, Pull, Thread};
+use super::{Check, CheckState, Comment, Forbidden, Forge, Pull, Thread};
 use crate::pr_ref::PrRef;
 
 /// The most items GitHub returns per page.
@@ -100,9 +100,19 @@ impl GitHub {
         if status.is_success() {
             return Ok(response);
         }
+        // A rate limit may be a 403 too, but says nothing about the token.
+        let headers = response.headers();
+        let limited = headers.contains_key("retry-after")
+            || headers
+                .get("x-ratelimit-remaining")
+                .is_some_and(|n| n == "0");
         let body: Value = response.json().await.unwrap_or_default();
         let message = body["message"].as_str().unwrap_or("no message");
-        bail!("GitHub refused to {what}: {status}: {message}")
+        let refusal = format!("GitHub refused to {what}: {status}: {message}");
+        if status == StatusCode::FORBIDDEN && !limited {
+            return Err(Forbidden(refusal).into());
+        }
+        bail!(refusal)
     }
 
     async fn rest<T: DeserializeOwned>(
@@ -255,6 +265,7 @@ struct IssueComment {
     body: Option<String>,
     html_url: String,
     created_at: Timestamp,
+    updated_at: Option<Timestamp>,
 }
 
 /// A review; one that is still pending has no `submitted_at`. A dismissed
@@ -302,23 +313,61 @@ struct CheckRuns {
 
 #[derive(Deserialize)]
 struct CheckRun {
+    #[serde(default)]
+    id: u64,
     name: String,
     status: String,
     conclusion: Option<String>,
     html_url: Option<String>,
+    completed_at: Option<Timestamp>,
+    app: Option<App>,
+    #[serde(default)]
+    output: CheckOutput,
 }
 
-impl From<CheckRun> for Check {
-    fn from(run: CheckRun) -> Self {
-        let state = match (run.status.as_str(), run.conclusion.as_deref()) {
+#[derive(Deserialize)]
+struct App {
+    slug: String,
+}
+
+#[derive(Default, Deserialize)]
+struct CheckOutput {
+    title: Option<String>,
+    summary: Option<String>,
+}
+
+impl CheckRun {
+    /// What the completed run says about the commit `sha`.
+    fn report(&self, sha: &str) -> Option<Comment> {
+        let (app, at) = (self.app.as_ref()?, self.completed_at?);
+        let text = |part: &Option<String>| part.clone().unwrap_or_default();
+        Some(Comment {
+            id: self.id,
+            author: Some(format!("{}[bot]", app.slug)),
+            body: format!(
+                "{}\n{}\n{}",
+                self.name,
+                text(&self.output.title),
+                text(&self.output.summary)
+            ),
+            url: text(&self.html_url),
+            created_at: at,
+            updated_at: at,
+            commit: Some(sha.to_owned()),
+        })
+    }
+
+    fn into_check(self, sha: &str) -> Check {
+        let state = match (self.status.as_str(), self.conclusion.as_deref()) {
             ("completed", Some("success" | "neutral" | "skipped")) => CheckState::Success,
             ("completed", _) => CheckState::Failure,
             _ => CheckState::Pending,
         };
-        Self {
-            name: run.name,
+        Check {
+            report: self.report(sha),
+            name: self.name,
             state,
-            url: run.html_url,
+            url: self.html_url,
         }
     }
 }
@@ -346,6 +395,7 @@ impl From<CommitStatus> for Check {
             name: status.context,
             state,
             url: status.target_url,
+            report: None,
         }
     }
 }
@@ -382,6 +432,7 @@ impl From<ThreadNode> for Thread {
                     body: c.body,
                     url: c.url,
                     created_at: c.created_at,
+                    updated_at: c.created_at,
                     commit: c.original_commit.map(|o| o.oid),
                 })
                 .collect(),
@@ -444,7 +495,7 @@ impl Forge for GitHub {
             .await?;
         Ok(runs
             .into_iter()
-            .map(Check::from)
+            .map(|run| run.into_check(sha))
             .chain(statuses.into_iter().map(Check::from))
             .collect())
     }
@@ -492,6 +543,7 @@ impl Forge for GitHub {
                 body: c.body.unwrap_or_default(),
                 url: c.html_url,
                 created_at: c.created_at,
+                updated_at: c.updated_at.unwrap_or(c.created_at),
                 commit: None,
             })
             .collect())
@@ -511,12 +563,14 @@ impl Forge for GitHub {
             .into_iter()
             .filter(|r| r.state != "DISMISSED")
             .filter_map(|r| {
+                let at = r.submitted_at?;
                 Some(Comment {
                     id: r.id,
                     author: r.user.map(|u| u.login),
                     body: r.body.unwrap_or_default(),
                     url: r.html_url,
-                    created_at: r.submitted_at?,
+                    created_at: at,
+                    updated_at: at,
                     commit: r.commit_id,
                 })
             })
