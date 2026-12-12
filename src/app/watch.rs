@@ -107,7 +107,7 @@ struct Seen {
     reported: BTreeSet<String>,
     /// The bots asked for a review of the head.
     requested: BTreeSet<String>,
-    bots: BTreeMap<String, (bool, Progress, u32)>,
+    bots: BTreeMap<String, (bool, bool, Progress, u32)>,
     threads: BTreeSet<u64>,
     /// The checks that did not pass, by name and link: several can have
     /// the same name.
@@ -196,7 +196,7 @@ async fn poll<F: Forge, L: LlmBackend>(
         })
         .collect();
     for bot in readiness.bots {
-        let now = (bot.ready, bot.state, bot.passes);
+        let now = (bot.ready, bot.waived, bot.state, bot.passes);
         if seen.bots.insert(bot.bot.clone(), now) != Some(now) {
             emit(&Event::Bot(bot))?;
         }

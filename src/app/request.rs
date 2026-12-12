@@ -163,6 +163,9 @@ fn plan<'a>(
     };
     if matches!(progress, Progress::Done(State::Clean | State::Findings)) {
         Err("done")
+    } else if progress == Progress::Done(State::Declined) {
+        // Asking again would not change its answer.
+        Err("declined")
     } else if ask.done(snapshot) {
         Err("requested")
     } else {

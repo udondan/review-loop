@@ -28,6 +28,7 @@ bots.lab2 = { logins = ["lab2[bot]"], request = { mode = "label", label = "secon
 bots.mute = { logins = ["mute[bot]"], request = { mode = "off" } }
 bots.rev = { logins = ["rev[bot]"], request = { mode = "reviewer", reviewer = "rev[bot]" } }
 bots.rev2 = { logins = ["rev2[bot]"], request = { mode = "reviewer", reviewer = "rev2[bot]" } }
+bots.big = { logins = ["big[bot]"], request = { mode = "comment", comment = "@big review" }, outcome = [{ in = "issue_comments", when = { body_regex = "too large" }, state = "declined" }] }
 "#;
 
 /// Serves a pull request; each kind of request is expected `asks` times.
@@ -72,6 +73,7 @@ async fn serve(asks: u64) -> MockServer {
         comment(8, "mute[bot]", "hi", early),
         comment(9, "rev[bot]", "hi", early),
         comment(10, "rev2[bot]", "hi", early),
+        comment(11, "big[bot]", "This pull request is too large.", late),
     ]);
     let reviews = json!([{ "id": 20, "user": { "login": "sourcery-ai[bot]" },
         "body": "Hey - I've found 1 issue", "html_url": url(20),
@@ -125,7 +127,8 @@ async fn asks_the_bots_that_took_part() {
     let setup = setup(&server);
     let expected = |verb: &str| {
         format!(
-            "SKIPPED coderabbit requested\n\
+            "SKIPPED big declined\n\
+             SKIPPED coderabbit requested\n\
              {verb} codex comment @codex review\n\
              SKIPPED cubic reviews by itself\n\
              SKIPPED lab requested\n\
