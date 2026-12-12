@@ -9,6 +9,7 @@ not_finding = { any = [
   { body_regex = "(?i)^(Hi|Hey) @[^!]+! 👋" },
   { body_regex = "(?i)We failed to fetch the diff" },
   { body_regex = "(?i)this pull request is too large to review" },
+  { body_regex = "(?i)^Sourcery has withdrawn its approval" },
 ] }
 
 # What a review came to. Only the full review counts: a short "Approved."
