@@ -2,6 +2,7 @@
 
 mod common;
 
+use assert_cmd::Command;
 use common::{Setup, threads_page};
 use serde_json::{Value, json};
 use wiremock::matchers::{body_string_contains, method, path, query_param};
@@ -62,23 +63,34 @@ async fn serve_checks(
     runs: &Value,
 ) -> MockServer {
     let server = MockServer::start().await;
+    mount(&server, threads, comments, reviews, runs).await;
+    server
+}
+
+async fn mount(
+    server: &MockServer,
+    threads: &Value,
+    comments: &Value,
+    reviews: &Value,
+    runs: &Value,
+) {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "head": { "sha": HEAD } })))
-        .mount(&server)
+        .mount(server)
         .await;
     Mock::given(method("GET"))
         .and(path(format!("/repos/octo/repo/commits/{HEAD}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),
         ))
-        .mount(&server)
+        .mount(server)
         .await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("reviewThreads"))
         .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(threads, None)))
-        .mount(&server)
+        .mount(server)
         .await;
     let check_runs = format!("commits/{HEAD}/check-runs");
     let status = format!("commits/{HEAD}/status");
@@ -92,10 +104,9 @@ async fn serve_checks(
             .and(path(format!("/repos/octo/repo/{name}")))
             .and(query_param("page", "1"))
             .respond_with(ResponseTemplate::new(200).set_body_json(body))
-            .mount(&server)
+            .mount(server)
             .await;
     }
-    server
 }
 
 /// Open and resolved threads of bots, people and a deleted account.
@@ -357,6 +368,115 @@ async fn a_fallback_counts_without_another_result() {
         bots(&quota, &none, &finished("2026-12-11T12:30:00Z")).await,
         format!("BOT coderabbit clean {}\n", url(30))
     );
+}
+
+/// `CodeRabbit` reports a clean review in the review and in its summary
+/// comment; that is one review.
+#[tokio::test]
+async fn a_clean_review_counts_once() {
+    const RABBIT: &str = "coderabbitai[bot]";
+    let at = "2026-12-11T12:10:00Z";
+    let summary = json!([issue_comment(
+        10,
+        RABBIT,
+        &format!(
+            "No actionable comments were generated in the recent review.\n\
+             change_assessment_commit:\"{HEAD}\""
+        ),
+        at
+    )]);
+    let clean = json!([review(
+        20,
+        RABBIT,
+        "**Actionable comments posted: 0**",
+        at,
+        HEAD
+    )]);
+    let none = json!([]);
+    for (comments, reviews, reported) in [
+        (&summary, &clean, url(10)),
+        (&summary, &none, url(10)),
+        (&none, &clean, url(20)),
+    ] {
+        let server = serve(&none, comments, reviews).await;
+        let out = Setup::new(&server.uri())
+            .run(&["--json", "status", "octo/repo#7"])
+            .await
+            .unwrap();
+        let status: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            status["bots"],
+            json!([{ "bot": "coderabbit", "state": "clean", "url": reported, "passes": 1 }])
+        );
+    }
+}
+
+/// Serves a pull request with a result of Codex, whose checks answer
+/// `code`.
+async fn serve_without_checks(code: u16) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/repo/commits/{HEAD}/check-runs")))
+        .respond_with(ResponseTemplate::new(code).set_body_json(
+            json!({ "message": "Resource not accessible by personal access token" }),
+        ))
+        .mount(&server)
+        .await;
+    let none = json!([]);
+    let comments = json!([issue_comment(
+        10,
+        CODEX,
+        &format!("Didn't find any major issues\n{}", receipt(HEAD)),
+        "2026-12-11T12:10:00Z"
+    )]);
+    mount(&server, &none, &comments, &none, &none).await;
+    server
+}
+
+/// Without the permission to read checks, `status` and `request` go on with
+/// a warning, but nothing is ready.
+#[tokio::test]
+async fn warns_if_the_token_may_not_read_checks() {
+    let server = serve_without_checks(403).await;
+    let setup = Setup::new(&server.uri());
+    let rlp = |args: &[&str]| {
+        let mut command = Command::cargo_bin("rlp").unwrap();
+        command
+            .current_dir(setup.dir.path())
+            .env("GH_TOKEN", "test-token")
+            .arg("--config")
+            .arg(setup.dir.path().join("config.toml"))
+            .args(args);
+        command
+    };
+    let refusal = "403 Forbidden: Resource not accessible by personal access token";
+    let warning = format!(
+        "rlp: warning: GitHub refused to read the checks of {HEAD}: {refusal}; \
+         results that bots report in checks are missing\n"
+    );
+    rlp(&["status", "octo/repo#7"])
+        .assert()
+        .success()
+        .stdout(format!("HEAD {HEAD}\nBOT codex clean {}\n", url(10)))
+        .stderr(warning.clone());
+    rlp(&["request", "octo/repo#7"])
+        .assert()
+        .success()
+        .stdout("SKIPPED codex done\n")
+        .stderr(warning);
+    let err = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
+    assert!(err.to_string().ends_with(refusal), "{err}");
+}
+
+/// Any other failure to read the checks is an error.
+#[tokio::test]
+async fn fails_if_the_checks_fail() {
+    let server = serve_without_checks(502).await;
+    let err = Setup::new(&server.uri())
+        .run(&["status", "octo/repo#7"])
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("502 Bad Gateway"), "{err}");
 }
 
 /// A comment that names its commit is edited for each review, so the time of

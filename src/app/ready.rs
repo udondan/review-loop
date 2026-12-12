@@ -151,8 +151,9 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             }
         })
         .collect();
+    // Without the checks, nothing is ready.
     let checks: Vec<Check> = snapshot
-        .checks
+        .checks?
         .into_iter()
         .filter(|c| c.state != CheckState::Success)
         .collect();

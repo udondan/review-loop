@@ -52,10 +52,13 @@ in = "reviews"
 when = { body_regex = '(?i)(?:nitpick comments|outside diff range comments|duplicate comments) \([1-9]\d*\)' }
 state = "findings"
 
+# The summary comment reports the same review, so this must not count as a
+# second one.
 [[outcome]]
 in = "reviews"
 when = { body_regex = '\*\*Actionable comments posted: 0\*\*' }
 state = "clean"
+fallback = true
 
 [[outcome]]
 in = "issue_comments"

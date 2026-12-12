@@ -19,6 +19,15 @@ pub struct Asked {
     pub detail: String,
 }
 
+/// What `request` did.
+#[derive(Debug)]
+pub struct Requests {
+    /// What it did for each bot, by name.
+    pub asked: Vec<Asked>,
+    /// What could not be read, so a bot may be asked again.
+    pub warning: Option<String>,
+}
+
 /// Whether a bot was asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,7 +56,7 @@ pub async fn request<F: Forge>(
     ctx: &Ctx<'_, F>,
     bots: &[String],
     dry_run: bool,
-) -> Result<Vec<Asked>> {
+) -> Result<Requests> {
     request_except(ctx, bots, &BTreeSet::new(), dry_run).await
 }
 
@@ -57,7 +66,7 @@ pub async fn request_except<F: Forge>(
     bots: &[String],
     except: &BTreeSet<String>,
     dry_run: bool,
-) -> Result<Vec<Asked>> {
+) -> Result<Requests> {
     let specs = &ctx.config.bots;
     super::ready::known(specs, bots)?;
     let snapshot = Snapshot::read(ctx).await?;
@@ -100,7 +109,10 @@ pub async fn request_except<F: Forge>(
             detail,
         });
     }
-    Ok(asked)
+    Ok(Requests {
+        asked,
+        warning: status.warning,
+    })
 }
 
 /// How a bot is asked for a review.

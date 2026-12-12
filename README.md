@@ -130,6 +130,8 @@ describe its results. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
 Some bots report their results only in a check run; GitHub lists the latest
 run of a check for a commit, so such a bot has at most one result per head.
+If the token may not read checks, `status` and `request` warn on stderr and go
+on without these results; `ready` and `watch` need the checks and fail.
 All built-in bots have their results described.
 
 `request` asks every bot that took part or has `ready.required = true`, or the

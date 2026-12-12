@@ -9,7 +9,7 @@ use serde::{Serialize, Serializer};
 
 use super::Ctx;
 use crate::bots::{BotSpec, Bots, ReportedIn, State};
-use crate::forge::{Check, Comment, Forge, Pull, Thread};
+use crate::forge::{Check, Comment, Forbidden, Forge, Pull, Thread};
 
 /// Where the review of a pull request stands.
 #[derive(Debug, Serialize)]
@@ -19,6 +19,9 @@ pub struct Status {
     /// Every bot that took part, by name.
     pub bots: Vec<BotStatus>,
     pub open_threads: Vec<OpenThread>,
+    /// What could not be read, so results may be missing.
+    #[serde(skip)]
+    pub warning: Option<String>,
 }
 
 /// What a bot came to for the head of the pull request.
@@ -194,8 +197,8 @@ pub struct Snapshot {
     pub threads: Vec<Thread>,
     pub comments: Vec<Comment>,
     pub reviews: Vec<Comment>,
-    /// The checks of the head.
-    pub checks: Vec<Check>,
+    /// The checks of the head, or why the token may not read them.
+    pub checks: Result<Vec<Check>, Forbidden>,
 }
 
 impl Snapshot {
@@ -207,7 +210,10 @@ impl Snapshot {
             threads: ctx.forge.review_threads(ctx.pr).await?,
             comments: ctx.forge.issue_comments(ctx.pr).await?,
             reviews: ctx.forge.reviews(ctx.pr).await?,
-            checks: ctx.forge.checks(ctx.pr, &pull.head).await?,
+            checks: match ctx.forge.checks(ctx.pr, &pull.head).await {
+                Ok(checks) => Ok(checks),
+                Err(err) => Err(err.downcast::<Forbidden>()?),
+            },
             pull,
         })
     }
@@ -259,7 +265,8 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
     }
     // Only a check that reports a result shows that its bot takes part: an
     // app also runs checks that are no review.
-    for report in snapshot.checks.iter().filter_map(|c| c.report.as_ref()) {
+    let checks = snapshot.checks.iter().flatten();
+    for report in checks.filter_map(|c| c.report.as_ref()) {
         seen.read(ReportedIn::Checks, report);
     }
     let bots = seen
@@ -286,5 +293,10 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
         head: snapshot.pull.head.clone(),
         bots,
         open_threads,
+        warning: snapshot
+            .checks
+            .as_ref()
+            .err()
+            .map(|err| format!("{err}; results that bots report in checks are missing")),
     }
 }

@@ -86,6 +86,18 @@ impl CheckState {
     }
 }
 
+/// The token may not do what was asked.
+#[derive(Debug)]
+pub struct Forbidden(pub String);
+
+impl std::fmt::Display for Forbidden {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Forbidden {}
+
 /// What `rlp` reads from and writes to a pull request.
 pub trait Forge {
     /// The login of the user the token belongs to.
@@ -94,7 +106,8 @@ pub trait Forge {
     fn pull(&self, pr: &PrRef) -> impl Future<Output = Result<Pull>>;
     /// When the commit `sha` of the pull request was committed.
     fn commit_time(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Timestamp>>;
-    /// The latest check runs and commit statuses of the commit `sha`.
+    /// The latest check runs and commit statuses of the commit `sha`; fails
+    /// with `Forbidden` if the token may not read them.
     fn checks(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<Check>>>;
     /// Every review thread of the pull request.
     fn review_threads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Thread>>>;

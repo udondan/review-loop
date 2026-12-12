@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
-use reqwest::{Client, Method, RequestBuilder, Response};
+use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Check, CheckState, Comment, Forge, Pull, Thread};
+use super::{Check, CheckState, Comment, Forbidden, Forge, Pull, Thread};
 use crate::pr_ref::PrRef;
 
 /// The most items GitHub returns per page.
@@ -102,7 +102,11 @@ impl GitHub {
         }
         let body: Value = response.json().await.unwrap_or_default();
         let message = body["message"].as_str().unwrap_or("no message");
-        bail!("GitHub refused to {what}: {status}: {message}")
+        let refusal = format!("GitHub refused to {what}: {status}: {message}");
+        if status == StatusCode::FORBIDDEN {
+            return Err(Forbidden(refusal).into());
+        }
+        bail!(refusal)
     }
 
     async fn rest<T: DeserializeOwned>(
