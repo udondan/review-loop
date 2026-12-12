@@ -26,9 +26,10 @@ cargo install review-loop                   # from source
 The [releases](https://github.com/udondan/review-loop/releases) also have
 binaries for Linux (x86_64, aarch64, static), macOS and Windows.
 `SHA256SUMS.txt` lists the checksums of the archives and is signed with the
-GPG key `F111A9BDD62F384A`:
+GPG key `7B25F508D9CE8CD038695AC2F111A9BDD62F384A`:
 
 ```sh
+gpg --keyserver hkps://keys.openpgp.org --recv-keys 7B25F508D9CE8CD038695AC2F111A9BDD62F384A
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
