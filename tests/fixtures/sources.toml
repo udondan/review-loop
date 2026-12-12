@@ -126,3 +126,8 @@ pr = "udondan/fritz#249"
 bots = ["sourcery", "codex"]
 purpose = "a review declined because the pull request is too large"
 results = { "6311424645" = "declined", "7646518632" = "clean" }
+
+[[pr]]
+pr = "udondan/cfn-teleport#1544"
+bots = ["sourcery"]
+purpose = "an approval withdrawn after the limit of automatic reviews"
