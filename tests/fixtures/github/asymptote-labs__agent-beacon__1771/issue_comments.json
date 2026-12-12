@@ -1,0 +1,13 @@
+[
+  {
+    "id": 7645622575,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "@claude review",
+    "html_url": "https://github.com/Asymptote-Labs/agent-beacon/pull/1771#issuecomment-7645622575",
+    "created_at": "2026-12-12T05:42:32Z",
+    "updated_at": "2026-12-12T05:42:32Z"
+  }
+]

@@ -1,0 +1,38 @@
+[
+  {
+    "id": 6308322973,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "⚠️ **Code review skipped:** your organization has reached its API usage limit, so Code Review can't run right now.\n\nAn organization admin can review the limit in your organization's usage and billing settings.\n\nOnce the limit resets or is raised, someone with write access to this repository can comment `@claude review` on this pull request to trigger a review.",
+    "state": "COMMENTED",
+    "commit_id": "e41e831a5c2ec60117d5ec5a3b4f1fb64f5865bd",
+    "html_url": "https://github.com/Asymptote-Labs/agent-beacon/pull/1771#pullrequestreview-6308322973",
+    "submitted_at": "2026-12-11T23:28:56Z"
+  },
+  {
+    "id": 6311134859,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "**Additional findings** (outside the current diff — GitHub can't attach inline comments there):\n\n- 🟣 `netproxy/proxy/proxy.go` — Pre-existing, security-relevant: any account can still grow the root daemon's memory without limit by opening connections that never send CONNECT. The new per-account cap counts only CONNECTs that are hijacked (proxy.go:335). Front-server connections carrying `/healthz`, `/proxy.pac` or refused CONNECTs stay open under keep-alive and are never counted. Fix: count each accepted connection against its account in `trackingListener.Accept`, and release it on close. That covers front connections as well as tunnels. `MaxConnsPerAccount` would then cap everything one account holds open.\n\n  <details><summary>Why this was flagged</summary>\n\n  The PR says it bounds connections per account so that no account can grow the daemon's memory. The count is only taken in `connect` at netproxy/proxy/proxy.go:335, after a CONNECT to a listed host has been hijacked. `p.front` (proxy.go:213-219) accepts connections through `trackingListener` with no limit. It keeps a connection open for `IdleTimeout: time.Minute` between requests, and `http.Error` on a 403 or 404 does not close it. A local account that sends `GET /healthz` on each connection every 50 s can keep tens of thousands of them open. Each one holds a goroutine and its bufio buffers in the root/SYSTEM process. On Linux and Windows, source addresses across 127.0.0.0/8 lift the ephemeral-port limit. The base branch behaves the same way, so this is pre-existing. The new 128-connection cap is meant to stop this, but it does not cover these connections.\n\n  **Verification:** Pre-existing. The new per-account cap is applied only in `connect` (proxy.go:335), after a CONNECT has been hijacked. `trackingListener.Accept` (proxy.go:590-598) has no per-account or global limit. Front responses keep connections alive, so each one holds a goroutine and buffers in the root daemon, uncounted by `MaxConnsPerAccount`. The base already had this behaviour.\n\n  </details>\n\n<!-- bhfs:d02b9519764513e06fc9f6a96dd82853d4f8fe18a04f68ae -->\n\n<!-- bhrv:90c15b1f9a6eda8a -->",
+    "state": "COMMENTED",
+    "commit_id": "e41e831a5c2ec60117d5ec5a3b4f1fb64f5865bd",
+    "html_url": "https://github.com/Asymptote-Labs/agent-beacon/pull/1771#pullrequestreview-6311134859",
+    "submitted_at": "2026-12-12T05:51:16Z"
+  },
+  {
+    "id": 6311926354,
+    "user": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "body": "1 optional suggestion (a nit or a note on pre-existing code) was found and not posted.\n\n<!-- bhfs:07ae1bc616a98ba2e222b9e14d8f5ccf9ae141dd8f6757f4 -->\n\n<!-- bhrv:4d4b45cfdca16d96 -->",
+    "state": "COMMENTED",
+    "commit_id": "7a681e78eda12efc5738b47c5808257a0f02cf37",
+    "html_url": "https://github.com/Asymptote-Labs/agent-beacon/pull/1771#pullrequestreview-6311926354",
+    "submitted_at": "2026-12-12T08:26:10Z"
+  }
+]

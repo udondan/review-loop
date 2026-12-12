@@ -1,0 +1,98 @@
+[
+  {
+    "id": "PRRT_kwDOT2GTYc7DNrkJ",
+    "isResolved": false,
+    "path": "src/control/Shell.tsx",
+    "line": null,
+    "originalLine": 5964,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897304697,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Release the send hold when reconciliation settles a retry**\n\nIf Deliver again reaches the node but its response is lost, `retryDelivery` retains the undelivered artifact with `retry: false`. A subsequent pending-result check can confirm delivery and clear the host's journal (`reconcile_operation`), but neither `actions.reconcile` nor `foldOps` removes or updates that undelivered artifact. This unconditional classification therefore keeps blocking every new message and file even after the host allows spending again. Stop retrying cannot recover because the pending record has already been cleared. Retire the matching artifact, or exclude it from this hold, when authoritative reconciliation confirms that its operation has finished.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/MindLink-ApS/bitsov-app/pull/842#discussion_r4897304697",
+          "createdAt": "2026-12-12T06:24:06Z",
+          "originalCommit": {
+            "oid": "6ad88bce0be1f3d96bb0a117377a668e74f536e5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOT2GTYc7DNvVg",
+    "isResolved": true,
+    "path": "src/control/Shell.tsx",
+    "line": 5990,
+    "originalLine": 5974,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897329969,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Stale cards block all new sends\n\n**High Severity**\n\n<!-- DESCRIPTION START -->\n`paidWaitingOf` treats every live `undelivered` or `payment_settled_undelivered` card as the host fence, including cards whose `pendingId` is no longer the host’s current record. Send never reaches the host, while Deliver again and Stop retrying still name the old id and fail, so this session can stay unable to send until restart (restored cards are excluded on purpose).\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: 922a8390-7da1-4e84-952f-f520cc949d60 -->\n\n<!-- LOCATIONS START\nsrc/control/Shell.tsx#L5957-L5974\nLOCATIONS END -->\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmIyOTJjOTE4LWE3YWQtNGEyYi05NjgzLTY2ZWQyOTc0YWMzZSIsImVuY3J5cHRpb25LZXkiOiJzSTJLZVJjUFdEMGZHSEpQOHdxZFk3MGZvX2VpeU1xamtaQ2hZNFppYklJIiwiYnJhbmNoIjoiczQvcGFpZC13YWl0aW5nLXdvcmRzIiwicmVwb093bmVyIjoiTWluZExpbmstQXBTIiwicmVwb05hbWUiOiJiaXRzb3YtYXBwIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmIyOTJjOTE4LWE3YWQtNGEyYi05NjgzLTY2ZWQyOTc0YWMzZSIsImVuY3J5cHRpb25LZXkiOiJzSTJLZVJjUFdEMGZHSEpQOHdxZFk3MGZvX2VpeU1xamtaQ2hZNFppYklJIiwiYnJhbmNoIjoiczQvcGFpZC13YWl0aW5nLXdvcmRzIiwicmVwb093bmVyIjoiTWluZExpbmstQXBTIiwicmVwb05hbWUiOiJiaXRzb3YtYXBwIiwicHJOdW1iZXIiOjg0MiwiY29tbWl0U2hhIjoiNGQ3M2NiZTk0NmYyM2Y1NTVmMzE0NGRmMjU4N2E3MzA3ZTY0OGY3OCIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 4d73cbe946f23f555f3144df2587a7307e648f78. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/MindLink-ApS/bitsov-app/pull/842#discussion_r4897329969",
+          "createdAt": "2026-12-12T06:31:30Z",
+          "originalCommit": {
+            "oid": "4d73cbe946f23f555f3144df2587a7307e648f78"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOT2GTYc7DNvVi",
+    "isResolved": true,
+    "path": "src/control/Shell.tsx",
+    "line": 6054,
+    "originalLine": 6038,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897329971,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Wait banner survives chat switches\n\n**Low Severity**\n\n<!-- DESCRIPTION START -->\nThe track-change path resets the composer (`setNote`, draft, mode) but never `setWaitShown(false)`. After a held Send, switching chats keeps `waitShown` true, so the paid-waiting note appears on the empty new composer without a Send in that chat. Typing clears it via `onInput`; `setDraft('')` on switch does not.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: 9b3ef03f-efc9-45cc-a899-b21a6090b20c -->\n\n<!-- LOCATIONS START\nsrc/control/Shell.tsx#L6334-L6361\nsrc/control/Shell.tsx#L6037-L6038\nLOCATIONS END -->\n<details>\n<summary>Additional Locations (1)</summary>\n\n- [`src/control/Shell.tsx#L6037-L6038`](https://github.com/MindLink-ApS/bitsov-app/blob/4d73cbe946f23f555f3144df2587a7307e648f78/src/control/Shell.tsx#L6037-L6038)\n\n</details>\n\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjRjOGMyN2VjLWNhYzMtNGNiYS04NDc4LTUyMTVjMzkxNjVjZiIsImVuY3J5cHRpb25LZXkiOiJHdmNxa3RFZjZrcEtHQnBOa0Z6LXVOQTk1YnRYcURZdDRGRlU5R212NVE4IiwiYnJhbmNoIjoiczQvcGFpZC13YWl0aW5nLXdvcmRzIiwicmVwb093bmVyIjoiTWluZExpbmstQXBTIiwicmVwb05hbWUiOiJiaXRzb3YtYXBwIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OjRjOGMyN2VjLWNhYzMtNGNiYS04NDc4LTUyMTVjMzkxNjVjZiIsImVuY3J5cHRpb25LZXkiOiJHdmNxa3RFZjZrcEtHQnBOa0Z6LXVOQTk1YnRYcURZdDRGRlU5R212NVE4IiwiYnJhbmNoIjoiczQvcGFpZC13YWl0aW5nLXdvcmRzIiwicmVwb093bmVyIjoiTWluZExpbmstQXBTIiwicmVwb05hbWUiOiJiaXRzb3YtYXBwIiwicHJOdW1iZXIiOjg0MiwiY29tbWl0U2hhIjoiNGQ3M2NiZTk0NmYyM2Y1NTVmMzE0NGRmMjU4N2E3MzA3ZTY0OGY3OCIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 4d73cbe946f23f555f3144df2587a7307e648f78. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/MindLink-ApS/bitsov-app/pull/842#discussion_r4897329971",
+          "createdAt": "2026-12-12T06:31:30Z",
+          "originalCommit": {
+            "oid": "4d73cbe946f23f555f3144df2587a7307e648f78"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOT2GTYc7DOmUC",
+    "isResolved": false,
+    "path": "src/control/Shell.tsx",
+    "line": 2335,
+    "originalLine": 2335,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4897693100,
+          "author": {
+            "__typename": "Bot",
+            "login": "cursor"
+          },
+          "body": "### Hold stuck after host released record\n\n**Medium Severity**\n\n<!-- DESCRIPTION START -->\n`hostPending` is only cleared on a successful retry, a successful stop, or a check that clears the fence. When Deliver again (or Stop) comes back `retry_unavailable` because the host already released that record, the undelivered card stays and `hostPending` is left set, so `paidWaitingOf` still holds Send. Stop then fails the same way and also does not clear the hold. The host would accept a new send; the app will not, except via Check pending result.\n<!-- DESCRIPTION END -->\n\n<!-- BUGBOT_BUG_ID: 733f0120-d42b-4506-b20c-84d097cc90ff -->\n\n<!-- LOCATIONS START\nsrc/control/Shell.tsx#L2327-L2350\nsrc/control/Shell.tsx#L2352-L2362\nLOCATIONS END -->\n<details>\n<summary>Additional Locations (1)</summary>\n\n- [`src/control/Shell.tsx#L2352-L2362`](https://github.com/MindLink-ApS/bitsov-app/blob/83b0d83e3b708f73a336ecff3b11819f4a98b37b/src/control/Shell.tsx#L2352-L2362)\n\n</details>\n\n<div><a href=\"https://cursor.com/open?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9DVVJTT1IiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmViMjNmOGM3LWM1OTUtNGJhYi1hNzI4LTRhMGQ2YzI0YzdkMSIsImVuY3J5cHRpb25LZXkiOiJhbzktcWFBbjR6bmJUWER3WWZnNlNlSGpnZDdBUTZGRGVwTGlEYWVkalJJIiwiYnJhbmNoIjoiczQvcGFpZC13YWl0aW5nLXdvcmRzIiwicmVwb093bmVyIjoiTWluZExpbmstQXBTIiwicmVwb05hbWUiOiJiaXRzb3YtYXBwIiwicHJvdmlkZXIiOiJnaXRodWIifX0\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-cursor-light.png\"><img alt=\"Fix in Cursor\" width=\"115\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-cursor-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/agents?link=eyJ2ZXJzaW9uIjoxLCJ0eXBlIjoiQlVHQk9UX0ZJWF9JTl9XRUIiLCJkYXRhIjp7InJlZGlzS2V5IjoiYnVnYm90OmViMjNmOGM3LWM1OTUtNGJhYi1hNzI4LTRhMGQ2YzI0YzdkMSIsImVuY3J5cHRpb25LZXkiOiJhbzktcWFBbjR6bmJUWER3WWZnNlNlSGpnZDdBUTZGRGVwTGlEYWVkalJJIiwiYnJhbmNoIjoiczQvcGFpZC13YWl0aW5nLXdvcmRzIiwicmVwb093bmVyIjoiTWluZExpbmstQXBTIiwicmVwb05hbWUiOiJiaXRzb3YtYXBwIiwicHJOdW1iZXIiOjg0MiwiY29tbWl0U2hhIjoiODNiMGQ4M2UzYjcwOGY3M2EzMzZlY2ZmM2IxMTgxOWY0YTk4YjM3YiIsInByb3ZpZGVyIjoiZ2l0aHViIn19\" target=\"_blank\" rel=\"noopener noreferrer\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/fix-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/fix-in-web-light.png\"><img alt=\"Fix in Web\" width=\"99\" height=\"28\" src=\"https://cursor.com/assets/images/fix-in-web-dark.png\"></picture></a></div>\n\n\n<sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit 83b0d83e3b708f73a336ecff3b11819f4a98b37b. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n",
+          "url": "https://github.com/MindLink-ApS/bitsov-app/pull/842#discussion_r4897693100",
+          "createdAt": "2026-12-12T08:17:19Z",
+          "originalCommit": {
+            "oid": "83b0d83e3b708f73a336ecff3b11819f4a98b37b"
+          }
+        }
+      ]
+    }
+  }
+]

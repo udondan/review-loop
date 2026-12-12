@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::pr_ref::PrRef;
 
 /// A comment on a pull request: in a review thread or on the conversation.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
     pub id: u64,
     /// The login of the author; `None` for a deleted account.
@@ -20,6 +20,8 @@ pub struct Comment {
     pub body: String,
     pub url: String,
     pub created_at: Timestamp,
+    /// When its text was last changed, as far as the service tells.
+    pub updated_at: Timestamp,
     /// The commit a review comment was made on.
     pub commit: Option<String>,
 }
@@ -58,6 +60,10 @@ pub struct Check {
     pub name: String,
     pub state: CheckState,
     pub url: Option<String>,
+    /// What a completed check run says, as a comment of its app on the
+    /// commit: the name, the title and the summary, on one line each.
+    #[serde(skip)]
+    pub report: Option<Comment>,
 }
 
 /// Whether a check passed.

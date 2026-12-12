@@ -1,0 +1,34 @@
+{
+  "check_runs": [
+    {
+      "id": 147490952234,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "neutral",
+      "html_url": "https://github.com/arkorlab/reactive-state/runs/147490952234",
+      "completed_at": "2026-12-08T13:27:04Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Review rate limited",
+        "summary": "Result: Rate limited - Review rate limited\nRun ID: `dda04b3e-8810-4458-987f-a05da3fe9c37`\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Skipped | 5s 331ms |\n| Prepare repository workspace | Skipped | 0s |\n| Run analysis checks | Skipped | 0s |\n| Generate review feedback | Skipped | 0s |\n| Publish review results | Skipped | 0s |\n| Time taken | | 5s 332ms |"
+      }
+    },
+    {
+      "id": 147490900990,
+      "name": "cubic · AI code reviewer",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/arkorlab/reactive-state/runs/147490900990",
+      "completed_at": "2026-12-08T13:27:00Z",
+      "app": {
+        "slug": "cubic-dev-ai"
+      },
+      "output": {
+        "title": "AI review not needed for merge commit",
+        "summary": "This commit only merges another branch into the PR branch, so cubic completed this check without running an AI review. cubic will review your next non-merge commit."
+      }
+    }
+  ]
+}

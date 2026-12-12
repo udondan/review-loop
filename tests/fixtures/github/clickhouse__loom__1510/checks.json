@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 146448425564,
+      "name": "Cursor Bugbot",
+      "status": "completed",
+      "conclusion": "neutral",
+      "html_url": "https://github.com/ClickHouse/loom/runs/146448425564",
+      "completed_at": "2026-12-07T06:38:09Z",
+      "app": {
+        "slug": "cursor"
+      },
+      "output": {
+        "title": "Bugbot Review",
+        "summary": "Bugbot Analysis Progress (1m 40s elapsed)\n\n✅ Gathered PR context (10s)\n✅ Completed bug detection (1m 28s)\n✅ Posted analysis results (2s)\n\n**Final Result:** Bugbot completed review - no issues found. 28 previously reported issues remain unresolved.\n\nRequest ID: fffd9544-d403-4d53-bab0-d2112023225a"
+      }
+    }
+  ]
+}

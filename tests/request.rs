@@ -35,7 +35,7 @@ bots.big = { logins = ["big[bot]"], request = { mode = "comment", comment = "@bi
 async fn serve(asks: u64) -> MockServer {
     let server = MockServer::start().await;
     let pull = json!({ "head": { "sha": HEAD }, "labels": [{ "name": "Review" }],
-                       "requested_reviewers": [{ "login": "rev" }] });
+                       "requested_reviewers": [{ "login": "rev" }, { "login": "Copilot" }] });
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(pull))
@@ -73,14 +73,19 @@ async fn serve(asks: u64) -> MockServer {
         comment(8, "mute[bot]", "hi", early),
         comment(9, "rev[bot]", "hi", early),
         comment(10, "rev2[bot]", "hi", early),
+        comment(12, "copilot-pull-request-reviewer[bot]", "hi", early),
         comment(11, "big[bot]", "This pull request is too large.", late),
     ]);
     let reviews = json!([{ "id": 20, "user": { "login": "sourcery-ai[bot]" },
         "body": "Hey - I've found 1 issue", "html_url": url(20),
         "submitted_at": late, "commit_id": HEAD, "state": "COMMENTED" }]);
+    let check_runs = format!("commits/{HEAD}/check-runs");
+    let status = format!("commits/{HEAD}/status");
     for (name, body) in [
         ("issues/7/comments", comments),
         ("pulls/7/reviews", reviews),
+        (&check_runs, json!({ "check_runs": [] })),
+        (&status, json!({ "statuses": [] })),
     ] {
         Mock::given(method("GET"))
             .and(path(format!("/repos/octo/repo/{name}")))
@@ -130,6 +135,7 @@ async fn asks_the_bots_that_took_part() {
             "SKIPPED big declined\n\
              SKIPPED coderabbit requested\n\
              {verb} codex comment @codex review\n\
+             SKIPPED copilot requested\n\
              SKIPPED cubic reviews by itself\n\
              SKIPPED lab requested\n\
              {verb} lab2 label second\n\

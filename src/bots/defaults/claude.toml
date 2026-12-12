@@ -1,6 +1,10 @@
 # Claude (GitHub app). Progress and summary comments are no findings.
 logins = ["claude[bot]"]
 
+# The app also posts what the Claude GitHub Action writes; this is its code
+# review.
+took_part = { body_regex = '<!-- (bughunter|bhfs|bhfn|bhrv)|Code review skipped:' }
+
 [issue_comments]
 not_finding = { any = [
   { body_regex = "(?i)Claude (finished|is working|encountered an error)" },
@@ -13,3 +17,36 @@ in = "reviews"
 when = { body_regex = '\*\*Additional findings\*\*' }
 section = '(?s)\*\*Additional findings\*\*[^\n]*\n(?P<body>.*?)(?:<!-- bh|\z)'
 item = '(?m)^- (?:\S+ )?`(?P<path>[^`:]+)(?::(?P<line>\d+))?[^`]*` — (?P<text>.+)$'
+
+# What a review came to: the check tells it for every review.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Claude Code Review\n(?s:.*)Code review found no (?:new )?issues' }
+state = "clean"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Claude Code Review\n(?s:.*)Code review found [1-9]\d* [^\n]*issues?' }
+state = "findings"
+
+# No new review, as the findings of the last one are still open.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Claude Code Review\n(?s:.*)Code review not repeated — earlier findings still open' }
+state = "findings"
+
+# The last result still holds, and it left nothing open.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Claude Code Review\n(?s:.*)Code review skipped — no new changes' }
+state = "clean"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Claude Code Review\n(?s:.*)Code review completed(?s:.*)found nothing new to report' }
+state = "clean"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = '\*\*Code review skipped:\*\* your organization has reached its [^\n]*limit' }
+state = "quota"

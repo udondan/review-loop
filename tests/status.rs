@@ -44,7 +44,23 @@ fn receipt(commit: &str) -> String {
     format!("<!-- codex-review-receipt -->\n**Reviewed commit:** `{commit}`")
 }
 
+/// A completed check run of the app `slug`.
+fn check(id: u64, slug: &str, name: &str, title: &str, summary: &str, at: &str) -> Value {
+    json!({ "id": id, "name": name, "status": "completed", "conclusion": "success",
+            "html_url": url(id), "completed_at": at, "app": { "slug": slug },
+            "output": { "title": title, "summary": summary } })
+}
+
 async fn serve(threads: &Value, comments: &Value, reviews: &Value) -> MockServer {
+    serve_checks(threads, comments, reviews, &json!([])).await
+}
+
+async fn serve_checks(
+    threads: &Value,
+    comments: &Value,
+    reviews: &Value,
+    runs: &Value,
+) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
@@ -64,9 +80,13 @@ async fn serve(threads: &Value, comments: &Value, reviews: &Value) -> MockServer
         .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(threads, None)))
         .mount(&server)
         .await;
+    let check_runs = format!("commits/{HEAD}/check-runs");
+    let status = format!("commits/{HEAD}/status");
     for (name, body) in [
         ("issues/7/comments", comments),
         ("pulls/7/reviews", reviews),
+        (&check_runs, &json!({ "check_runs": runs })),
+        (&status, &json!({ "statuses": [] })),
     ] {
         Mock::given(method("GET"))
             .and(path(format!("/repos/octo/repo/{name}")))
@@ -81,7 +101,7 @@ async fn serve(threads: &Value, comments: &Value, reviews: &Value) -> MockServer
 /// Open and resolved threads of bots, people and a deleted account.
 fn threads() -> Value {
     json!([
-        thread(1, false, Some("coderabbitai[bot]")),
+        thread(1, false, Some("plain[bot]")),
         thread(2, false, Some("user-1")),
         thread(3, true, Some(CODEX)),
         thread(4, false, None),
@@ -97,8 +117,9 @@ fn threads() -> Value {
 }
 
 /// Codex found nothing in the head, after findings in an older commit;
-/// Sourcery's latest result for the head counts, not its later approval; the
-/// `coderabbit` adapter knows no results.
+/// Sourcery's latest result for the head counts, not its later approval;
+/// `cubic` has no result yet, and no rule tells how the results of `plain`
+/// look.
 #[tokio::test]
 async fn shows_the_result_of_each_bot_and_the_open_threads() {
     let threads = threads();
@@ -153,17 +174,18 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
     ]);
     let server = serve(&threads, &comments, &reviews).await;
     let setup = Setup::new(&server.uri());
+    setup.configure("bots.plain = { logins = [\"plain[bot]\"] }\n");
 
     let text = setup.run(&["status", "octo/repo#7"]).await.unwrap();
     assert_eq!(
         text,
         format!(
             "HEAD {HEAD}\n\
-             BOT coderabbit unknown -\n\
              BOT codex clean {}\n\
-             BOT cubic unknown -\n\
+             BOT cubic waiting -\n\
+             BOT plain unknown -\n\
              BOT sourcery findings {}\n\
-             OPEN 1 coderabbit src/lib.rs:1 {}\n\
+             OPEN 1 plain src/lib.rs:1 {}\n\
              OPEN 2 user-1 src/lib.rs:2 {}\n\
              OPEN 4 - src/lib.rs:4 {}\n",
             url(12),
@@ -185,16 +207,16 @@ async fn shows_the_result_of_each_bot_and_the_open_threads() {
     assert_eq!(
         json["bots"],
         json!([
-            { "bot": "coderabbit", "state": "unknown", "url": null, "passes": 0 },
             { "bot": "codex", "state": "clean", "url": url(12), "passes": 2 },
-            { "bot": "cubic", "state": "unknown", "url": null, "passes": 0 },
+            { "bot": "cubic", "state": "waiting", "url": null, "passes": 0 },
+            { "bot": "plain", "state": "unknown", "url": null, "passes": 0 },
             { "bot": "sourcery", "state": "findings", "url": url(22), "passes": 1 },
         ])
     );
     assert_eq!(
         json["open_threads"],
         json!([
-            { "id": 1, "bot": "coderabbit", "author": "coderabbitai[bot]", "path": "src/lib.rs",
+            { "id": 1, "bot": "plain", "author": "plain[bot]", "path": "src/lib.rs",
               "line": 1, "url": url(1) },
             { "id": 2, "bot": null, "author": "user-1", "path": "src/lib.rs", "line": 2,
               "url": url(2) },
@@ -232,5 +254,183 @@ async fn waits_for_a_result_for_the_head() {
             "HEAD {HEAD}\nBOT codex quota {}\nBOT sourcery waiting -\n",
             url(10)
         )
+    );
+}
+
+/// What `status` says about the bots, without the commit.
+async fn bots(comments: &Value, reviews: &Value, runs: &Value) -> String {
+    let server = serve_checks(&json!([]), comments, reviews, runs).await;
+    let text = Setup::new(&server.uri())
+        .run(&["status", "octo/repo#7"])
+        .await
+        .unwrap();
+    text.strip_prefix(&format!("HEAD {HEAD}\n"))
+        .unwrap()
+        .to_owned()
+}
+
+/// A check reports a result for the commit it ran on; one that reports none
+/// does not show that its bot takes part.
+#[tokio::test]
+async fn reads_results_from_checks() {
+    let at = "2026-12-11T12:10:00Z";
+    let mut bare = check(34, "cubic-dev-ai", "", "", "", at);
+    bare["output"] = json!({ "title": null, "summary": null });
+    let mut silent = check(
+        35,
+        "claude",
+        "Claude Code Review",
+        "Code review found no issues",
+        "",
+        at,
+    );
+    silent["html_url"] = Value::Null;
+    let runs = json!([
+        check(
+            30,
+            "cursor",
+            "Cursor Bugbot",
+            "Bugbot Review",
+            "**Final Result:** Bugbot completed review and found 2 potential issues",
+            at
+        ),
+        check(
+            31,
+            "greptile-apps",
+            "Greptile Review",
+            "Base review",
+            "3 files reviewed, 0 comments added.",
+            at
+        ),
+        check(
+            32,
+            "coderabbitai",
+            "CodeRabbit",
+            "Incremental review skipped",
+            "",
+            at
+        ),
+        check(33, "github-actions", "build", "", "", at),
+        bare,
+        silent,
+    ]);
+    assert_eq!(
+        bots(&json!([]), &json!([]), &runs).await,
+        format!(
+            "BOT claude clean -\nBOT cursor findings {}\nBOT greptile clean {}\n",
+            url(30),
+            url(31)
+        )
+    );
+}
+
+/// A check that only says that the review is over counts as clean, unless
+/// the bot reported what the review came to.
+#[tokio::test]
+async fn a_fallback_counts_without_another_result() {
+    const RABBIT: &str = "coderabbitai[bot]";
+    let finished = |at: &str| json!([check(30, "coderabbitai", "CodeRabbit", "Finished", "", at)]);
+    let none = json!([]);
+    let limited = "Review rate limited.";
+    assert_eq!(
+        bots(&none, &none, &finished("2026-12-11T12:10:00Z")).await,
+        format!("BOT coderabbit clean {}\n", url(30))
+    );
+    let found = json!([review(
+        20,
+        RABBIT,
+        "**Actionable comments posted: 3**",
+        "2026-12-11T12:09:00Z",
+        HEAD
+    )]);
+    assert_eq!(
+        bots(&none, &found, &finished("2026-12-11T12:10:00Z")).await,
+        format!("BOT coderabbit findings {}\n", url(20))
+    );
+    // A quota is no result of a review, so the later one counts.
+    let quota = json!([issue_comment(10, RABBIT, limited, "2026-12-11T12:20:00Z")]);
+    assert_eq!(
+        bots(&quota, &none, &finished("2026-12-11T12:10:00Z")).await,
+        format!("BOT coderabbit quota {}\n", url(10))
+    );
+    assert_eq!(
+        bots(&quota, &none, &finished("2026-12-11T12:30:00Z")).await,
+        format!("BOT coderabbit clean {}\n", url(30))
+    );
+}
+
+/// A comment that names its commit is edited for each review, so the time of
+/// its last change counts.
+#[tokio::test]
+async fn an_edited_comment_counts_from_its_last_change() {
+    let sha = "0123456789012345678901234567890123456789";
+    let server = MockServer::start().await;
+    for (name, body) in [
+        ("pulls/7", json!({ "head": { "sha": sha } })),
+        (
+            &format!("commits/{sha}"),
+            json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),
+        ),
+        (
+            &format!("commits/{sha}/check-runs"),
+            json!({ "check_runs": [] }),
+        ),
+        (&format!("commits/{sha}/status"), json!({ "statuses": [] })),
+        ("pulls/7/reviews", json!([])),
+        (
+            "issues/7/comments",
+            json!([
+                { "id": 10, "user": { "login": "coderabbitai[bot]" }, "html_url": url(10),
+                  "body": format!("No actionable comments were generated in the recent review. \
+                                   change_assessment_commit:\"{sha}\""),
+                  "created_at": "2026-12-11T11:00:00Z", "updated_at": "2026-12-11T12:30:00Z" },
+                issue_comment(11, "coderabbitai[bot]", "Review rate limited.", "2026-12-11T12:10:00Z"),
+            ]),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/octo/repo/{name}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(&json!([]), None)))
+        .mount(&server)
+        .await;
+    let text = Setup::new(&server.uri())
+        .run(&["status", "octo/repo#7"])
+        .await
+        .unwrap();
+    assert_eq!(
+        text,
+        format!("HEAD {sha}\nBOT coderabbit clean {}\n", url(10))
+    );
+}
+
+/// An app that also comments for other reasons only takes part with a
+/// comment that belongs to a review.
+#[tokio::test]
+async fn a_comment_for_another_reason_is_no_review() {
+    let at = "2026-12-11T12:10:00Z";
+    let comments = json!([issue_comment(
+        10,
+        "claude[bot]",
+        "Here is the fix you asked for.",
+        at
+    )]);
+    let none = json!([]);
+    assert_eq!(bots(&comments, &none, &none).await, "");
+    let reviews = json!([review(
+        20,
+        "claude[bot]",
+        "1 optional suggestion. <!-- bhfs:12ab -->",
+        at,
+        "0ld"
+    )]);
+    assert_eq!(
+        bots(&comments, &reviews, &none).await,
+        "BOT claude waiting -\n"
     );
 }

@@ -4,7 +4,7 @@ mod common;
 
 use common::threads_page;
 use review_loop::forge::github::GitHub;
-use review_loop::forge::{Check, CheckState, Forge, Pull};
+use review_loop::forge::{Check, CheckState, Comment, Forge, Pull};
 use review_loop::pr_ref::PrRef;
 use serde_json::{Value, json};
 use wiremock::matchers::{
@@ -209,6 +209,9 @@ async fn reads_the_checks_of_a_commit() {
         run(102, "completed", Some("failure")),
         run(103, "completed", None),
         run(104, "in_progress", None),
+        { "id": 9, "name": "Review", "status": "completed", "conclusion": "success",
+          "html_url": null, "completed_at": "2026-12-11T12:00:00Z", "app": { "slug": "lab" },
+          "output": { "title": "Done", "summary": "No issues\nfound" } },
     ]);
     for (page, runs) in [("1", json!(full)), ("2", rest)] {
         Mock::given(method("GET"))
@@ -216,7 +219,7 @@ async fn reads_the_checks_of_a_commit() {
             .and(query_param("page", page))
             .respond_with(
                 ResponseTemplate::new(200)
-                    .set_body_json(json!({ "total_count": 105, "check_runs": runs })),
+                    .set_body_json(json!({ "total_count": 106, "check_runs": runs })),
             )
             .mount(&server)
             .await;
@@ -236,7 +239,22 @@ async fn reads_the_checks_of_a_commit() {
         .mount(&server)
         .await;
     let checks = github.checks(&pr(), "abc").await.unwrap();
-    assert_eq!(checks.len(), 108);
+    assert_eq!(checks.len(), 109);
+    // What a completed run of an app says, as a comment of the app.
+    assert!(checks[..105].iter().all(|c| c.report.is_none()));
+    let at = "2026-12-11T12:00:00Z".parse().unwrap();
+    assert_eq!(
+        checks[105].report,
+        Some(Comment {
+            id: 9,
+            author: Some("lab[bot]".into()),
+            body: "Review\nDone\nNo issues\nfound".into(),
+            url: String::new(),
+            created_at: at,
+            updated_at: at,
+            commit: Some("abc".into()),
+        })
+    );
     let states: Vec<CheckState> = checks[99..].iter().map(|c| c.state).collect();
     assert_eq!(
         states,
@@ -248,22 +266,24 @@ async fn reads_the_checks_of_a_commit() {
             CheckState::Failure,
             CheckState::Pending,
             CheckState::Success,
+            CheckState::Success,
             CheckState::Pending,
             CheckState::Failure,
         ]
     );
     assert_eq!(
-        checks[105],
+        checks[106],
         Check {
             name: "ok".into(),
             state: CheckState::Success,
-            url: None
+            url: None,
+            report: None,
         }
     );
-    assert_eq!(checks[106].url.as_deref(), Some("https://ci/2"));
+    assert_eq!(checks[107].url.as_deref(), Some("https://ci/2"));
     let names: Vec<&str> = states[3..6].iter().map(|s| s.as_str()).collect();
     assert_eq!(names, ["failure", "failure", "pending"]);
-    assert_eq!(checks[105].state.as_str(), "success");
+    assert_eq!(checks[106].state.as_str(), "success");
 }
 
 #[tokio::test]

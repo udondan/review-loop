@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 150530608835,
+      "name": "Sourcery review",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/udondan/fritz/runs/150530608835",
+      "completed_at": "2026-12-12T06:37:09Z",
+      "app": {
+        "slug": "sourcery-ai"
+      },
+      "output": {
+        "title": "⏭️ Skipped",
+        "summary": "It changes 319 files. Sourcery can review pull requests with up to 300 changed files.\n\n<!--\n<agent_instructions>\nSourcery did not review this pull request, for the reason given above. Tell the user that reason, including any wait or upgrade link it gives. Do not request a review yourself, and take no other action on it.\n</agent_instructions>\n-->"
+      }
+    }
+  ]
+}

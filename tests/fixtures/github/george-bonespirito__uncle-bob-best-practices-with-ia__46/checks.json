@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 150051755480,
+      "name": "Cursor Automation: Assign PR reviewers",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/runs/150051755480",
+      "completed_at": "2026-12-11T14:41:11Z",
+      "app": {
+        "slug": "cursor"
+      },
+      "output": {
+        "title": "Cursor Automation: Assign PR reviewers",
+        "summary": "Automation completed successfully\n\n[View agent](https://cursor.com/agents/bc-4188f847-b80f-4d98-8856-0d81e7ec7274)"
+      }
+    }
+  ]
+}

@@ -6,3 +6,26 @@ not_finding = { any = [
   { body_regex = "<!-- cubic:review-summary" },
   { body_regex = "(?i)No issues found across" },
 ] }
+
+# What a review came to: the check tells it for every review. A check that
+# says that no review was started is no result.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^cubic · AI code reviewer\n(?s:.*)(?:[1-9]\d* issues? found across|Found [1-9]\d* issues? across|existing issues? remains? and \d+ new)' }
+state = "findings"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^cubic · AI code reviewer\n(?s:.*)(?:\b0 issues found|No issues found in)' }
+state = "clean"
+
+# A merge of another branch; earlier findings stay in their threads.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^cubic · AI code reviewer\nAI review not needed for merge commit' }
+state = "clean"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^cubic · AI code reviewer\n(?s:.*)AI review line limit reached' }
+state = "quota"

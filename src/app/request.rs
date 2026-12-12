@@ -121,16 +121,16 @@ impl Ask<'_> {
     }
 
     /// Whether the bot was asked like this since the head was committed.
-    fn done(self, snapshot: &Snapshot) -> bool {
+    fn done(self, spec: &BotSpec, snapshot: &Snapshot) -> bool {
         match self {
             Self::Comment(comment) => snapshot.comments.iter().any(|c| {
                 c.created_at >= snapshot.since && c.body.trim().eq_ignore_ascii_case(comment.trim())
             }),
-            Self::Reviewer(reviewer) => snapshot
-                .pull
-                .reviewers
-                .iter()
-                .any(|r| strip_bot_suffix(r).eq_ignore_ascii_case(strip_bot_suffix(reviewer))),
+            Self::Reviewer(reviewer) => snapshot.pull.reviewers.iter().any(|r| {
+                strip_bot_suffix(r).eq_ignore_ascii_case(strip_bot_suffix(reviewer))
+                        // It may be listed with another of its logins.
+                        || spec.has_login(reviewer) && spec.has_login(r)
+            }),
             Self::Label(label) => snapshot
                 .pull
                 .labels
@@ -166,7 +166,7 @@ fn plan<'a>(
     } else if progress == Progress::Done(State::Declined) {
         // Asking again would not change its answer.
         Err("declined")
-    } else if ask.done(snapshot) {
+    } else if ask.done(spec, snapshot) {
         Err("requested")
     } else {
         Ok(ask)

@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 150565857056,
+      "name": "cubic · AI code reviewer",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/ShubhamTiwari909/zentauri-ui/runs/150565857056",
+      "completed_at": "2026-12-12T08:42:21Z",
+      "app": {
+        "slug": "cubic-dev-ai"
+      },
+      "output": {
+        "title": "AI review completed",
+        "summary": "AI review completed with 1 review. 0 issues found across 9 files (changes from recent commits)."
+      }
+    }
+  ]
+}

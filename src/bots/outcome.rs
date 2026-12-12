@@ -1,9 +1,10 @@
-//! What the reviews of a bot come to, read from its comments and reviews.
+//! What the reviews of a bot come to, read from its comments, reviews and
+//! checks.
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use super::{Condition, Place};
+use super::Condition;
 
 /// What a review of a bot came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -34,8 +35,21 @@ impl State {
     }
 }
 
-/// A comment or review of a bot that reports the result of a review. The
-/// first rule whose `in` and `when` fit a comment decides its state; a
+/// Where a bot reports the result of a review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportedIn {
+    /// The body of a review.
+    Reviews,
+    /// A comment on the conversation of the pull request.
+    IssueComments,
+    /// A completed check run of the head: its name, title and summary, on
+    /// one line each.
+    Checks,
+}
+
+/// A comment, review or check of a bot that reports the result of a review.
+/// The first rule whose `in` and `when` fit a comment decides its state; a
 /// comment no rule fits is no result, such as a quick first pass or a reply.
 /// `commit` finds the reviewed commit, or the start of its SHA, in the group
 /// `commit`; without it, a review counts for the commit it was made on and a
@@ -52,10 +66,15 @@ impl State {
 #[serde(deny_unknown_fields)]
 pub struct Outcome {
     #[serde(rename = "in")]
-    pub place: Place,
+    pub place: ReportedIn,
     pub when: Condition,
     pub state: State,
     pub commit: Option<CommitPattern>,
+    /// Set to true if the result only counts while the bot has no other
+    /// `clean` or `findings` for the head, such as a check that only says
+    /// that the review is over.
+    #[serde(default)]
+    pub fallback: bool,
 }
 
 /// The expression that finds the reviewed commit: it must have a group
@@ -83,11 +102,13 @@ pub struct Verdict {
     pub state: State,
     /// The reviewed commit or the start of its SHA, if the comment names it.
     pub commit: Option<String>,
+    /// Whether it only counts without another `clean` or `findings`.
+    pub fallback: bool,
 }
 
 impl Outcome {
     /// The result `body` reports by this rule, if it fits.
-    pub fn read(&self, place: Place, body: &str) -> Option<Verdict> {
+    pub fn read(&self, place: ReportedIn, body: &str) -> Option<Verdict> {
         (self.place == place && self.when.matches(body)).then(|| Verdict {
             state: self.state,
             commit: self
@@ -96,6 +117,7 @@ impl Outcome {
                 .and_then(|pattern| pattern.0.captures(body))
                 .and_then(|caps| caps.name("commit"))
                 .map(|m| m.as_str().to_owned()),
+            fallback: self.fallback,
         })
     }
 }
@@ -115,18 +137,21 @@ mod tests {
              commit = 'commit (?P<commit>[0-9a-f]+)'",
         );
         assert_eq!(
-            rule.read(Place::IssueComments, "All fine, commit abc123."),
+            rule.read(ReportedIn::IssueComments, "All fine, commit abc123."),
             Some(Verdict {
                 state: State::Clean,
                 commit: Some("abc123".into()),
+                fallback: false,
             })
         );
         assert_eq!(
-            rule.read(Place::IssueComments, "All fine.").unwrap().commit,
+            rule.read(ReportedIn::IssueComments, "All fine.")
+                .unwrap()
+                .commit,
             None
         );
-        assert_eq!(rule.read(Place::Reviews, "All fine."), None);
-        assert_eq!(rule.read(Place::IssueComments, "Broken."), None);
+        assert_eq!(rule.read(ReportedIn::Reviews, "All fine."), None);
+        assert_eq!(rule.read(ReportedIn::IssueComments, "Broken."), None);
         let rule = outcome("in = \"reviews\"\nwhen = { body_regex = \"x\" }\nstate = \"quota\"");
         assert_eq!(
             toml::from_str::<Outcome>(
@@ -142,7 +167,7 @@ mod tests {
             )
             .is_err()
         );
-        assert_eq!(rule.read(Place::Reviews, "x").unwrap().commit, None);
+        assert_eq!(rule.read(ReportedIn::Reviews, "x").unwrap().commit, None);
         for (state, text) in [
             (State::Clean, "clean"),
             (State::Findings, "findings"),

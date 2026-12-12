@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 148659913675,
+      "name": "Cursor Bugbot",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/tracebloc/model-zoo/runs/148659913675",
+      "completed_at": "2026-12-09T20:58:04Z",
+      "app": {
+        "slug": "cursor"
+      },
+      "output": {
+        "title": "Bugbot Review",
+        "summary": "Bugbot Analysis Progress (10s elapsed)\n\n✅ Gathered PR context (3s)\n✅ Completed bug detection (7s)\n✅ Posted analysis results (1s)\n\n**Final Result:** Bugbot completed review - no issues found! ✅\n\nRequest ID: 9dfa8165-365f-4cdc-b175-f87833293130"
+      }
+    }
+  ]
+}

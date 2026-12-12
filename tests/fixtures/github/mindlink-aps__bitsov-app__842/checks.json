@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 150558161776,
+      "name": "Cursor Bugbot",
+      "status": "completed",
+      "conclusion": "neutral",
+      "html_url": "https://github.com/MindLink-ApS/bitsov-app/runs/150558161776",
+      "completed_at": "2026-12-12T08:17:21Z",
+      "app": {
+        "slug": "cursor"
+      },
+      "output": {
+        "title": "Bugbot Review",
+        "summary": "Bugbot Analysis Progress (4m 5s elapsed)\n\n✅ Gathered PR context (6s)\n✅ Completed bug detection (3m 54s)\n✅ Posted analysis results (5s)\n\n**Final Result:** Bugbot completed review and found 1 potential issue.\n\nRequest ID: 1987e0f1-6540-4d86-b213-73d5e3d237af"
+      }
+    }
+  ]
+}

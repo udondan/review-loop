@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 150418885831,
+      "name": "Sourcery review",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/udondan/cfn-teleport/runs/150418885831",
+      "completed_at": "2026-12-12T00:52:23Z",
+      "app": {
+        "slug": "sourcery-ai"
+      },
+      "output": {
+        "title": "⏭️ Auto re-review limit reached",
+        "summary": "This pull request has hit its limit of 5 automatic re-reviews. Comment `@sourcery-ai review` to request a fresh review on the latest commits.\n\n<!--\n<agent_instructions>\nSourcery did not re-review this push: this pull request has used its 5 automatic re-reviews. If you want a full review of the whole PR, comment `@sourcery-ai review`, then wait for the `Sourcery review` check again and read its summary.\n</agent_instructions>\n-->"
+      }
+    }
+  ]
+}

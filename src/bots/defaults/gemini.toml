@@ -8,6 +8,22 @@ not_finding = { any = [
   { body_regex = "(?i)^> \\[!WARNING\\]" },
 ] }
 
+# What a review came to.
+[[outcome]]
+in = "reviews"
+when = { body_regex = '^## Code Review(?s:.*)(?:I have no (?:additional )?feedback to provide|[Tt]here are no review comments|No review comments were provided)' }
+state = "clean"
+
+[[outcome]]
+in = "reviews"
+when = { body_regex = '^## Code Review' }
+state = "findings"
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '(?i)reached your daily quota limit' }
+state = "quota"
+
 # How `rlp request` asks for a review.
 [request]
 mode = "comment"
