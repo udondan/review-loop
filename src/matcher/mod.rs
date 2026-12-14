@@ -72,7 +72,10 @@ pub fn prompt(request: &MatchRequest) -> Result<String> {
         "You compare findings of code review bots with findings that were rejected before. \
 For each finding, decide whether it raises the same issue as one of the candidates: the same \
 problem or concern, even if it is worded differently or the line moved. A finding that is only \
-similar, or that touches the same code for another reason, is not a repeat. A candidate whose \
+similar, or that touches the same code for another reason, is not a repeat. Neither is a \
+finding that also raises a problem the candidate does not, such as another case or cause; a \
+finding that describes the candidate's problem or its consequences differently still repeats it. \
+A candidate whose \
 id starts with `rule:` is a rule: its `finding` describes a kind of finding, and a finding \
 repeats it if it is of that kind.\n\n\
 Answer with one result per finding: `finding` is its id, `candidate` the id of the candidate it \
@@ -167,6 +170,7 @@ mod tests {
         let prompt = prompt(&request()).unwrap();
         assert!(prompt.starts_with("You compare findings"));
         assert!(prompt.contains("\"reason\": \"Not a bug.\""));
+        assert!(prompt.contains("also raises a problem the candidate does not"));
         let schema: serde_json::Value = serde_json::from_str(SCHEMA).unwrap();
         assert_eq!(schema["required"][0], "results");
     }
