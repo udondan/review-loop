@@ -375,13 +375,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn reports_files_it_cant_write() {
-        use std::os::unix::fs::PermissionsExt;
+        // A link into a missing folder reads as no file but can't be
+        // written, even by root, who may write into any folder.
+        use std::os::unix::fs::symlink;
         let dir = TempDir::new().unwrap();
-        let locked = dir.path().join("locked");
-        fs::create_dir(&locked).unwrap();
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let file = dir.path().join("rules.toml");
+        symlink(dir.path().join("missing/rules.toml"), &file).unwrap();
         let files = Files {
-            user: Some(locked.join("rules.toml")),
+            user: Some(file),
             repo: None,
         };
         let err = files.add(Scope::User, rule("b")).unwrap_err();
