@@ -5,7 +5,7 @@ use review_loop::bots::ReportedIn::{self, Checks, IssueComments, Reviews};
 use review_loop::config::{Config, UserFile};
 
 /// The bot, where it writes, what it writes and the state that means.
-const TEXTS: [(&str, ReportedIn, &str, Option<&str>); 45] = [
+const TEXTS: [(&str, ReportedIn, &str, Option<&str>); 50] = [
     (
         "claude",
         Checks,
@@ -223,6 +223,36 @@ const TEXTS: [(&str, ReportedIn, &str, Option<&str>); 45] = [
         IssueComments,
         "You have reached your daily quota limit.",
         Some("quota"),
+    ),
+    (
+        "graphite",
+        Checks,
+        "Graphite / AI Reviews\nAI Reviews\nAI review ran and left 0 comments",
+        Some("clean"),
+    ),
+    (
+        "graphite",
+        Checks,
+        "Graphite / AI Reviews\nAI Reviews\nAI review ran and left 1 comment",
+        Some("findings"),
+    ),
+    (
+        "graphite",
+        Checks,
+        "Graphite / AI Reviews\nAI Reviews\n>[!NOTE]\nThis PR does not match your org's AI review filters.",
+        Some("declined"),
+    ),
+    (
+        "graphite",
+        Checks,
+        "Graphite / AI Reviews\nAI Reviews\nAI code review did not run because this PR is too large.\n",
+        Some("declined"),
+    ),
+    (
+        "graphite",
+        Checks,
+        "Graphite / mergeability_check\n\n",
+        None,
     ),
     (
         "greptile",

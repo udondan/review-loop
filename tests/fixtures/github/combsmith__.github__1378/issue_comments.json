@@ -1,0 +1,178 @@
+[
+  {
+    "id": 6406365808,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"6c86dbacc6fe821aa041a6b6a103f672c838bd71\",\"has_any_findings\":true,\"has_unresolved_findings\":true,\"status\":\"failed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ❌ Failed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | ❌ **Failed** <relative-time datetime=\"2026-11-09T22:56:34.836990Z\">2026-11-09T22:56:34.836990Z</relative-time><br/>We couldn’t complete this review. Comment `@codex review` to try again. | `6c86dba` | New commits |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6406365808",
+    "created_at": "2026-10-26T01:43:22Z",
+    "updated_at": "2026-11-09T22:56:38Z"
+  },
+  {
+    "id": 6406366766,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- review_stack_entry_start -->\n\n<a href=\"https://app.coderabbit.ai/change-stack/combsmith/.github/pull/1378?scope=ghh_OusAJGA4HG8ljoOV0wJvVx8NmnZIjc2DdjmxOu0xZWA&amp;cs_source=review_comment\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-in-coderabbit-ui-dark.svg?v=3\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-in-coderabbit-ui.svg?v=3\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-in-coderabbit-ui.svg?v=3\" alt=\"Review in Change Stack →\" height=\"32\"></picture></a>\n\n<!-- review_stack_entry_end -->\n<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n\n> [!WARNING]\n> ## Review limit reached\n> \n> You've used all free OSS reviews for now. Wait for the free limit to reset to keep reviewing this public repository.\n> \n> **Next included review available in 34 minutes.**\n> \n> [Check out review usage here](https://app.coderabbit.ai/dashboard/review-capacity?orgId=a994a7f2-c841-43f7-8a43-35243a386f9f).\n> \n> <details>\n> <summary><strong>View limit details</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> **Limit details:** You’ve used the included review currently available.\n> \n> [Learn how review limits work](https://docs.coderabbit.ai/management/rate-limits).\n> \n> **Review configuration:**\n> \n> <details>\n> <summary><strong><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog-dark.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Run configuration</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> - **Source mode**: Auto\n> - **Repository**: Unavailable\n> - **Branch**: Unavailable\n> - **File**: No configuration file from this repository applied\n> - **Commit**: Unavailable\n> - **Layers**: Organization UI\n> - **Review profile**: ASSERTIVE\n> - **Plan**: Advanced\n> - **Run ID**: `0ffcbbf9-3661-4a7c-b8f0-72d1b41c9aa2`\n> \n> </dd>\n> </dl>\n> </details>\n> \n> <details>\n> <summary><strong><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Commits</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> Reviewing files that changed from the base of the PR and between cc5903c00d6ad2ab019822420443bcceae558ff6 and 6c86dbacc6fe821aa041a6b6a103f672c838bd71.\n> \n> </dd>\n> </dl>\n> </details>\n> \n> <details>\n> <summary><strong><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/file-plus-corner-dark.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/file-plus-corner.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Files selected for processing: 11</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> * `.github/workflows/agent-shield-reusable.yml`\n> * `.github/workflows/compliance-audit-tests.yml`\n> * `GEMINI.md`\n> * `scripts/compliance-audit.sh`\n> * `scripts/compliance-remediate.sh`\n> * `scripts/lib/agent-md-xref.sh`\n> * `standards/agent-standards.md`\n> * `test/scripts/compliance-audit/agent-md-xref.bats`\n> * `test/scripts/compliance-audit/gemini-md.bats`\n> * `test/scripts/compliance-remediate/routing-messages.bats`\n> * `test/workflows/agent-shield/severity-gate.bats`\n> \n> </dd>\n> </dl>\n> </details>\n> \n> </dd>\n> </dl>\n> </details>\n\n<!-- end of auto-generated comment: rate limited by coderabbit.ai -->\n\n<!-- walkthrough_start -->\n\n<details>\n<summary><strong>Summary</strong></summary>\n<dl>\n<dd>\n<br>\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Compliance checks now require `GEMINI.md` and flag missing files or files without a reference to `AGENTS.md`.\n  * Reusable validation also checks existing `CLAUDE.md` and `GEMINI.md` files for references to `AGENTS.md`.\n  * Agent standards now include guidance for Gemini configuration, project context, and safe tool authorization.\n* **Documentation**\n  * Added guidance connecting Gemini instructions to repository and organization standards.\n* **Bug Fixes**\n  * Compliance checks distinguish confirmed missing files from other read failures, reducing false missing-file reports.\n  * Remediation reports Gemini findings as requiring content-aware review rather than attempting an automatic fix.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\nThe pull request adds `GEMINI.md` to agent standards and required-file checks. The compliance audit reports missing files and missing `AGENTS.md` references. Remediation routes those findings to a skip report, and tests cover the checks and routing.\n\n**Changes: Gemini compliance**\n\n|Layer / File(s)|Summary|\n|:---|:---|\n|**Gemini standards and workflow validation** <br> `standards/agent-standards.md`, `GEMINI.md`, `.github/workflows/agent-shield-reusable.yml`, `.github/workflows/compliance-audit-tests.yml`|The standards require `GEMINI.md` and an `AGENTS.md` reference. The reusable workflow adds `GEMINI.md` to its required files and checks existing `CLAUDE.md` and `GEMINI.md` files for the reference. The compliance-audit workflow also runs when the reusable workflow changes.|\n|**Shared reference check and repository audit** <br> `scripts/lib/agent-md-xref.sh`, `scripts/compliance-audit.sh`, `test/scripts/compliance-audit/agent-md-xref.bats`, `test/scripts/compliance-audit/gemini-md.bats`|The shared helper checks for a case-insensitive literal `AGENTS.md` reference. The audit checks Claude and Gemini files, retries reads, and marks non-404 read failures inconclusive. Tests cover helper matching and Gemini audit results.|\n|**Gemini finding remediation routing** <br> `scripts/compliance-remediate.sh`, `test/scripts/compliance-remediate/routing-messages.bats`|The remediation script routes both Gemini finding types to a skip report with a content-knowledge reason. A test checks the report placement and reason.|\n\n<!-- change_assessment_start -->\n<!-- change_assessment_priority:{\"version\":1,\"urgency\":\"p3\",\"manual\":false} -->\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n**Estimated code review effort:** 3 (Moderate) | ~20 minutes\n\n<!-- change_assessment_commit:\"cc5903c00d6ad2ab019822420443bcceae558ff6\" -->\n**Change:** Feature\n<!-- change_assessment_end -->\n\n**Possibly related issues**\n\n- Issue 1343 in `combsmith/.github` — The pull request extends the compliance audit with `GEMINI.md` findings and adds remediation routing for them.\n\n</dd>\n</dl>\n</details>\n\n<!-- walkthrough_end -->\n<details>\n<summary><strong>Merge Risk:</strong> <strong><picture><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/risk-high-16.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> High</strong> · previous review <code>cc590</code></summary>\n<dl>\n<dd>\n<br>\n\n<!-- final_review_risk_start -->\n<!-- final_review_risk_label\n**Merge Risk:** **🟠 High** · up to `cc590`\n-->\n<!-- final_review_risk_coverage:{\"sourceCommitId\":\"cc5903c00d6ad2ab019822420443bcceae558ff6\",\"coveredCommitId\":\"cc5903c00d6ad2ab019822420443bcceae558ff6\",\"kind\":\"reviewed\"} -->\n\nEvery repository that uses the reusable agent-shield workflow would fail its validation step: the helper download sends the wrong HTTP method before any checks run. The fix is a one-flag change (`-X GET`) and should be made before merge. Empty agent files are now reported as noncompliant, and the Gemini tests control the API responses.\n<!-- final_review_risk_end -->\n\n</dd>\n</dl>\n</details>\n<!-- pre_merge_checks_walkthrough_start -->\n\n<details>\n<summary><strong>Pre-merge checks: <sup><picture><img src=\"https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-counter-passed-14-v2.svg\" width=\"14\" height=\"14\" align=\"middle\" alt=\"Passed\" title=\"Passed\"></picture></sup> 5</strong></summary>\n<dl>\n<dd>\n<br>\n\n|         Check name         |                                             Status                                             | Explanation                                                                                                                                 |\n| :------------------------ | :--------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------ |\n|         Title check        | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | The title clearly and concisely describes the main change: adding GEMINI.md to the agent configuration standard and audit.                  |\n|      Description check     | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | The description directly explains the GEMINI.md standard, workflow, audit, remediation, tests, and validation performed.                    |\n|     Docstring Coverage     | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | Docstring coverage is inconclusive: files from earlier reviews still need to be rechecked within the check's analysis limits. Not blocking. |\n|     Linked Issues check    | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | Check skipped because no linked issues were found for this pull request.                                                                    |\n| Out of Scope Changes check | ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) | Check skipped because no linked issues were found for this pull request.                                                                    |\n\n</dd>\n</dl>\n</details>\n\n<!-- pre_merge_checks_walkthrough_end -->\n<!-- finishing_touch_checkbox_start -->\n\n<details>\n<summary><strong>Finishing Touches</strong></summary>\n<dl>\n<dd>\n<br>\n\n<!-- finishing_touch_suggestion:fix_ci -->\n<details open>\n<summary><strong>Fix failing CI checks</strong></summary>\n<dl>\n<dd>\n<br>\n\n- [ ] <!-- {\"checkboxId\": \"9f0d24fb-b419-4f01-baf0-8b26b6424f34\", \"radioGroupId\": \"fix-ci-output-choice-group-unknown_comment_id\"} --> Commit to this branch\n- [ ] <!-- {\"checkboxId\": \"6d21cfe8-ec3f-40e2-9222-b8318b64d3b0\", \"radioGroupId\": \"fix-ci-output-choice-group-unknown_comment_id\"} --> Create a new PR\n\n</dd>\n</dl>\n</details>\n\n</dd>\n</dl>\n</details>\n\n<!-- finishing_touch_checkbox_end -->\n\n<!-- autopilot:start -->\n- [ ] <!-- {\"checkboxId\":\"2708ad07-9f24-4260-9c11-7dc76a49f2e3\"} --> <strong title=\"Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts\">Autofix</strong> · Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts\n<!-- autopilot:end -->\n<!-- tips_start -->\n\n\n\nThanks for using [CodeRabbit](https://coderabbit.ai?utm_source=oss&utm_medium=github&utm_campaign=combsmith/.github&utm_content=1378)! It's free for OSS, and your support helps us grow. If you like it, consider giving us a shout-out.\n\n<details>\n<summary><strong>Share</strong></summary>\n<dl>\n<dd>\n<br>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20used%20%40coderabbitai%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20the%20proprietary%20code.%20Check%20it%20out%3A&url=https%3A//coderabbit.ai)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20used%20%40coderabbitai%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20the%20proprietary%20code.%20Check%20it%20out%3A%20https%3A%2F%2Fcoderabbit.ai)\n- [Reddit](https://www.reddit.com/submit?title=Great%20tool%20for%20code%20review%20-%20CodeRabbit&text=I%20just%20used%20CodeRabbit%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20proprietary%20code.%20Check%20it%20out%3A%20https%3A//coderabbit.ai)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fcoderabbit.ai&mini=true&title=Great%20tool%20for%20code%20review%20-%20CodeRabbit&summary=I%20just%20used%20CodeRabbit%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20proprietary%20code)\n\n</dd>\n</dl>\n</details>\n\n<!-- tips_end -->",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6406366766",
+    "created_at": "2026-10-26T01:43:28Z",
+    "updated_at": "2026-11-09T22:56:25Z"
+  },
+  {
+    "id": 6453107125,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "<!-- dev-lead-bot-comment-retry id=IC_kwDORyesfc8AAAABfdlicA version=2026-10-26T17:41:03Z attempt=1 at=2026-10-27T20:44:21Z run=40580728596 -->",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6453107125",
+    "created_at": "2026-10-27T20:44:22Z",
+    "updated_at": "2026-10-27T20:44:45Z"
+  },
+  {
+    "id": 6453359135,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "Acknowledged: Codex review-status summary table; the findings it counts are the three review threads addressed in this pass.\n\n<!-- dev-lead:comment-disposition id=IC_kwDORyesfc8AAAABfdlicA disposition=informational -->",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6453359135",
+    "created_at": "2026-10-27T20:56:57Z",
+    "updated_at": "2026-10-27T21:16:51Z"
+  },
+  {
+    "id": 6453359487,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "Acknowledged: CodeRabbit summary: no actionable comments, no architecture-review, nitpick, or outside-diff sections; review still in progress.\n\n<!-- dev-lead:comment-disposition id=IC_kwDORyesfc8AAAABfdlmLg disposition=informational -->",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6453359487",
+    "created_at": "2026-10-27T20:56:58Z",
+    "updated_at": "2026-10-27T21:10:00Z"
+  },
+  {
+    "id": 6453503799,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated reply by CodeRabbit -->\n<details>\n<summary>✅ Action performed</summary>\n<dl>\n<dd>\n\nComments resolved and changes approved.\n\n</dd>\n</dl>\n</details>",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6453503799",
+    "created_at": "2026-10-27T21:03:42Z",
+    "updated_at": "2026-10-28T01:30:20Z"
+  },
+  {
+    "id": 6475448329,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated reply by CodeRabbit -->\n<details>\n<summary>✅ Action performed</summary>\n<dl>\n<dd>\n\nComments resolved and changes approved.\n\n</dd>\n</dl>\n</details>",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6475448329",
+    "created_at": "2026-10-28T17:05:13Z",
+    "updated_at": "2026-10-28T21:45:58Z"
+  },
+  {
+    "id": 6537806895,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6537806895",
+    "created_at": "2026-10-31T02:29:40Z",
+    "updated_at": "2026-10-31T02:29:40Z"
+  },
+  {
+    "id": 6545914970,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6545914970",
+    "created_at": "2026-10-31T16:13:48Z",
+    "updated_at": "2026-10-31T16:13:48Z"
+  },
+  {
+    "id": 6560001513,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6560001513",
+    "created_at": "2026-11-01T15:30:04Z",
+    "updated_at": "2026-11-01T15:30:04Z"
+  },
+  {
+    "id": 6563774379,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6563774379",
+    "created_at": "2026-11-01T20:56:50Z",
+    "updated_at": "2026-11-01T20:56:50Z"
+  },
+  {
+    "id": 6571078437,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6571078437",
+    "created_at": "2026-11-02T06:56:13Z",
+    "updated_at": "2026-11-02T06:56:13Z"
+  },
+  {
+    "id": 6585546003,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6585546003",
+    "created_at": "2026-11-02T18:53:40Z",
+    "updated_at": "2026-11-02T18:53:40Z"
+  },
+  {
+    "id": 6591445622,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review).",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6591445622",
+    "created_at": "2026-11-02T23:48:07Z",
+    "updated_at": "2026-11-02T23:48:07Z"
+  },
+  {
+    "id": 6753722552,
+    "user": {
+      "login": "sonarqubecloud[bot]",
+      "type": "Bot"
+    },
+    "body": "## [![Quality Gate Passed](https://sonarsource.github.io/sonarcloud-github-static-resources/v2/checks/QualityGateBadge/qg-passed-20px.png 'Quality Gate Passed')](https://sonarcloud.io/dashboard?id=combsmith_.github&pullRequest=1378) **Quality Gate passed**  \nIssues  \n![](https://sonarsource.github.io/sonarcloud-github-static-resources/v2/common/passed-16px.png '') [8 New issues](https://sonarcloud.io/project/issues?id=combsmith_.github&pullRequest=1378&issueStatuses=OPEN,CONFIRMED&sinceLeakPeriod=true)  \n![](https://sonarsource.github.io/sonarcloud-github-static-resources/v2/common/accepted-16px.png '') [0 Accepted issues](https://sonarcloud.io/project/issues?id=combsmith_.github&pullRequest=1378&issueStatuses=ACCEPTED)\n\nMeasures  \n![](https://sonarsource.github.io/sonarcloud-github-static-resources/v2/common/passed-16px.png '') [0 Security Hotspots](https://sonarcloud.io/project/security_hotspots?id=combsmith_.github&pullRequest=1378&issueStatuses=OPEN,CONFIRMED&sinceLeakPeriod=true)  \n![](https://sonarsource.github.io/sonarcloud-github-static-resources/v2/common/passed-16px.png '') [0.0% Coverage on New Code](https://sonarcloud.io/component_measures?id=combsmith_.github&pullRequest=1378&metric=new_coverage&view=list)  \n![](https://sonarsource.github.io/sonarcloud-github-static-resources/v2/common/passed-16px.png '') [0.0% Duplication on New Code](https://sonarcloud.io/component_measures?id=combsmith_.github&pullRequest=1378&metric=new_duplicated_lines_density&view=list)  \n  \n<!-- sqra-placement-anchor -->\n[See analysis details on SonarQube Cloud](https://sonarcloud.io/dashboard?id=combsmith_.github&pullRequest=1378)\n\n",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6753722552",
+    "created_at": "2026-11-09T22:57:26Z",
+    "updated_at": "2026-11-09T23:00:42Z"
+  },
+  {
+    "id": 6785372209,
+    "user": {
+      "login": "gemini-code-assist[bot]",
+      "type": "Bot"
+    },
+    "body": "> [!WARNING]\n> You have reached your daily quota limit. Please wait up to 24 hours and I will start processing your requests again!",
+    "html_url": "https://github.com/combsmith/.github/pull/1378#issuecomment-6785372209",
+    "created_at": "2026-11-11T02:39:22Z",
+    "updated_at": "2026-11-11T02:39:22Z"
+  }
+]

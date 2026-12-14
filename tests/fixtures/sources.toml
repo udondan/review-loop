@@ -210,3 +210,21 @@ pr = "edwardtfn/NSPanel-Easy#906"
 bots = ["sourcery"]
 purpose = "the check of linked issues, and a used up review budget"
 results = { "148063635915" = "declined", "6177367197" = "findings", "6183603349" = "findings", "6186804186" = "findings", "7390186657" = "quota" }
+
+[[pr]]
+pr = "combsmith/.github#1378"
+bots = ["graphite"]
+purpose = "threads over several rounds"
+results = { "129498451978" = "quota", "129498716404" = "findings", "5646564410" = "findings", "5656429976" = "findings", "5674174293" = "findings", "5674214991" = "findings", "5674354430" = "findings", "5686465883" = "findings", "5686512324" = "findings", "5686631737" = "findings", "5703892125" = "findings", "6537806895" = "quota", "6545914970" = "quota", "6560001513" = "quota", "6563774379" = "quota", "6571078437" = "quota", "6585546003" = "quota", "6591445622" = "quota", "6785372209" = "quota" }
+
+[[pr]]
+pr = "Genesis-Embodied-AI/quadrants#842"
+bots = ["graphite"]
+purpose = "threads, then a review declined because the pull request is too large"
+results = { "4878025760" = "findings", "4901074326" = "findings", "4901174284" = "findings", "4901248344" = "findings", "4983727754" = "findings", "4984069978" = "findings", "4984451371" = "findings", "4985252992" = "findings", "5370440370" = "clean", "5399998050" = "clean", "5413166668" = "clean", "5414935809" = "clean", "5426076345" = "clean", "98522384872" = "declined" }
+
+[[pr]]
+pr = "Polymarket/py-clob-client-v2#130"
+bots = ["graphite"]
+purpose = "checks: a review without findings"
+results = { "151574541903" = "clean" }
