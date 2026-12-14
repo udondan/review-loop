@@ -90,7 +90,7 @@ pub fn known<'a>(
 }
 
 /// Whether the pull request is ready to merge. It never is while no bot is
-/// required.
+/// required, unless its author or branch waives every bot.
 pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
     let specs = &ctx.config.bots;
     known(specs, options.names())?;

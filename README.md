@@ -178,7 +178,8 @@ passed and it has no conflict. While GitHub has not
 computed yet whether it conflicts, `ready` counts it as without conflict. The required bots are the
 ones given with `--bot`, or else every bot that took part, whose results
 `rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
-changes that. Without a required bot, a pull request is never ready.
+changes that. Without a required bot, a pull request is never ready, unless
+its author or branch waives every bot.
 `--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
 code 2 means an error.
 
