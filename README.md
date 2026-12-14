@@ -233,9 +233,121 @@ so run it again on every event that can change the result. It differs from
 The token needs the permission to write commit statuses, besides reading the
 pull request, its comments, reviews, labels and checks, and the contents of
 the repository for the configuration of the base branch.
+[The GitHub Action](#merge-gate-as-a-github-action) runs it for you.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
+
+## Merge gate as a GitHub Action
+
+The action runs `rlp gate` in GitHub Actions, so branch protection can
+require the reviews of the bots for every merge, also for those that don't
+go through `rlp`. Each run takes a few seconds and never waits: it sets the
+commit status `review-loop/ready (<base>)` of the head and ends. The status
+is the required check, not the job. A new push starts without the status,
+which blocks the merge until a run sets it.
+
+The action downloads the `rlp` release of the tag it is used by, checks the
+signature of `SHA256SUMS.txt` against the release key that comes with the
+action, and the checksum of the archive. It never checks out or runs code
+of the pull request.
+
+Add two workflows to the repository. The first runs the gate on every event
+that can change the result, and every 15 minutes for what has no event, such
+as a resolved review thread or a reaction:
+
+```yaml
+# .github/workflows/review-loop-gate.yml
+name: review-loop gate
+
+on:
+  # Runs in the context of the base branch, also for forks. Nothing is
+  # checked out.
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+  check_run:
+    types: [completed]
+  workflow_run:
+    workflows: [review-loop relay]
+    types: [completed]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: The number of the pull request; empty for every open one.
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+  statuses: write
+
+jobs:
+  gate:
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: udondan/review-loop@v0
+        with:
+          pull-request: ${{ inputs.pull-request }}
+          all-open: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.pull-request) }}
+```
+
+The second passes reviews on: for a pull request from a fork, a review
+event only gets a read-only token. It needs no permissions and runs nothing;
+its completion starts the gate above with the token of the base repository:
+
+```yaml
+# .github/workflows/review-loop-relay.yml
+name: review-loop relay
+
+on:
+  pull_request_review:
+  pull_request_review_comment:
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: "true"
+```
+
+Then require the status check `review-loop/ready (main)` for the branch
+`main` in branch protection or a ruleset, together with your CI checks: the
+gate doesn't count the checks, it is one itself. Until the first run, the
+check isn't listed to pick from.
+
+Inputs of the action, all optional:
+
+- `bot`, `waive`, `clean-streak`, `context`, `target-url` and `dry-run`:
+  like the options of `rlp gate`, lists comma-separated. `target-url`
+  defaults to the workflow run.
+- `pull-request`: the number of the pull request. By default the pull
+  requests of the event; for a check run or workflow run of a fork, the
+  open pull requests with its head.
+- `all-open: true`: every open pull request.
+- `version`: the `rlp` release, such as `v1.2.3`, or `v1` for the latest
+  release of a major version. By default the tag the action is used by;
+  pinned to a commit, set it.
+- `token`: by default the token of the workflow.
+
+What a pull request can't change:
+
+- The configuration comes from `.github/review-loop.toml` of the base
+  branch.
+- On github.com, the built-in bots are recognized by their account IDs, so
+  an account named like a bot doesn't count, and a comment of a bot that
+  someone else edited last is not the bot's.
+- A waive label counts only if the account that added it last has write
+  access.
 
 ## Coding agents
 

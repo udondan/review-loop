@@ -118,6 +118,7 @@ jobs:
               - .github/workflows/test.yml
             actions:
               - .github/**
+              - action.yml
               - mise.toml
             tools:
               - src/mcp.rs
@@ -294,6 +295,43 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # zizmor checks the actions online
 
+      - name: Test the scripts of the action
+        run: bash .github/action/test.sh
+
+  # Installs the latest release as the GitHub Action does, with its signature
+  # and checksum, on every kind of runner it supports.
+  action:
+    name: Action on ${{ matrix.os }}
+    needs: [boarding-gate, changes]
+    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || (needs.changes.result == 'success' && needs.changes.outputs.actions == 'true')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check turn
+        if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install rlp like the action
+        run: bash .github/action/install.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run it from the PATH
+        run: rlp --version
+
   # Lints the MCP tool descriptions with the deterministic checks of Glama's
   # Tool Definition Quality Score (TDQS). It reads the tool list of the golden
   # file, which the tests keep equal to what the server sends. Warnings fail
@@ -454,7 +492,7 @@ jobs:
   #   anyway, or when build was skipped for lack of changes;
   # - boarding-gate: for pull requests from forks;
   # - changes: outside of pull requests;
-  # - build, docker, actions, tdqs and mcp-registry: when changes found
+  # - build, docker, action, actions, tdqs and mcp-registry: when changes found
   #   nothing they use.
   # - codeql: only when boarding-gate or changes failed, which fails this job
   #   anyway; its analyses skip themselves when their files didn't change.
@@ -463,6 +501,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs:
+      - action
       - actions
       - boarding-gate
       - build
@@ -490,6 +529,7 @@ jobs:
                 or (.key == "build" and $pr and $changed.code == "false")
                 or (.key == "docker" and $pr and $changed.docker == "false")
                 or (.key == "actions" and $pr and $changed.actions == "false")
+                or (.key == "action" and $pr and $changed.actions == "false")
                 or (.key == "tdqs" and $pr and $changed.tools == "false")
                 or (.key == "mcp-registry" and $pr and $changed.registry == "false");
               to_entries[]

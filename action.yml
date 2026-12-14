@@ -1,0 +1,85 @@
+name: review-loop gate
+description: >-
+  Sets the commit status "review-loop/ready (<base>)" of a pull request to
+  whether its review bots are done, for a required status check.
+author: udondan
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  token:
+    description: >-
+      The GitHub token. It needs to read the pull requests, issues, checks and
+      contents of the repository and to write commit statuses.
+    default: ${{ github.token }}
+  pull-request:
+    description: >-
+      The number of the pull request. Default: the pull requests of the event,
+      or with a check run or workflow run of a fork, the open ones with its
+      head.
+    default: ""
+  all-open:
+    description: Check every open pull request, for a schedule.
+    default: "false"
+  version:
+    description: >-
+      The release of rlp, such as v1.2.3, or a major tag such as v1 for its
+      latest release. Default: the tag the action is used by, otherwise the
+      latest release.
+    default: ""
+  bot:
+    description: >-
+      The required bots, comma-separated. Default: every bot that took part,
+      unless its configuration says otherwise.
+    default: ""
+  waive:
+    description: The bots not to wait for, comma-separated.
+    default: ""
+  clean-streak:
+    description: How many reviews of the head a bot needs, as bot=n, comma-separated.
+    default: ""
+  context:
+    description: The context of the status; {base} is the base branch.
+    default: review-loop/ready ({base})
+  target-url:
+    description: "The link of the status. Default: the workflow run."
+    default: ""
+  dry-run:
+    description: Only print the status; write nothing.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Install rlp
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERSION: ${{ inputs.version }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        # The action is checked out under .../<owner>/<repo>/<ref>.
+        if [[ -z $VERSION ]]; then
+          ref=$(basename "$ACTION_PATH")
+          if [[ $ref =~ ^v[0-9]+(\.[0-9]+\.[0-9]+)?$ ]]; then
+            VERSION=$ref
+          fi
+        fi
+        export VERSION
+        bash "$ACTION_PATH/.github/action/install.sh"
+
+    - name: Set the status
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PULL_REQUEST: ${{ inputs.pull-request }}
+        ALL_OPEN: ${{ inputs.all-open }}
+        BOT: ${{ inputs.bot }}
+        WAIVE: ${{ inputs.waive }}
+        CLEAN_STREAK: ${{ inputs.clean-streak }}
+        CONTEXT: ${{ inputs.context }}
+        TARGET_URL: ${{ inputs.target-url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/.github/action/gate.sh"

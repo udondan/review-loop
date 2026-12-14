@@ -6,7 +6,7 @@ name: Publish
 # attached while the release is still a draft, and the release is published
 # last: the crate on crates.io, the binaries with their signed checksums and
 # the Docker image, and then the Homebrew formula and the entry in the MCP
-# Registry.
+# Registry. The major tag of the GitHub Action moves to the release.
 #
 # Pull requests that change the release build everything without uploading,
 # publishing or signing anything.
@@ -14,7 +14,8 @@ name: Publish
 on:
   push:
     tags:
-      - v*
+      # Release tags only, not the major tag of the action.
+      - v*.*.*
   pull_request:
     branches:
       - main
@@ -384,6 +385,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+
+      # The GitHub Action is used by its major tag (v1, or v0 before 1.0), so
+      # the tag moves to every release. A tag set with this token starts no
+      # workflow.
+      - name: Move the major tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          major=${TAG%%.*}
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$major" --silent 2>/dev/null; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" \
+              -f sha="$sha" -F force=true --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$major" -f sha="$sha" --silent
+          fi
+          echo "$major is at $sha ($TAG)"
 
   # The formula points to the archives of the published release. Pull
   # requests print the formula without pushing it.
