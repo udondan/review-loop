@@ -40,7 +40,7 @@ pub struct BotReady {
 }
 
 /// What `ready` waits for, beyond the configuration.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Copy)]
 pub struct Options<'a> {
     /// The required bots. Default: the configured ones.
     pub bots: &'a [String],
@@ -48,6 +48,10 @@ pub struct Options<'a> {
     pub clean_streak: &'a [(String, u32)],
     /// The bots the pull request does not wait for.
     pub waive: &'a [String],
+    /// The only labels that may waive a bot. Default: every label.
+    pub trusted_labels: Option<&'a [String]>,
+    /// Whether to leave the checks out, for a gate that is a check itself.
+    pub ignore_checks: bool,
 }
 
 impl Options<'_> {
@@ -108,10 +112,10 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     required.dedup();
     let waived = |name: &str| {
         options.waive.iter().any(|w| w == name)
-            || ctx
-                .config
-                .ready
-                .waived_by_label(&snapshot.pull.labels, name)
+            || ctx.config.ready.waived_by_label(
+                options.trusted_labels.unwrap_or(&snapshot.pull.labels),
+                name,
+            )
     };
     let streaks: BTreeMap<&str, u32> = options
         .clean_streak
@@ -151,12 +155,16 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             }
         })
         .collect();
-    // Without the checks, nothing is ready.
-    let checks: Vec<Check> = snapshot
-        .checks?
-        .into_iter()
-        .filter(|c| c.state != CheckState::Success)
-        .collect();
+    // Without the checks, nothing is ready: some bots report only in them.
+    let checks = snapshot.checks?;
+    let checks: Vec<Check> = if options.ignore_checks {
+        Vec::new()
+    } else {
+        checks
+            .into_iter()
+            .filter(|c| c.state != CheckState::Success)
+            .collect()
+    };
     Ok(Readiness {
         // Without a bot, nothing has reviewed the pull request yet.
         ready: !bots.is_empty()

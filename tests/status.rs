@@ -76,7 +76,10 @@ async fn mount(
 ) {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "head": { "sha": HEAD } })))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "head": { "sha": HEAD }, "base": { "ref": "main" } })),
+        )
         .mount(server)
         .await;
     Mock::given(method("GET"))
@@ -521,7 +524,10 @@ async fn a_comment_someone_else_changed_is_no_result() {
 async fn status_with_edits(sha: &str, edited: &[u64]) -> String {
     let server = MockServer::start().await;
     for (name, body) in [
-        ("pulls/7", json!({ "head": { "sha": sha } })),
+        (
+            "pulls/7",
+            json!({ "head": { "sha": sha }, "base": { "ref": "main" } }),
+        ),
         (
             &format!("commits/{sha}"),
             json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),

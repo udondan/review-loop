@@ -98,6 +98,11 @@ rlp watch owner/repo#123 --request --timeout 3600
 # How the findings were handled, for example before or after the merge.
 # With --json, one JSON object.
 rlp report owner/repo#123
+
+# Set the commit status "review-loop/ready (<base>)" of the head to whether
+# the pull request is ready, for a required status check. --dry-run only
+# prints it.
+rlp gate owner/repo#123 --target-url https://example.com/run/1
 ```
 
 A pull request is given as `owner/repo#123`, `github:owner/repo#123` or its
@@ -197,6 +202,38 @@ merged pull request, then a line per recorded finding like `list`
 for every bot a label waives, and finally `TOTAL` with how many there are of
 each.
 
+`gate` sets a commit status of the head, so that branch protection can
+require it: `success` when the pull request is ready, `failure` when a
+required bot that is not waived declined the head, and `pending` otherwise,
+with what it waits for as the description. It prints the lines of `ready`,
+then `GATE <state> <outcome> <context> <description>`, and exits with 0
+whether the pull request is ready or not. Each run is short and never waits,
+so run it again on every event that can change the result. It differs from
+`ready` where a status check needs it to:
+
+- The repository configuration comes from `.github/review-loop.toml` of the
+  base branch, not from the pull request or the checkout. Only people who
+  can push to the base branch change it, so it may set `ready` and every key
+  of a bot, but nothing else besides `replies`.
+- The checks don't count: the gate is a check itself. Make your other checks
+  required in branch protection as well.
+- A waive label counts only if the account that added it last has write
+  access, since anyone who can triage may add labels.
+- The context is `review-loop/ready (<base>)` (`--context`, where `{base}`
+  is the base branch). A commit status belongs to the commit, not to the
+  pull request, so while another open pull request to the same base has the
+  same head, the status stays `pending`. Without `{base}` the context is the
+  same for every base, so any open pull request with the same head counts.
+- It writes nothing if the head already has the same status (`unchanged`),
+  or if a later run wrote one while this run was reading (`stale`), so an
+  overlapping older run never overwrites a newer result. The outcome is
+  `written` otherwise, `dry_run` with `--dry-run`, and `closed` for a closed
+  pull request, which gets no status.
+
+The token needs the permission to write commit statuses, besides reading the
+pull request, its comments, reviews, labels and checks, and the contents of
+the repository for the configuration of the base branch.
+
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
 
@@ -280,7 +317,8 @@ key by key:
    set `bots` and `replies`, and of a bot neither `enabled`, `logins`,
    `ids`, `outcome`, `took_part`, `ready` nor `request`. So a repository can't
    choose the command that prints your token, what `request` writes, or when
-   `ready` counts a bot as done.
+   `ready` counts a bot as done. `rlp gate` reads this file from the base
+   branch instead, see above.
 
 ```toml
 [forge.github]

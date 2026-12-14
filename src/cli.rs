@@ -1,5 +1,6 @@
 //! Command line parsing and output.
 
+pub(crate) mod gate;
 pub(crate) mod rule;
 
 use std::ffi::OsString;
@@ -23,6 +24,7 @@ use crate::forge::github::GitHub;
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
+pub use gate::GateArgs;
 pub use rule::RuleCommand;
 
 /// Work through the findings of AI review bots on pull requests.
@@ -131,6 +133,12 @@ pub enum Command {
     /// reviews if wanted and print a line for each change. Exits with 1 if it
     /// does not get ready.
     Watch(WatchArgs),
+    /// Set a commit status of the head of a pull request to its readiness,
+    /// for a required status check: success when it is ready, failure when
+    /// a bot declined to review it, pending otherwise. Reads the repository
+    /// configuration from the base branch and ignores the checks. Waive
+    /// labels count only if someone with write access added them.
+    Gate(GateArgs),
     /// Manage rules: kinds of findings that are answered the same way on
     /// every pull request. `check` and `watch` answer the findings a rule
     /// covers with its reply.
@@ -299,9 +307,18 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
     let Some(command) = &cli.command else {
         return write_text(&Cli::command().render_help().to_string(), out);
     };
-    let config = load_config(cli.config.as_deref(), env)?;
+    let config = if matches!(command, Command::Gate(_)) {
+        // Its repository configuration comes from the base branch.
+        Config::load_for_gate(user_file(cli.config.as_deref(), env), None)?
+    } else {
+        load_config(cli.config.as_deref(), env)?
+    };
     let store = open_store(&config)?;
     let (pr, entries) = match command {
+        Command::Gate(args) => {
+            gate::gate(args, cli, env, (&config, &store), out).await?;
+            (&args.pr, None)
+        }
         Command::Mcp => return crate::mcp::serve(cli.config.clone(), env.clone()).await,
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
         Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
@@ -384,11 +401,15 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
 /// The configuration: the file `file`, or the user configuration, and the
 /// rules of the repository `env.cwd` is in.
 pub(crate) fn load_config(file: Option<&std::path::Path>, env: &Env) -> Result<Config> {
-    let user = match file {
+    Config::load(user_file(file, env), &env.cwd)
+}
+
+/// The user configuration: the file `file`, or the default one.
+fn user_file<'a>(file: Option<&'a std::path::Path>, env: &'a Env) -> UserFile<'a> {
+    match file {
         Some(path) => UserFile::Explicit(path),
         None => UserFile::Default(env.user_config.as_deref()),
-    };
-    Config::load(user, &env.cwd)
+    }
 }
 
 /// The store of the configuration.
@@ -421,6 +442,7 @@ async fn ready(
         bots: &args.bot,
         clean_streak: &args.clean_streak,
         waive: &args.waive,
+        ..Default::default()
     };
     let readiness = app::ready::ready(ctx, &options).await?;
     print_readiness(&readiness, json, out)?;
@@ -446,6 +468,7 @@ async fn watch(
             bots: &args.bot,
             clean_streak: &args.clean_streak,
             waive: &args.waive,
+            ..Default::default()
         },
         interval: Duration::from_secs(args.interval.unwrap_or(config.watch.interval_secs)),
         timeout: args.timeout.map(Duration::from_secs),

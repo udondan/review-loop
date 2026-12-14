@@ -91,7 +91,7 @@ fn fill(setup: &Setup) {
 #[tokio::test]
 async fn reports_how_findings_were_handled() {
     let server = serve(json!({
-        "head": { "sha": "abc" }, "state": "closed", "merged": true,
+        "head": { "sha": "abc" }, "base": { "ref": "main" }, "state": "closed", "merged": true,
         "merge_commit_sha": "f00d", "html_url": "https://github.com/octo/repo/pull/7",
         "labels": [{ "name": "rlp-waive:sourcery" }, { "name": "bug" }],
     }))
@@ -133,7 +133,9 @@ async fn reports_open_and_closed_pull_requests() {
         ("open", "PR octo/repo#7 open"),
         ("closed", "PR octo/repo#7 closed"),
     ] {
-        let server = serve(json!({ "head": { "sha": "abc" }, "state": state })).await;
+        let server =
+            serve(json!({ "head": { "sha": "abc" }, "base": { "ref": "main" }, "state": state }))
+                .await;
         let setup = Setup::new(&server.uri());
         let out = setup.run(&["report", PR]).await.unwrap();
         assert_eq!(

@@ -83,10 +83,9 @@ fn thread(id: u64, resolved: bool, login: &str, body: &str) -> Value {
 async fn serve(server: &MockServer, state: &str, threads: &Value) {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({ "head": { "sha": HEAD }, "state": state })),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "state": state }),
+        ))
         .mount(server)
         .await;
     Mock::given(method("GET"))

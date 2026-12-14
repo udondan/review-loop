@@ -4,11 +4,11 @@ mod common;
 
 use common::{serve_editors, threads_page};
 use review_loop::forge::github::GitHub;
-use review_loop::forge::{Check, CheckState, Comment, Forge, Pull};
+use review_loop::forge::{Check, CheckState, Comment, CommitStatus, Forge, Pull};
 use review_loop::pr_ref::PrRef;
 use serde_json::{Value, json};
 use wiremock::matchers::{
-    body_partial_json, body_string_contains, header, method, path, query_param,
+    body_json, body_partial_json, body_string_contains, header, method, path, query_param,
 };
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -108,7 +108,7 @@ async fn reads_user_and_head() {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "head": { "sha": "abc" },
+            "head": { "sha": "abc" }, "base": { "ref": "main" },
             "labels": [{ "name": "bug" }],
             "requested_reviewers": [{ "login": "rev[bot]" }],
             "state": "closed",
@@ -130,6 +130,7 @@ async fn reads_user_and_head() {
         github.pull(&pr()).await.unwrap(),
         Pull {
             head: "abc".to_owned(),
+            base: "main".to_owned(),
             labels: vec!["bug".to_owned()],
             reviewers: vec!["rev[bot]".to_owned()],
             open: false,
@@ -514,4 +515,111 @@ async fn reports_missing_data_and_unreachable_hosts() {
         err.to_string(),
         "can't reach GitHub to read the current user"
     );
+}
+
+/// A file of a branch, read raw; a missing one is `None`.
+#[tokio::test]
+async fn reads_a_file_of_a_branch() {
+    let (server, github) = setup().await;
+    let file = "/repos/octo/repo/contents/.github/review-loop.toml";
+    Mock::given(method("GET"))
+        .and(path(file))
+        .and(query_param("ref", "main"))
+        .and(header("accept", "application/vnd.github.raw+json"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("bots = {}\n"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(file))
+        .and(query_param("ref", "big"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("#".repeat((1 << 20) + 1)))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(file))
+        .and(query_param("ref", "broken"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    let target = pr();
+    let read = |git_ref: &'static str| github.file_at(&target, ".github/review-loop.toml", git_ref);
+    assert_eq!(read("main").await.unwrap().as_deref(), Some("bots = {}\n"));
+    assert_eq!(read("gone").await.unwrap(), None);
+    let err = read("big").await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        ".github/review-loop.toml of big is larger than 1 MiB"
+    );
+    let err = read("broken").await.unwrap_err();
+    assert!(
+        err.to_string()
+            .starts_with("GitHub refused to read .github/review-loop.toml of broken"),
+        "{err:#}"
+    );
+    let bad = GitHub::new("not a url", "t".to_owned()).unwrap();
+    let err = bad.file_at(&pr(), "f", "main").await.unwrap_err();
+    assert_eq!(err.to_string(), "invalid API URL not a url");
+}
+
+/// Whether someone may write: a missing collaborator may not.
+#[tokio::test]
+async fn reads_permissions() {
+    let (server, github) = setup().await;
+    for (login, permission) in [("admin", "admin"), ("writer", "write"), ("reader", "read")] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/repos/octo/repo/collaborators/{login}/permission"
+            )))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "permission": permission })),
+            )
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/collaborators/odd/permission"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("not json"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/collaborators/broken/permission"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    assert!(github.may_write(&pr(), "admin").await.unwrap());
+    assert!(github.may_write(&pr(), "writer").await.unwrap());
+    assert!(!github.may_write(&pr(), "reader").await.unwrap());
+    assert!(!github.may_write(&pr(), "stranger").await.unwrap());
+    let err = github.may_write(&pr(), "odd").await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "unexpected answer from GitHub to read the permission of odd"
+    );
+    let err = github.may_write(&pr(), "broken").await.unwrap_err();
+    assert!(
+        err.to_string()
+            .starts_with("GitHub refused to read the permission of broken"),
+        "{err:#}"
+    );
+}
+
+/// A commit status is written with its context, state and description.
+#[tokio::test]
+async fn writes_a_status() {
+    let (server, github) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/statuses/abc"))
+        .and(body_json(json!({ "state": "failure", "context": "gate",
+                               "description": "no", "target_url": "https://x" })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let status = CommitStatus {
+        context: "gate".to_owned(),
+        state: CheckState::Failure,
+        description: "no".to_owned(),
+        target_url: Some("https://x".to_owned()),
+    };
+    github.set_status(&pr(), "abc", &status).await.unwrap();
 }

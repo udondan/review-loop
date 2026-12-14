@@ -68,10 +68,9 @@ impl Default for Pull {
 async fn serve(server: &MockServer, pull: Pull) {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({ "head": { "sha": HEAD }, "state": pull.state })),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "state": pull.state }),
+        ))
         .mount(server)
         .await;
     Mock::given(method("GET"))

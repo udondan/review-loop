@@ -9,13 +9,16 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Check, CheckState, Comment, Forbidden, Forge, Pull, Thread};
+use super::{Check, CheckState, Comment, CommitStatus, Forbidden, Forge, OpenPull, Pull, Thread};
 use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
 
 /// The REST API of github.com. The account IDs in the built-in adapters are
 /// those of github.com.
 const GITHUB_COM: &str = "https://api.github.com";
+
+/// The largest file `file_at` reads.
+const MAX_FILE_SIZE: usize = 1 << 20;
 
 /// The most items GitHub returns per page.
 const PAGE_SIZE: usize = 100;
@@ -119,35 +122,43 @@ impl GitHub {
     }
 
     fn request(&self, method: Method, url: &str) -> RequestBuilder {
+        self.request_as(method, url, "application/vnd.github+json")
+    }
+
+    /// A request for the media type `accept`.
+    fn request_as(&self, method: Method, url: &str, accept: &str) -> RequestBuilder {
         self.http
             .request(method, url)
             .bearer_auth(&self.token)
-            .header("Accept", "application/vnd.github+json")
+            .header("Accept", accept)
             .header("X-GitHub-Api-Version", "2022-11-28")
     }
 
     async fn send(&self, request: RequestBuilder, what: &str) -> Result<Response> {
-        let response = request
-            .send()
-            .await
-            .with_context(|| format!("can't reach GitHub to {what}"))?;
-        let status = response.status();
-        if status.is_success() {
-            return Ok(response);
+        accepted(reach(request, what).await?, what).await
+    }
+
+    /// Like `send`, but `None` where GitHub answers that there is no such
+    /// thing.
+    async fn send_optional(&self, request: RequestBuilder, what: &str) -> Result<Option<Response>> {
+        let response = reach(request, what).await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
         }
-        // A rate limit may be a 403 too, but says nothing about the token.
-        let headers = response.headers();
-        let limited = headers.contains_key("retry-after")
-            || headers
-                .get("x-ratelimit-remaining")
-                .is_some_and(|n| n == "0");
-        let body: Value = response.json().await.unwrap_or_default();
-        let message = body["message"].as_str().unwrap_or("no message");
-        let refusal = format!("GitHub refused to {what}: {status}: {message}");
-        if status == StatusCode::FORBIDDEN && !limited {
-            return Err(Forbidden(refusal).into());
+        accepted(response, what).await.map(Some)
+    }
+
+    /// The answer to a GET of `path`, or `None` where there is no such thing.
+    async fn get_optional<T: DeserializeOwned>(&self, path: &str, what: &str) -> Result<Option<T>> {
+        let request = self.request(Method::GET, &format!("{}/{path}", self.api_url));
+        match self.send_optional(request, what).await? {
+            Some(response) => response
+                .json()
+                .await
+                .map(Some)
+                .with_context(|| format!("unexpected answer from GitHub to {what}")),
+            None => Ok(None),
         }
-        bail!(refusal)
     }
 
     async fn rest<T: DeserializeOwned>(
@@ -182,7 +193,8 @@ impl GitHub {
     ) -> Result<Vec<T>> {
         let mut items = Vec::new();
         for page in 1.. {
-            let url = format!("{path}?per_page={PAGE_SIZE}&page={page}");
+            let join = if path.contains('?') { '&' } else { '?' };
+            let url = format!("{path}{join}per_page={PAGE_SIZE}&page={page}");
             let batch = items_of(self.rest(Method::GET, &url, None, what).await?);
             let last = batch.len() < PAGE_SIZE;
             items.extend(batch);
@@ -215,6 +227,35 @@ impl GitHub {
             .data
             .with_context(|| format!("unexpected answer from GitHub to {what}"))
     }
+}
+
+/// Sends `request`.
+async fn reach(request: RequestBuilder, what: &str) -> Result<Response> {
+    request
+        .send()
+        .await
+        .with_context(|| format!("can't reach GitHub to {what}"))
+}
+
+/// `response` if GitHub did what was asked; otherwise why not.
+async fn accepted(response: Response, what: &str) -> Result<Response> {
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    // A rate limit may be a 403 too, but says nothing about the token.
+    let headers = response.headers();
+    let limited = headers.contains_key("retry-after")
+        || headers
+            .get("x-ratelimit-remaining")
+            .is_some_and(|n| n == "0");
+    let body: Value = response.json().await.unwrap_or_default();
+    let message = body["message"].as_str().unwrap_or("no message");
+    let refusal = format!("GitHub refused to {what}: {status}: {message}");
+    if status == StatusCode::FORBIDDEN && !limited {
+        return Err(Forbidden(refusal).into());
+    }
+    bail!(refusal)
 }
 
 impl GitHub {
@@ -399,6 +440,7 @@ struct Review {
 #[derive(Deserialize)]
 struct PullRequest {
     head: Head,
+    base: Base,
     #[serde(default)]
     labels: Vec<Label>,
     #[serde(default)]
@@ -418,6 +460,34 @@ struct Label {
 #[derive(Deserialize)]
 struct Head {
     sha: String,
+}
+
+#[derive(Deserialize)]
+struct Base {
+    #[serde(rename = "ref")]
+    name: String,
+}
+
+/// A pull request that contains a commit.
+#[derive(Deserialize)]
+struct PullOfCommit {
+    number: u64,
+    state: String,
+    head: Head,
+    base: Base,
+}
+
+/// An event of the timeline of an issue or pull request.
+#[derive(Deserialize)]
+struct IssueEvent {
+    event: String,
+    actor: Option<Login>,
+    label: Option<Label>,
+}
+
+#[derive(Deserialize)]
+struct Permission {
+    permission: String,
 }
 
 #[derive(Deserialize)]
@@ -490,26 +560,33 @@ impl CheckRun {
 
 #[derive(Deserialize)]
 struct CombinedStatus {
-    statuses: Vec<CommitStatus>,
+    statuses: Vec<StatusNode>,
 }
 
 #[derive(Deserialize)]
-struct CommitStatus {
+struct StatusNode {
     context: String,
     state: String,
+    description: Option<String>,
     target_url: Option<String>,
+    created_at: Option<Timestamp>,
 }
 
-impl From<CommitStatus> for Check {
-    fn from(status: CommitStatus) -> Self {
-        let state = match status.state.as_str() {
+impl StatusNode {
+    fn check_state(&self) -> CheckState {
+        match self.state.as_str() {
             "success" => CheckState::Success,
             "pending" => CheckState::Pending,
             _ => CheckState::Failure,
-        };
+        }
+    }
+}
+
+impl From<StatusNode> for Check {
+    fn from(status: StatusNode) -> Self {
         Self {
+            state: status.check_state(),
             name: status.context,
-            state,
             url: status.target_url,
             report: None,
         }
@@ -573,6 +650,7 @@ impl Forge for GitHub {
             .await?;
         Ok(Pull {
             head: pull.head.sha,
+            base: pull.base.name,
             labels: pull.labels.into_iter().map(|l| l.name).collect(),
             reviewers: pull
                 .requested_reviewers
@@ -766,6 +844,124 @@ impl Forge for GitHub {
         );
         let what = format!("add the label {label} to {pr}");
         let body = json!({ "labels": [label] });
+        let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
+        Ok(())
+    }
+
+    async fn file_at(&self, pr: &PrRef, path: &str, git_ref: &str) -> Result<Option<String>> {
+        let mut url = reqwest::Url::parse(&format!(
+            "{}/repos/{}/{}/contents/{path}",
+            self.api_url,
+            pr.owner(),
+            pr.repo()
+        ))
+        .with_context(|| format!("invalid API URL {}", self.api_url))?;
+        url.query_pairs_mut().append_pair("ref", git_ref);
+        let what = format!("read {path} of {git_ref}");
+        let request = self.request_as(Method::GET, url.as_str(), "application/vnd.github.raw+json");
+        let Some(response) = self.send_optional(request, &what).await? else {
+            return Ok(None);
+        };
+        // A read error is rare; the message is built in any case.
+        let text = response
+            .text()
+            .await
+            .context(format!("unexpected answer from GitHub to {what}"))?;
+        if text.len() > MAX_FILE_SIZE {
+            bail!("{path} of {git_ref} is larger than 1 MiB");
+        }
+        Ok(Some(text))
+    }
+
+    async fn label_added_by(&self, pr: &PrRef, label: &str) -> Result<Option<String>> {
+        let path = format!(
+            "repos/{}/{}/issues/{}/events",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let events: Vec<IssueEvent> = self
+            .pages(&path, &format!("read the events of {pr}"))
+            .await?;
+        Ok(events
+            .into_iter()
+            .rfind(|e| e.event == "labeled" && e.label.as_ref().is_some_and(|l| l.name == label))
+            .and_then(|e| e.actor)
+            .map(|a| a.login))
+    }
+
+    async fn may_write(&self, pr: &PrRef, login: &str) -> Result<bool> {
+        // The logins of apps end in [bot].
+        let user = login.replace('[', "%5B").replace(']', "%5D");
+        let path = format!(
+            "repos/{}/{}/collaborators/{user}/permission",
+            pr.owner(),
+            pr.repo()
+        );
+        let what = format!("read the permission of {login}");
+        let permission: Option<Permission> = self.get_optional(&path, &what).await?;
+        // Maintainers have `write` here.
+        Ok(permission.is_some_and(|p| matches!(p.permission.as_str(), "admin" | "write")))
+    }
+
+    async fn open_pulls_at(
+        &self,
+        pr: &PrRef,
+        base: Option<&str>,
+        sha: &str,
+    ) -> Result<Vec<OpenPull>> {
+        // `commits/{sha}/pulls` leaves out pull requests whose head is
+        // already on the default branch, so list the open ones instead.
+        let filter = base.map(|base| ("base", base));
+        let query =
+            reqwest::Url::parse_with_params("x:", [("state", "open")].into_iter().chain(filter))?;
+        let path = format!(
+            "repos/{}/{}/pulls?{}",
+            pr.owner(),
+            pr.repo(),
+            query.query().unwrap_or_default()
+        );
+        let pulls: Vec<PullOfCommit> = self.pages(&path, "read the open pull requests").await?;
+        Ok(pulls
+            .into_iter()
+            .filter(|p| p.state == "open" && p.head.sha == sha)
+            .map(|p| OpenPull {
+                number: p.number,
+                base: p.base.name,
+            })
+            .collect())
+    }
+
+    async fn statuses(&self, pr: &PrRef, sha: &str) -> Result<Vec<(CommitStatus, Timestamp)>> {
+        let path = format!("repos/{}/{}/commits/{sha}/status", pr.owner(), pr.repo());
+        let what = format!("read the statuses of {sha}");
+        let statuses = self
+            .pages_in(&path, &what, |p: CombinedStatus| p.statuses)
+            .await?;
+        Ok(statuses
+            .into_iter()
+            .map(|s| {
+                let at = s.created_at.unwrap_or(Timestamp::UNIX_EPOCH);
+                let status = CommitStatus {
+                    state: s.check_state(),
+                    context: s.context,
+                    description: s.description.unwrap_or_default(),
+                    target_url: s.target_url,
+                };
+                (status, at)
+            })
+            .collect())
+    }
+
+    async fn set_status(&self, pr: &PrRef, sha: &str, status: &CommitStatus) -> Result<()> {
+        let path = format!("repos/{}/{}/statuses/{sha}", pr.owner(), pr.repo());
+        let what = format!("set the status {} of {sha}", status.context);
+        let body = json!({
+            "state": status.state.as_str(),
+            "context": status.context,
+            "description": status.description,
+            "target_url": status.target_url,
+        });
         let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
         Ok(())
     }

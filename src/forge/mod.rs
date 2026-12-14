@@ -47,6 +47,8 @@ pub struct Thread {
 pub struct Pull {
     /// The commit at its head.
     pub head: String,
+    /// The branch it is to be merged into.
+    pub base: String,
     pub labels: Vec<String>,
     /// The logins of the users and bots that are asked for a review and
     /// have not given it yet.
@@ -89,6 +91,23 @@ impl CheckState {
             Self::Failure => "failure",
         }
     }
+}
+
+/// A commit status: the result of one context for a commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitStatus {
+    pub context: String,
+    pub state: CheckState,
+    pub description: String,
+    pub target_url: Option<String>,
+}
+
+/// Another open pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenPull {
+    pub number: u64,
+    /// The branch it is to be merged into.
+    pub base: String,
 }
 
 /// The token may not do what was asked.
@@ -134,4 +153,43 @@ pub trait Forge {
     fn request_reviewer(&self, pr: &PrRef, login: &str) -> impl Future<Output = Result<()>>;
     /// Adds `label` to the pull request.
     fn add_label(&self, pr: &PrRef, label: &str) -> impl Future<Output = Result<()>>;
+    /// The text of the file `path` of the repository at `git_ref`; `None`
+    /// if there is no such file.
+    fn file_at(
+        &self,
+        pr: &PrRef,
+        path: &str,
+        git_ref: &str,
+    ) -> impl Future<Output = Result<Option<String>>>;
+    /// The login of whoever added `label` to the pull request last, if
+    /// anyone did.
+    fn label_added_by(
+        &self,
+        pr: &PrRef,
+        label: &str,
+    ) -> impl Future<Output = Result<Option<String>>>;
+    /// Whether `login` may write to the repository of the pull request.
+    fn may_write(&self, pr: &PrRef, login: &str) -> impl Future<Output = Result<bool>>;
+    /// The open pull requests whose head is the commit `sha`, the pull
+    /// request itself included; only those to the branch `base` if given.
+    fn open_pulls_at(
+        &self,
+        pr: &PrRef,
+        base: Option<&str>,
+        sha: &str,
+    ) -> impl Future<Output = Result<Vec<OpenPull>>>;
+    /// The latest status of each context of the commit `sha`, with when it
+    /// was set.
+    fn statuses(
+        &self,
+        pr: &PrRef,
+        sha: &str,
+    ) -> impl Future<Output = Result<Vec<(CommitStatus, Timestamp)>>>;
+    /// Sets a status of the commit `sha`.
+    fn set_status(
+        &self,
+        pr: &PrRef,
+        sha: &str,
+        status: &CommitStatus,
+    ) -> impl Future<Output = Result<()>>;
 }
