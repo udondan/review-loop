@@ -155,12 +155,12 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             }
         })
         .collect();
-    // Without the checks, nothing is ready.
+    // Without the checks, nothing is ready: some bots report only in them.
+    let checks = snapshot.checks?;
     let checks: Vec<Check> = if options.ignore_checks {
         Vec::new()
     } else {
-        snapshot
-            .checks?
+        checks
             .into_iter()
             .filter(|c| c.state != CheckState::Success)
             .collect()

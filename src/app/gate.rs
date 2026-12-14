@@ -176,13 +176,14 @@ fn verdict(readiness: &Readiness, base: &str, twins: &[u64]) -> (CheckState, Str
         .filter(|b| !b.waived && b.state == Progress::Done(State::Declined))
         .map(|b| b.bot.as_str())
         .collect();
-    if !declined.is_empty() {
-        let text = format!("Declined to review: {}", declined.join(", "));
-        return (CheckState::Failure, text);
-    }
+    // The status is the twin's as well, so it says nothing about either.
     if let Some(twin) = twins.first() {
         let text = format!("#{twin} to {base} has the same head; one status can't tell them apart");
         return (CheckState::Pending, text);
+    }
+    if !declined.is_empty() {
+        let text = format!("Declined to review: {}", declined.join(", "));
+        return (CheckState::Failure, text);
     }
     if readiness.ready {
         return (CheckState::Success, "Every required bot is done".to_owned());

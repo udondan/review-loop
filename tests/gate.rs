@@ -551,3 +551,48 @@ async fn fails_when_the_base_changes() {
         "the base of octo/repo#7 changed from main to release; run the gate again"
     );
 }
+
+/// Some bots report only in check runs, so the gate fails without them.
+#[tokio::test]
+async fn fails_without_the_checks() {
+    let server = serve(Pull::default()).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/repo/commits/{HEAD}/check-runs")))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .set_body_json(json!({ "message": "Resource not accessible by integration" })),
+        )
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    expect_none(&server).await;
+    let setup = Setup::new(&server.uri());
+    assert!(setup.run(&["gate", "octo/repo#7"]).await.is_err());
+}
+
+/// A twin keeps the status pending even when a bot declined: it is the
+/// twin's status as well.
+#[tokio::test]
+async fn a_twin_comes_before_a_declined_bot() {
+    let server = serve(Pull {
+        comments: json!([clean(12), { "id": 13, "user": { "login": "plain[bot]" },
+            "body": "skipped", "html_url": url(13), "created_at": "2026-12-11T12:31:00Z" }]),
+        config: Some(
+            "[bots.plain]\nlogins = [\"plain[bot]\"]\n\
+             outcome = [{ in = \"issue_comments\", when = { body_regex = \"skipped\" }, \
+             state = \"declined\" }]\n",
+        ),
+        pulls: json!([{ "number": 8, "state": "open", "head": { "sha": HEAD },
+                        "base": { "ref": "main" } }]),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(
+        &server,
+        "pending",
+        "#8 to main has the same head; one status can't tell them apart",
+    )
+    .await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
