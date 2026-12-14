@@ -361,6 +361,10 @@ async fn reports_errors() {
     assert_eq!(err(github.reviews(&pr()).await), "octo/repo#7 not found");
 }
 
+/// What a query selects to learn who changed a comment last: GitHub only
+/// answers what is asked for.
+const EDITOR: &str = "editor { ...actor }";
+
 /// A page of comments or reviews (`connection`) with their authors and
 /// editors.
 fn edited_page(connection: &str, nodes: &Value, next: Option<&str>) -> ResponseTemplate {
@@ -393,6 +397,7 @@ async fn reads_who_changed_comments_and_reviews_last() {
     ]);
     Mock::given(method("POST"))
         .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
         .and(body_string_contains("query Editors"))
         .and(body_string_contains("comments(first"))
         .and(body_partial_json(json!({ "variables": { "after": null } })))
@@ -401,6 +406,7 @@ async fn reads_who_changed_comments_and_reviews_last() {
         .await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
         .and(body_string_contains("comments(first"))
         .and(body_partial_json(json!({ "variables": { "after": "c1" } })))
         .respond_with(edited_page(
@@ -412,6 +418,7 @@ async fn reads_who_changed_comments_and_reviews_last() {
         .await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
         .and(body_string_contains("reviews(first"))
         .respond_with(edited_page(
             "reviews",
@@ -461,6 +468,7 @@ async fn reads_the_authors_and_editors_of_thread_comments() {
     edited["comments"]["nodes"][0]["editor"] = json!({ "login": "someone", "databaseId": 2 });
     Mock::given(method("POST"))
         .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(threads_page(&json!([edited]), None)),
         )
