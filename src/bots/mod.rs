@@ -142,9 +142,13 @@ impl BotSpec {
     }
 
     /// Whether the account with `login` and, if known, the ID `id` is the
-    /// bot.
+    /// bot. Where both the ID and the bot's IDs are known, the ID decides,
+    /// also after a rename; otherwise the login.
     pub fn is_account(&self, login: &str, id: Option<u64>) -> bool {
-        self.has_login(login) && (self.ids.is_empty() || id.is_none_or(|id| self.ids.contains(&id)))
+        match id {
+            Some(id) if !self.ids.is_empty() => self.ids.contains(&id),
+            _ => self.has_login(login),
+        }
     }
 
     pub fn classify_issue_comment(&self, body: &str) -> CommentKind {
@@ -254,6 +258,9 @@ mod tests {
         assert_eq!(codex(None), Some("codex"));
         // A user whose login looks like the bot's.
         assert_eq!(codex(Some(1)), None);
+        // The bot after a rename.
+        let renamed = bots.identify("codex-renamed", Some(199_175_422));
+        assert_eq!(renamed.map(|(n, _)| n), Some("codex"));
         // An adapter without IDs goes by the login.
         let bare: BotSpec = toml::from_str(r#"logins = ["x[bot]"]"#).unwrap();
         assert!(bare.is_account("x", Some(1)));

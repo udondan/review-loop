@@ -205,12 +205,11 @@ impl Snapshot {
     /// Reads the pull request.
     pub async fn read<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Self> {
         let pull = ctx.forge.pull(ctx.pr).await?;
-        let editors = ctx.forge.editors(ctx.pr).await?;
         Ok(Self {
             since: ctx.forge.commit_time(ctx.pr, &pull.head).await?,
             threads: ctx.forge.review_threads(ctx.pr).await?,
-            comments: edited(ctx.forge.issue_comments(ctx.pr).await?, &editors.comments),
-            reviews: edited(ctx.forge.reviews(ctx.pr).await?, &editors.reviews),
+            comments: ctx.forge.issue_comments(ctx.pr).await?,
+            reviews: ctx.forge.reviews(ctx.pr).await?,
             checks: match ctx.forge.checks(ctx.pr, &pull.head).await {
                 Ok(checks) => Ok(checks),
                 Err(err) => Err(err.downcast::<Forbidden>()?),
@@ -218,15 +217,6 @@ impl Snapshot {
             pull,
         })
     }
-}
-
-/// Marks the comments in `edited` as changed by someone other than their
-/// author.
-fn edited(mut comments: Vec<Comment>, edited: &[u64]) -> Vec<Comment> {
-    for comment in &mut comments {
-        comment.edited_by_other |= edited.contains(&comment.id);
-    }
-    comments
 }
 
 /// Where the review of the pull request stands.

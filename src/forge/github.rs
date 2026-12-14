@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Check, CheckState, Comment, Editors, Forbidden, Forge, Pull, Thread};
+use super::{Check, CheckState, Comment, Forbidden, Forge, Pull, Thread};
 use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
 
@@ -657,6 +657,7 @@ impl Forge for GitHub {
         let comments: Vec<IssueComment> = self
             .pages(&path, &format!("read the comments of {pr}"))
             .await?;
+        let edited = self.edited(pr, "comments").await?;
         Ok(self.ids_of_github_com(
             comments
                 .into_iter()
@@ -664,7 +665,7 @@ impl Forge for GitHub {
                     id: c.id,
                     author_id: c.user.as_ref().and_then(|u| u.id),
                     author: c.user.map(|u| u.login),
-                    edited_by_other: false,
+                    edited_by_other: edited.contains(&c.id),
                     body: c.body.unwrap_or_default(),
                     url: c.html_url,
                     created_at: c.created_at,
@@ -685,6 +686,7 @@ impl Forge for GitHub {
         let reviews: Vec<Review> = self
             .pages(&path, &format!("read the reviews of {pr}"))
             .await?;
+        let edited = self.edited(pr, "reviews").await?;
         let reviews = reviews
             .into_iter()
             .filter(|r| r.state != "DISMISSED")
@@ -694,7 +696,7 @@ impl Forge for GitHub {
                     id: r.id,
                     author_id: r.user.as_ref().and_then(|u| u.id),
                     author: r.user.map(|u| u.login),
-                    edited_by_other: false,
+                    edited_by_other: edited.contains(&r.id),
                     body: r.body.unwrap_or_default(),
                     url: r.html_url,
                     created_at: at,
@@ -704,13 +706,6 @@ impl Forge for GitHub {
             })
             .collect::<Vec<_>>();
         Ok(self.ids_of_github_com(reviews))
-    }
-
-    async fn editors(&self, pr: &PrRef) -> Result<Editors> {
-        Ok(Editors {
-            comments: self.edited(pr, "comments").await?,
-            reviews: self.edited(pr, "reviews").await?,
-        })
     }
 
     async fn reply_in_thread(&self, pr: &PrRef, first_comment: u64, body: &str) -> Result<()> {

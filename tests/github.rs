@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::threads_page;
+use common::{serve_editors, threads_page};
 use review_loop::forge::github::GitHub;
-use review_loop::forge::{Check, CheckState, Comment, Editors, Forge, Pull};
+use review_loop::forge::{Check, CheckState, Comment, Forge, Pull};
 use review_loop::pr_ref::PrRef;
 use serde_json::{Value, json};
 use wiremock::matchers::{
@@ -89,6 +89,7 @@ async fn reads_every_page_of_comments() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([comment(101)])))
         .mount(&server)
         .await;
+    serve_editors(&server, &[], &[]).await;
     let comments = github.issue_comments(&pr()).await.unwrap();
     assert_eq!(comments.len(), 101);
     assert_eq!(comments[100].id, 101);
@@ -344,6 +345,11 @@ async fn reports_errors() {
         err(github.review_threads(&pr()).await),
         "octo/repo#7 not found"
     );
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/reviews"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .mount(&server)
+        .await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("query Editors"))
@@ -352,7 +358,7 @@ async fn reports_errors() {
         )
         .mount(&server)
         .await;
-    assert_eq!(err(github.editors(&pr()).await), "octo/repo#7 not found");
+    assert_eq!(err(github.reviews(&pr()).await), "octo/repo#7 not found");
 }
 
 /// A page of comments or reviews (`connection`) with their authors and
@@ -414,13 +420,37 @@ async fn reads_who_changed_comments_and_reviews_last() {
         ))
         .mount(&server)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json((1..=7).map(comment).collect::<Vec<_>>()),
+        )
+        .mount(&server)
+        .await;
+    let review = |id: u64| {
+        json!({
+            "id": id, "user": { "login": "a-bot[bot]" }, "body": "b", "state": "COMMENTED",
+            "html_url": format!("https://github.com/octo/repo/pull/7#pullrequestreview-{id}"),
+            "submitted_at": "2026-12-11T12:00:00Z", "commit_id": "abc",
+        })
+    };
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/reviews"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([review(8), review(9)])))
+        .mount(&server)
+        .await;
+    let edited = |comments: Vec<Comment>| {
+        comments
+            .into_iter()
+            .filter(|c| c.edited_by_other)
+            .map(|c| c.id)
+            .collect::<Vec<_>>()
+    };
     assert_eq!(
-        github.editors(&pr()).await.unwrap(),
-        Editors {
-            comments: vec![1, 3, 6, 7],
-            reviews: vec![8],
-        }
+        edited(github.issue_comments(&pr()).await.unwrap()),
+        [1, 3, 6, 7]
     );
+    assert_eq!(edited(github.reviews(&pr()).await.unwrap()), [8]);
 }
 
 #[tokio::test]
