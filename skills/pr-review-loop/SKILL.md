@@ -12,6 +12,12 @@ You decide about the rest: fix a finding or reject it with a reason.
 A pull request is `owner/repo#123` or its URL. A finding is the ID that `rlp`
 prints for it.
 
+If `rlp` is connected as an MCP server instead (`rlp mcp`), use its tools:
+`rlp_watch`, `rlp_reject`, `rlp_fixed`, `rlp_ready` and so on take the same
+arguments as the commands below and return their JSON. `rlp_watch` returns
+after each change; call it again until `end` is `ready`, `declined` or
+`closed`.
+
 ## The loop
 
 1. After you open a pull request, start the watch in the background, in a

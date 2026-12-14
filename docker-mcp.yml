@@ -1,0 +1,12 @@
+# Server definition for the Docker MCP Toolkit.
+# Add it to a profile with `mise run docker-register` (see README, section Docker).
+name: review-loop
+type: server
+image: udondan/review-loop:latest
+title: review-loop
+description: Works through the findings of AI review bots on GitHub pull requests - asks the bots for reviews, answers repeats of rejected findings, records fixes and rejections, and tells when a pull request is ready to merge.
+secrets:
+  - name: review-loop.token
+    env: GH_TOKEN
+    example: ghp_…
+    description: GitHub token that can read the pull requests and comment on them

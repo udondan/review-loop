@@ -62,7 +62,10 @@ jobs:
       codeql-python: ${{ steps.filter.outputs.codeql-python }}
       codeql-rust: ${{ steps.filter.outputs.codeql-rust }}
       code: ${{ steps.filter.outputs.code }}
+      docker: ${{ steps.filter.outputs.docker }}
       actions: ${{ steps.filter.outputs.actions }}
+      tools: ${{ steps.filter.outputs.tools }}
+      registry: ${{ steps.filter.outputs.registry }}
     steps:
       - name: Check turn
         if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
@@ -104,9 +107,25 @@ jobs:
               - clippy.toml
               - codecov.yml
               - .github/workflows/test.yml
+            docker:
+              - src/**
+              - Cargo.toml
+              - Cargo.lock
+              - Dockerfile
+              - .dockerignore
+              - docker-mcp.yml
+              - mise.toml
+              - .github/workflows/test.yml
             actions:
               - .github/**
               - mise.toml
+            tools:
+              - tests/data/mcp-tools.json
+              - mise.toml
+              - .github/workflows/test.yml
+            registry:
+              - server.json
+              - .github/workflows/test.yml
 
   build:
     needs: [boarding-gate, changes]
@@ -274,6 +293,142 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # zizmor checks the actions online
 
+  # Lints the MCP tool descriptions with the deterministic checks of Glama's
+  # Tool Definition Quality Score (TDQS). It reads the tool list of the golden
+  # file, which the tests keep equal to what the server sends. Warnings fail
+  # the job, notes only go into the summary.
+  tdqs:
+    name: TDQS
+    needs: [boarding-gate, changes]
+    # Skipped if neither the tool list nor the linter changed.
+    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || (needs.changes.result == 'success' && needs.changes.outputs.tools == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check turn
+        if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node npm:mcp-tdqs
+
+      - name: Lint the tool descriptions
+        run: |
+          status=0
+          tdqs lint --file tests/data/mcp-tools.json --server-name review-loop \
+            --fail-on warning --format markdown --output tdqs.md || status=$?
+          cat tdqs.md
+          cat tdqs.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  # Builds the image and runs it the way the Docker MCP Toolkit does, through
+  # a profile and the gateway. Needs no GitHub: listing the tools doesn't
+  # call it.
+  docker:
+    name: Docker
+    needs: [boarding-gate, changes]
+    # Skipped if nothing changed that goes into the image.
+    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || (needs.changes.result == 'success' && needs.changes.outputs.docker == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check turn
+        if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: github:docker/mcp-gateway
+
+      - name: Install docker mcp plugin
+        run: |
+          mkdir -p ~/.docker/cli-plugins
+          ln -s "$(mise which docker-mcp)" ~/.docker/cli-plugins/docker-mcp
+          docker mcp version
+
+      # The image of a release is built from its binaries in publish.yml. This
+      # job only checks that the image starts and lists its tools, so an
+      # unoptimized musl build on the runner is enough. Built here and not in
+      # the Docker build, the dependencies come from the cache. aws-lc-rs needs
+      # musl-gcc.
+      - name: Install the toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup update stable
+          rustup default stable
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Rust dependency cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: docker-musl
+          # Only main writes the cache, as in the build job.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build the binary
+        run: |
+          cargo build --locked --bin rlp --target x86_64-unknown-linux-musl
+          mkdir -p dist/amd64
+          cp target/x86_64-unknown-linux-musl/debug/rlp dist/amd64/rlp
+
+      - name: Build the image
+        run: docker build --build-arg BINARY=prebuilt -t udondan/review-loop .
+
+      - name: Run the CLI in the image
+        run: |
+          docker run --rm udondan/review-loop --version
+          docker run --rm udondan/review-loop --help
+
+      - run: mise run docker-register ci
+
+      # The gateway only verifies signatures of images under mcp/, and finds
+      # the locally built image without pulling it.
+      - name: List tools through the gateway
+        run: |
+          docker mcp gateway run --profile ci --dry-run --verbose 2>&1 | tee gateway.log
+          grep -E "review-loop: \([1-9][0-9]* tools\)" gateway.log
+
+  # Checks server.json, which a release publishes to the MCP Registry, against
+  # the schema it names. `mcp-publisher validate` would send the file to the
+  # registry; an outage of the registry must not fail pull requests.
+  mcp-registry:
+    name: MCP Registry
+    needs: [boarding-gate, changes]
+    # Skipped if server.json didn't change.
+    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || (needs.changes.result == 'success' && needs.changes.outputs.registry == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check turn
+        if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate server.json
+        run: |
+          schema=$(jq -r '."$schema"' server.json)
+          pipx run --spec check-jsonschema==0.39.0 check-jsonschema \
+            --schemafile "$schema" server.json
+
   # Each analysis only runs if its files changed. Skipped if boarding-gate or changes failed or was
   # cancelled; the required job fails on those anyway.
   codeql:
@@ -298,7 +453,8 @@ jobs:
   #   anyway, or when build was skipped for lack of changes;
   # - boarding-gate: for pull requests from forks;
   # - changes: outside of pull requests;
-  # - build and actions: when changes found nothing they use.
+  # - build, docker, actions, tdqs and mcp-registry: when changes found
+  #   nothing they use.
   # - codeql: only when boarding-gate or changes failed, which fails this job
   #   anyway; its analyses skip themselves when their files didn't change.
   required:
@@ -311,7 +467,10 @@ jobs:
       - build
       - changes
       - coverage
+      - docker
+      - mcp-registry
       - qlty
+      - tdqs
       - codeql
     steps:
       - name: Check that all jobs succeeded
@@ -328,7 +487,10 @@ jobs:
                 or (.key == "boarding-gate" and $fork)
                 or (.key == "changes" and ($pr | not))
                 or (.key == "build" and $pr and $changed.code == "false")
-                or (.key == "actions" and $pr and $changed.actions == "false");
+                or (.key == "docker" and $pr and $changed.docker == "false")
+                or (.key == "actions" and $pr and $changed.actions == "false")
+                or (.key == "tdqs" and $pr and $changed.tools == "false")
+                or (.key == "mcp-registry" and $pr and $changed.registry == "false");
               to_entries[]
               | select(.value.result != "success" and (.value.result != "skipped" or (may_skip | not)))
               | "\(.key): \(.value.result)"')

@@ -3,6 +3,7 @@
 //! changed.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -88,19 +89,25 @@ pub enum Event {
 }
 
 /// Why `watch` stopped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum End {
     Ready,
     /// A required bot declined the head: waiting would not help.
     Declined,
     Closed,
     Timeout,
+    /// [`resume`] reported something and returned; nothing is over.
+    Paused,
 }
 
-/// What `watch` reported so far.
+/// What a watch reported so far, so [`resume`] reports only what changed
+/// since.
 #[derive(Debug, Default)]
-struct Seen {
+pub struct Seen {
     head: Option<String>,
+    /// The polls in a row that failed.
+    errors: u32,
     /// The findings checked for good.
     findings: BTreeSet<String>,
     /// The findings reported.
@@ -121,26 +128,57 @@ pub async fn watch<F: Forge, L: LlmBackend>(
     ctx: &Ctx<'_, F>,
     llm: Option<&L>,
     options: &Options<'_>,
-    emit: &mut dyn FnMut(&Event) -> Result<()>,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
+) -> Result<End> {
+    run(ctx, llm, options, &mut Seen::default(), false, emit).await
+}
+
+/// Like [`watch`], but goes on from `seen` and returns [`End::Paused`] after
+/// the first poll that reported something. Calls in a row with the same
+/// `seen` report each change once.
+pub async fn resume<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    options: &Options<'_>,
+    seen: &mut Seen,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
+) -> Result<End> {
+    run(ctx, llm, options, seen, true, emit).await
+}
+
+async fn run<F: Forge, L: LlmBackend>(
+    ctx: &Ctx<'_, F>,
+    llm: Option<&L>,
+    options: &Options<'_>,
+    seen: &mut Seen,
+    pause: bool,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<End> {
     ready::known(&ctx.config.bots, options.ready.names())?;
     let deadline = options.timeout.map(|t| Instant::now() + t);
     let expired = || deadline.is_some_and(|d| Instant::now() >= d);
-    let mut seen = Seen::default();
-    let mut errors = 0;
+    let reported = AtomicBool::new(false);
+    let mut emit = |event: &Event| {
+        reported.store(true, Ordering::Relaxed);
+        emit(event)
+    };
     loop {
-        match poll(ctx, llm, options, &mut seen, emit).await {
+        match poll(ctx, llm, options, seen, &mut emit).await {
             Ok(Some(end)) => return Ok(end),
-            Ok(None) => errors = 0,
+            Ok(None) => seen.errors = 0,
             Err(err) => {
-                errors += 1;
+                seen.errors += 1;
                 emit(&Event::Error {
                     message: format!("{err:#}"),
                 })?;
-                if errors >= MAX_ERRORS {
+                if seen.errors >= MAX_ERRORS {
+                    let errors = seen.errors;
                     return Err(err.context(format!("{errors} polls in a row failed")));
                 }
             }
+        }
+        if pause && reported.load(Ordering::Relaxed) {
+            return Ok(End::Paused);
         }
         if expired() {
             break;
@@ -165,7 +203,7 @@ async fn poll<F: Forge, L: LlmBackend>(
     llm: Option<&L>,
     options: &Options<'_>,
     seen: &mut Seen,
-    emit: &mut dyn FnMut(&Event) -> Result<()>,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<Option<End>> {
     let pull = ctx.forge.pull(ctx.pr).await?;
     if !pull.open {
@@ -230,7 +268,7 @@ async fn findings<F: Forge, L: LlmBackend>(
     llm: Option<&L>,
     dry_run: bool,
     seen: &mut Seen,
-    emit: &mut dyn FnMut(&Event) -> Result<()>,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
     let report = check_new(ctx, llm, &seen.findings, dry_run).await?;
     let failed = report.warning.is_some();
@@ -264,7 +302,7 @@ async fn requests<F: Forge>(
     ctx: &Ctx<'_, F>,
     options: &Options<'_>,
     seen: &mut Seen,
-    emit: &mut dyn FnMut(&Event) -> Result<()>,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
     let asked = request_except(ctx, options.ready.bots, &seen.requested, options.dry_run).await?;
     for asked in asked {
@@ -285,7 +323,7 @@ async fn requests<F: Forge>(
 fn checks(
     failed: Vec<Check>,
     seen: &mut Seen,
-    emit: &mut dyn FnMut(&Event) -> Result<()>,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
     let checks: BTreeMap<_, Check> = failed
         .into_iter()

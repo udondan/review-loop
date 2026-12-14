@@ -29,7 +29,10 @@
       "component": "review-loop",
       "package-name": "review-loop",
       "initial-version": "0.1.0",
-      "exclude-paths": ["tests"]
+      "exclude-paths": ["tests"],
+      "extra-files": [
+        { "type": "json", "path": "server.json", "jsonpath": "$.version" }
+      ]
     }
   }
 }

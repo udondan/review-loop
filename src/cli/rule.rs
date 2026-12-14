@@ -51,24 +51,24 @@ pub enum RuleCommand {
 #[derive(Debug, Args)]
 pub struct PromoteArgs {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
-    pr: PrRef,
+    pub(crate) pr: PrRef,
     /// The rejected finding.
-    finding: FindingId,
+    pub(crate) finding: FindingId,
     /// The ID of the rule: letters, digits, '-', '_' and '.'.
-    id: String,
+    pub(crate) id: String,
     /// What the findings the rule covers are about. Default: the reason.
     #[arg(long)]
-    description: Option<String>,
+    pub(crate) description: Option<String>,
     /// What they are answered with. Default: the reason.
     #[arg(long)]
-    reply: Option<String>,
+    pub(crate) reply: Option<String>,
     /// Cover the findings of every bot.
     #[arg(long, conflicts_with = "bot")]
-    any_bot: bool,
+    pub(crate) any_bot: bool,
     #[command(flatten)]
-    only: Only,
+    pub(crate) only: Only,
     #[command(flatten)]
-    to: Target,
+    pub(crate) to: Target,
 }
 
 /// Which findings a rule covers.
@@ -76,11 +76,11 @@ pub struct PromoteArgs {
 pub struct Only {
     /// Only findings of this bot.
     #[arg(long)]
-    bot: Option<String>,
+    pub(crate) bot: Option<String>,
     /// Only findings in files that match this glob, like 'tests/**' or
     /// '*.md'.
     #[arg(long)]
-    path: Option<String>,
+    pub(crate) path: Option<String>,
 }
 
 /// Which rules file a command changes.
@@ -89,7 +89,7 @@ pub struct Target {
     /// Change the rules of the repository (.github/review-loop-rules.toml)
     /// instead of yours.
     #[arg(long)]
-    repo: bool,
+    pub(crate) repo: bool,
 }
 
 impl Target {
@@ -110,14 +110,18 @@ pub fn execute(
     json: bool,
     out: &mut dyn Write,
 ) -> Result<()> {
+    for rule in apply(command, config, store)? {
+        print(&rule, json, out)?;
+    }
+    Ok(())
+}
+
+/// Runs `command` and returns the rules it is about: every rule for `List`,
+/// else the one it added or removed.
+pub(crate) fn apply(command: &RuleCommand, config: &Config, store: &Store) -> Result<Vec<Scoped>> {
     let files = &config.rule_files;
     let (scope, rule) = match command {
-        RuleCommand::List => {
-            for rule in &config.rules {
-                print(rule, json, out)?;
-            }
-            return Ok(());
-        }
+        RuleCommand::List => return Ok(config.rules.clone()),
         RuleCommand::Rm { id, to } => (to.scope(), files.remove(to.scope(), id)?),
         RuleCommand::Add {
             id,
@@ -144,7 +148,7 @@ pub fn execute(
             (args.to.scope(), rule)
         }
     };
-    print(&Scoped { scope, rule }, json, out)
+    Ok(vec![Scoped { scope, rule }])
 }
 
 /// The rule made from a rejected finding.

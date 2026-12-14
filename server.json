@@ -1,0 +1,34 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.udondan/review-loop",
+  "title": "review-loop",
+  "description": "Works through the findings of AI review bots on GitHub pull requests until they are ready.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/udondan/review-loop",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "docker.io/udondan/review-loop:0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "GH_TOKEN",
+          "description": "GitHub token that can read the pull requests and comment on them.",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

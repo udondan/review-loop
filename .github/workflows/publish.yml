@@ -4,8 +4,9 @@ name: Publish
 # Started by the tags that Release Please creates for its draft releases.
 # Releases in this repository are immutable once published, so everything is
 # attached while the release is still a draft, and the release is published
-# last: the crate on crates.io, the binaries with their signed checksums, and
-# then the Homebrew formula.
+# last: the crate on crates.io, the binaries with their signed checksums and
+# the Docker image, and then the Homebrew formula and the entry in the MCP
+# Registry.
 #
 # Pull requests that change the release build everything without uploading,
 # publishing or signing anything.
@@ -21,6 +22,8 @@ on:
       - .github/workflows/publish.yml
       - .github/scripts/homebrew-formula.sh
       - .github/scripts/publish-crate.sh
+      - .dockerignore
+      - Dockerfile
       - release-please-config.json
 
 permissions: {}
@@ -221,10 +224,155 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/SHA256SUMS.txt dist/SHA256SUMS.txt.asc --clobber --repo "$GITHUB_REPOSITORY"
 
+  # The image copies the musl binaries built above, so no Rust is compiled
+  # under emulation. Docker Hub has no OIDC for personal accounts, so the push
+  # uses an access token. It lives in the environment docker-hub, which only
+  # release tags can use; pull requests build the image without it.
+  docker:
+    name: Docker
+    needs: binaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ github.ref_type == 'tag' && 'docker-hub' || '' }}
+    permissions:
+      contents: read
+      id-token: write # keyless cosign signature
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binary-*-linux-musl
+          path: archives
+          merge-multiple: true
+
+      - name: Unpack the binaries
+        run: |
+          for arch in amd64:x86_64 arm64:aarch64; do
+            mkdir -p "dist/${arch%%:*}"
+            tar -xzf archives/rlp-*-"${arch#*:}"-unknown-linux-musl.tar.gz -C "dist/${arch%%:*}" rlp
+          done
+          ls -l dist/*
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.TAG != ''
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.TAG != ''
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Tag v1.2.3 → 1.2.3, 1.2 and latest.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: udondan/review-loop
+          flavor: latest=false
+          tags: |
+            type=match,pattern=v(\d+\.\d+\.\d+),group=1
+            type=match,pattern=v(\d+\.\d+)\.\d+,group=1
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          build-args: BINARY=prebuilt
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.ref_type == 'tag' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+
+      # Keyless: the signature names this workflow as signer, via GitHub OIDC
+      # and the public Sigstore log. Signing the digest covers all tags.
+      - name: Sign the image
+        if: env.TAG != ''
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "udondan/review-loop@${DIGEST}"
+
+      - name: Run the image on both platforms
+        if: env.TAG != ''
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm --platform "$platform" "udondan/review-loop@${DIGEST}" --version
+          done
+
+  # Lists the image of a release in the MCP Registry as
+  # io.github.udondan/review-loop. The registry checks the label
+  # io.modelcontextprotocol.server.name of the image, so this runs after the
+  # push. The login uses GitHub OIDC, so no token is stored.
+  mcp-registry:
+    name: MCP Registry
+    needs: docker
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # login to the MCP Registry
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.16
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      # Release Please keeps the version of server.json in step with the
+      # crate; the tag of the image follows it here.
+      - name: Set the image of the release
+        run: |
+          version=${TAG#v}
+          listed=$(jq -r .version server.json)
+          if [[ $listed != "$version" ]]; then
+            echo "::error::server.json lists version $listed, the release is $version."
+            exit 1
+          fi
+          jq --arg image "docker.io/udondan/review-loop:$version" '.packages[0].identifier = $image' \
+            server.json >server.release.json
+          cat server.release.json
+
+      - name: Log in to the MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish to the MCP Registry
+        run: ./mcp-publisher publish server.release.json
+
   # Publishes the draft release once everything is attached.
   release:
     name: Release
-    needs: crate
+    needs:
+      - crate
+      - docker
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5

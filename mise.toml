@@ -4,6 +4,37 @@ actionlint = "1.7.12"
 # The runner's own shellcheck is older and reports differently. actionlint runs it over every `run:` block.
 shellcheck = "0.12.0"
 zizmor = "1.33.1"
+# The `docker mcp` plugin for the Docker CI job. Docker Desktop ships its own.
+"github:docker/mcp-gateway" = "0.44.1"
+# The tdqs job of the PR test workflow lints the MCP tool descriptions with
+# these. mcp-tdqs is published by Glama, which scores the server. It has few
+# downloads so far, which mise only installs when allowed.
+node = "26"
+"npm:mcp-tdqs" = { version = "0.2.0", allow_low_downloads = true }
+
+[tasks.docker-build]
+description = "Build the Docker image"
+run = "docker build -t udondan/review-loop ."
+
+[tasks.docker-register]
+description = "Add the server to a Docker MCP Toolkit profile (created if missing)"
+usage = 'arg "[profile]" default="review-loop" help="Profile ID"'
+# docker mcp only reads server files from its catalogs directory.
+run = """
+catalogs="$HOME/.docker/mcp/catalogs"
+mkdir -p "$catalogs"
+cp docker-mcp.yml "$catalogs/review-loop.yml"
+server="file://$catalogs/review-loop.yml"
+if docker mcp profile show "$usage_profile" >/dev/null 2>&1; then
+  docker mcp profile server add "$usage_profile" --server "$server"
+else
+  docker mcp profile create --name "$usage_profile" --id "$usage_profile" --server "$server"
+fi
+"""
+
+[tasks.docker]
+description = "Build the image and add it to a Docker MCP Toolkit profile"
+depends = ["docker-build", "docker-register"]
 
 # The cargo tasks run with the latest stable Rust of rustup first in PATH, like
 # CI; see scripts/stable-toolchain.sh.
