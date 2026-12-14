@@ -181,8 +181,8 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             .filter(|c| c.state != CheckState::Success)
             .collect()
     };
-    // Without a bot, nothing has reviewed the pull request yet.
-    let reviewed = !bots.is_empty() && bots.iter().all(|b| b.ready);
+    // Without a bot, nothing has reviewed the pull request yet, unless it needs no review.
+    let reviewed = (!bots.is_empty() || all_waived.is_some()) && bots.iter().all(|b| b.ready);
     let clear = status.open_threads.is_empty() && checks.is_empty();
     Ok(Readiness {
         ready: reviewed && clear && !snapshot.pull.conflict && snapshot.pull.open,

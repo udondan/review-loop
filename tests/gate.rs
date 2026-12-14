@@ -713,4 +713,19 @@ async fn waives_by_author_or_branch() {
         text.contains("BOT gemini waiting waiting 0/1 -\nNOT_READY\n"),
         "{text}"
     );
+
+    // A waived pull request needs no bot at all.
+    let server = serve(Pull {
+        config: Some(config),
+        head: branch("octo/repo"),
+        comments: json!([]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let text = setup
+        .run(&["gate", "octo/repo#7", "--dry-run"])
+        .await
+        .unwrap();
+    assert!(text.starts_with(&format!("HEAD {HEAD}\nREADY\n")), "{text}");
 }
