@@ -25,6 +25,10 @@ pub struct Readiness {
     pub conflict: bool,
     /// Whether it is closed or merged.
     pub closed: bool,
+    /// Why it waits for no bot, by its author or branch: `author <login>`
+    /// or `branch <name>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiver: Option<String>,
 }
 
 /// Whether a required bot is done with the head.
@@ -32,8 +36,8 @@ pub struct Readiness {
 pub struct BotReady {
     pub bot: String,
     pub ready: bool,
-    /// Whether the pull request does not wait for the bot, by `--waive` or
-    /// by its label.
+    /// Whether the pull request does not wait for the bot, by `--waive`, by
+    /// its label, or by its author or branch.
     pub waived: bool,
     pub state: Progress,
     /// How many reviews of the head came to `clean` or `findings`.
@@ -86,7 +90,7 @@ pub fn known<'a>(
 }
 
 /// Whether the pull request is ready to merge. It never is while no bot is
-/// required.
+/// required, unless its author or branch waives every bot.
 pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
     let specs = &ctx.config.bots;
     known(specs, options.names())?;
@@ -118,8 +122,10 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     });
     required.sort_unstable();
     required.dedup();
+    let all_waived = ctx.config.ready.waiver(&snapshot.pull);
     let waived = |name: &str| {
-        options.waive.iter().any(|w| w == name)
+        all_waived.is_some()
+            || options.waive.iter().any(|w| w == name)
             || ctx.config.ready.waived_by_label(
                 options.trusted_labels.unwrap_or(&snapshot.pull.labels),
                 name,
@@ -175,13 +181,14 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             .filter(|c| c.state != CheckState::Success)
             .collect()
     };
-    // Without a bot, nothing has reviewed the pull request yet.
-    let reviewed = !bots.is_empty() && bots.iter().all(|b| b.ready);
+    // Without a bot, nothing has reviewed the pull request yet, unless it needs no review.
+    let reviewed = (!bots.is_empty() || all_waived.is_some()) && bots.iter().all(|b| b.ready);
     let clear = status.open_threads.is_empty() && checks.is_empty();
     Ok(Readiness {
         ready: reviewed && clear && !snapshot.pull.conflict && snapshot.pull.open,
         conflict: snapshot.pull.conflict,
         closed: !snapshot.pull.open,
+        waiver: all_waived,
         head: status.head,
         bots,
         open_threads: status.open_threads,

@@ -25,6 +25,9 @@ pub struct Report {
     pub open: Vec<Open>,
     /// The bots a label waives: the pull request did not wait for them.
     pub waived: Vec<String>,
+    /// Why the pull request waits for no bot, by its author or branch:
+    /// `author <login>` or `branch <name>`.
+    pub waiver: Option<String>,
     pub counts: Counts,
 }
 
@@ -88,6 +91,7 @@ pub async fn report<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Report> {
         .filter(|name| ctx.config.ready.waived_by_label(&pull.labels, name))
         .cloned()
         .collect();
+    let all_waived = ctx.config.ready.waiver(&pull);
     let state = match (&pull.merged, pull.open) {
         (Some(_), _) => "merged",
         (None, true) => "open",
@@ -100,6 +104,7 @@ pub async fn report<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Report> {
         entries,
         open,
         waived,
+        waiver: all_waived,
         counts,
     })
 }

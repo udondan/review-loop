@@ -4,9 +4,11 @@
 //! 2. the user configuration (`config.toml` in the platform's configuration
 //!    directory, or the file given with `--config`),
 //! 3. the repository configuration `.github/review-loop.toml` of the
-//!    repository the command runs in. It may only set `bots` and `replies`,
-//!    and not how bots are asked for a review: a cloned repository must not
-//!    decide which commands `rlp` runs or what and where it writes.
+//!    repository the command runs in. It may only set `bots`, `replies` and
+//!    `ready`, and not how bots are asked for a review: a cloned repository
+//!    must not decide which commands `rlp` runs or what and where it writes.
+//!    What only `rlp gate` reads from it, `ready` and the keys of a bot that
+//!    decide that, is left out.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -18,7 +20,7 @@ use serde::Deserialize;
 use toml::{Table, Value};
 
 use crate::bots::{self, BotSpec};
-use crate::forge::MergeMethod;
+use crate::forge::{MergeMethod, Pull};
 use crate::replies::Replies;
 use crate::rules::{self, Scoped};
 
@@ -27,12 +29,9 @@ const DEFAULTS: &str = include_str!("defaults.toml");
 /// The path of the repository configuration, relative to the repository root.
 pub const REPO_FILE: &str = ".github/review-loop.toml";
 
-/// The keys the repository configuration may set.
-const REPO_KEYS: &[&str] = &["bots", "replies"];
-
-/// The keys the repository configuration of the base branch may set for
-/// `rlp gate`. Only people who can push to the base branch change it, so it
-/// may also decide which bots count and whether a pull request is ready.
+/// The keys the repository configuration may set. Only people who can push
+/// to the base branch change it there, so `rlp gate` also reads which bots
+/// count and whether a pull request is ready; other commands leave that out.
 const BASE_KEYS: &[&str] = &["bots", "replies", "ready"];
 
 #[derive(Debug, Clone, Deserialize)]
@@ -139,6 +138,11 @@ pub struct ReadyConfig {
     /// The label that waives a bot for a pull request; `{bot}` is the name
     /// of the bot. Empty: labels waive no bot.
     pub waive_label: String,
+    /// The logins of authors whose pull requests wait for no bot.
+    pub waive_authors: Vec<String>,
+    /// The head branches whose pull requests wait for no bot; `*` matches
+    /// any text. A pull request from a fork never matches.
+    pub waive_branches: Vec<String>,
 }
 
 impl ReadyConfig {
@@ -147,6 +151,46 @@ impl ReadyConfig {
     pub fn waived_by_label(&self, labels: &[String], name: &str) -> bool {
         !self.waive_label.is_empty() && labels.contains(&self.waive_label.replace("{bot}", name))
     }
+
+    /// Why `pull` waits for no bot: `author <login>` or `branch <name>`.
+    #[must_use]
+    pub fn waiver(&self, pull: &Pull) -> Option<String> {
+        if let Some(author) = &pull.author
+            && self
+                .waive_authors
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(author))
+        {
+            return Some(format!("author {author}"));
+        }
+        (!pull.fork
+            && self
+                .waive_branches
+                .iter()
+                .any(|pattern| wildcard(pattern, &pull.branch)))
+        .then(|| format!("branch {}", pull.branch))
+    }
+}
+
+/// Whether `text` matches `pattern`, in which `*` matches any text.
+fn wildcard(pattern: &str, text: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or_default();
+    let Some(mut rest) = text.strip_prefix(first) else {
+        return false;
+    };
+    let mut parts: Vec<&str> = parts.collect();
+    let Some(last) = parts.pop() else {
+        // No `*`: the whole text.
+        return rest.is_empty();
+    };
+    for part in parts {
+        match rest.find(part) {
+            Some(at) => rest = &rest[at + part.len()..],
+            None => return false,
+        }
+    }
+    rest.ends_with(last)
 }
 
 /// The language model that recognizes repeated findings by meaning.
@@ -190,15 +234,8 @@ impl Config {
             && let Some(repo) = read_in_repo(root, REPO_FILE)?
         {
             let path = root.join(REPO_FILE);
-            only_keys(&repo, REPO_KEYS, &path.display().to_string())?;
-            if let Some((bot, key)) = trusted(&repo) {
-                bail!(
-                    "{}: `bots.{}.{key}` can't be set in a repository: it decides what \
-                     rlp writes to the pull request or whether it is ready",
-                    path.display(),
-                    bot.escape_debug()
-                );
-            }
+            only_keys(&repo, BASE_KEYS, &path.display().to_string())?;
+            let repo = for_gate_only(repo, &table);
             merge(&mut table, repo);
         }
         let mut config = Self::parse(table)?;
@@ -272,17 +309,27 @@ const TRUSTED_BOT_KEYS: [&str; 7] = [
     "took_part",
 ];
 
-/// The first bot and key of it that the configuration sets, of
-/// [`TRUSTED_BOT_KEYS`].
-fn trusted(config: &Table) -> Option<(&str, &str)> {
-    let bots = config.get("bots").and_then(Value::as_table)?;
-    bots.iter().find_map(|(name, bot)| {
-        let bot = bot.as_table()?;
-        TRUSTED_BOT_KEYS
-            .into_iter()
-            .find(|key| bot.contains_key(*key))
-            .map(|key| (name.as_str(), key))
-    })
+/// The repository configuration without what only `rlp gate` reads from
+/// the base branch: `ready` and the [`TRUSTED_BOT_KEYS`] of each bot. Your
+/// own configuration decides them, so a bot it doesn't know drops out.
+fn for_gate_only(mut config: Table, own: &Table) -> Table {
+    config.remove("ready");
+    if let Some(Value::Table(bots)) = config.get_mut("bots") {
+        let known = |name: &str| {
+            own.get("bots")
+                .and_then(Value::as_table)
+                .is_some_and(|own| own.contains_key(name))
+        };
+        bots.retain(|name, _| known(name));
+        for (_, bot) in bots.iter_mut() {
+            if let Value::Table(bot) = bot {
+                for key in TRUSTED_BOT_KEYS {
+                    bot.remove(key);
+                }
+            }
+        }
+    }
+    config
 }
 
 fn builtin() -> Table {
@@ -478,7 +525,7 @@ mod tests {
     }
 
     #[test]
-    fn repository_may_only_set_bots_and_replies() {
+    fn repository_may_only_set_bots_replies_and_ready() {
         let dir = TempDir::new().unwrap();
         fs::create_dir(dir.path().join(".git")).unwrap();
         assert!(Config::load(UserFile::Default(None), dir.path()).is_ok());
@@ -487,7 +534,7 @@ mod tests {
             let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
             assert!(
                 format!("{err:#}")
-                    .contains("can't be set in a repository; only bots and replies can"),
+                    .contains("can't be set in a repository; only bots, replies and ready can"),
                 "{err:#}"
             );
         }
@@ -495,7 +542,7 @@ mod tests {
         let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("`a\\u{1b}b`"), "{err:#}");
         // Bots that are no tables are refused as invalid, not as requests.
-        for text in ["bots = 1", "bots.x = 1"] {
+        for text in ["bots = 1", "bots.codex = 1"] {
             write(dir.path(), REPO_FILE, text);
             let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
             assert!(
@@ -503,33 +550,119 @@ mod tests {
                 "{err:#}"
             );
         }
+    }
+
+    #[test]
+    fn leaves_out_what_only_the_gate_reads() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join(".git")).unwrap();
         write(
             dir.path(),
             REPO_FILE,
-            "bots.codex.request = { mode = \"label\", label = \"automerge\" }",
+            "replies.rejected = \"No: {reason}\"\n\
+             ready.waive_label = \"skip:{bot}\"\n\
+             ready.waive_authors = [\"renovate[bot]\"]\n\
+             [bots.codex]\n\
+             enabled = false\n\
+             ids = [1]\n\
+             logins = []\n\
+             outcome = []\n\
+             took_part = { body_regex = \"x\" }\n\
+             ready = { clean_streak = 3 }\n\
+             request = { mode = \"label\", label = \"automerge\" }\n\
+             split = []\n\
+             [bots.mine]\n\
+             logins = [\"mine[bot]\"]\n",
         );
-        let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
-        assert!(
-            format!("{err:#}").contains("`bots.codex.request` can't be set in a repository"),
-            "{err:#}"
-        );
-        for key in [
-            "enabled = false",
-            "logins = []",
-            "outcome = []",
-            "took_part = { body_regex = \"x\" }",
-            "ready = {}",
-        ] {
-            write(dir.path(), REPO_FILE, &format!("bots.codex.{key}"));
-            let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
-            assert!(
-                format!("{err:#}").contains("can't be set in a repository"),
-                "{err:#}"
-            );
-        }
-        write(dir.path(), REPO_FILE, "bots.codex.split = []");
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
-        assert!(config.bots["codex"].split.is_empty());
+        let builtin = Config::load_for_gate(UserFile::Default(None), None).unwrap();
+        assert_eq!(config.ready.waive_label, "rlp-waive:{bot}");
+        assert_eq!(config.ready.waive_authors, Vec::<String>::new());
+        let (codex, default) = (&config.bots["codex"], &builtin.bots["codex"]);
+        assert!(codex.enabled);
+        assert_eq!(codex.ids, default.ids);
+        assert_eq!(codex.logins, default.logins);
+        assert_eq!(codex.ready.clean_streak, default.ready.clean_streak);
+        assert_eq!(codex.request, default.request);
+        assert_eq!(
+            format!("{:?}", codex.outcome),
+            format!("{:?}", default.outcome)
+        );
+        assert_eq!(
+            format!("{:?}", codex.took_part),
+            format!("{:?}", default.took_part)
+        );
+        // Only the gate learns of a bot from the repository.
+        assert!(!config.bots.contains_key("mine"));
+        // What the gate doesn't decide still counts.
+        assert!(codex.split.is_empty());
+        assert_eq!(config.replies.rejected, "No: {reason}");
+    }
+
+    #[test]
+    fn waives_by_author_or_branch() {
+        let config = Config::load_for_gate(
+            UserFile::Default(None),
+            Some((
+                "main",
+                "ready.waive_authors = [\"Renovate[bot]\"]\n\
+                 ready.waive_branches = [\"release-please--*\", \"exact\"]\n",
+            )),
+        )
+        .unwrap();
+        let pull = |author: Option<&str>, branch: &str, fork: bool| Pull {
+            head: "abc".into(),
+            base: "main".into(),
+            branch: branch.into(),
+            fork,
+            author: author.map(Into::into),
+            labels: Vec::new(),
+            reviewers: Vec::new(),
+            open: true,
+            conflict: false,
+            url: None,
+            merged: None,
+        };
+        let ready = &config.ready;
+        assert_eq!(
+            ready
+                .waiver(&pull(Some("renovate[bot]"), "x", true))
+                .as_deref(),
+            Some("author renovate[bot]")
+        );
+        assert_eq!(
+            ready
+                .waiver(&pull(Some("a"), "release-please--branches--main", false))
+                .as_deref(),
+            Some("branch release-please--branches--main")
+        );
+        assert_eq!(
+            ready.waiver(&pull(None, "exact", false)).as_deref(),
+            Some("branch exact")
+        );
+        // A fork names its branches as it likes.
+        assert_eq!(ready.waiver(&pull(None, "exact", true)), None);
+        assert_eq!(ready.waiver(&pull(Some("a"), "exactly", false)), None);
+        assert_eq!(ready.waiver(&pull(Some("renovate"), "main", false)), None);
+    }
+
+    #[test]
+    fn wildcards() {
+        for (pattern, text, expected) in [
+            ("a", "a", true),
+            ("a", "ab", false),
+            ("a*", "abc", true),
+            ("*c", "abc", true),
+            ("*b*", "abc", true),
+            ("a*c", "ac", true),
+            ("a*b*c", "axbyc", true),
+            ("a*b*c", "axyc", false),
+            ("a*a", "a", false),
+            ("b*", "abc", false),
+            ("*", "", true),
+        ] {
+            assert_eq!(wildcard(pattern, text), expected, "{pattern} {text}");
+        }
     }
 
     #[cfg(unix)]
