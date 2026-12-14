@@ -67,6 +67,12 @@ pub async fn merge<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     if !merge.readiness.ready {
         return Ok(merge);
     }
+    // The readiness of a closed pull request can still pass.
+    if !ctx.forge.pull(ctx.pr).await?.open {
+        merge.outcome = Outcome::Refused;
+        merge.message = Some("the pull request is closed".to_owned());
+        return Ok(merge);
+    }
     let choice = options.method.unwrap_or(ctx.config.merge.method);
     let method = match choice.method() {
         Some(method) => method,

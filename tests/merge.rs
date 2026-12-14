@@ -18,12 +18,16 @@ fn url(id: u64) -> String {
 /// The pull request: Codex found nothing in the head and every check
 /// passed, so it is ready unless `mergeable` says otherwise.
 async fn serve(mergeable: Value) -> MockServer {
+    serve_pull(mergeable, "open").await
+}
+
+async fn serve_pull(mergeable: Value, state: &str) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": [],
-                    "mergeable": mergeable }),
+                    "mergeable": mergeable, "state": state }),
         ))
         .mount(&server)
         .await;
@@ -276,5 +280,18 @@ async fn a_rebase_takes_no_message() {
     assert!(
         error.to_string().contains("no subject or body"),
         "{error:#}"
+    );
+}
+
+#[tokio::test]
+async fn merges_nothing_that_is_closed() {
+    let server = serve_pull(json!(null), "closed").await;
+    let setup = Setup::new(&server.uri());
+    let args = ["merge", "octo/repo#7", "--method", "squash", "--dry-run"];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotMerged>());
+    assert_eq!(
+        text,
+        format!("{READY}NOT_MERGED the pull request is closed\n")
     );
 }

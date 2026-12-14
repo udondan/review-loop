@@ -92,8 +92,9 @@ the reason with `--reason`.
 ## Before a merge
 
 - Merge only if the user allowed it, and only with
-  `rlp merge owner/repo#123 --bot codex,sourcery` (the bots you watch with),
-  never with `gh pr merge` or the web page: someone may have pushed since the
+  `rlp merge owner/repo#123 --bot codex,sourcery` (the bots you watch with,
+  and every bot with `ready.required = true`: the list replaces the
+  configured ones), never with `gh pr merge` or the web page: someone may have pushed since the
   watch ended. It checks like `rlp ready` and merges only if the pull request
   is ready, and only the head it checked. It prints `MERGED` and exits with 0,
   or `NOT_MERGED` with the reason and exits with 1. `--dry-run` only checks.
