@@ -291,8 +291,8 @@ async fn merges_nothing_that_is_closed() {
     let args = ["merge", "octo/repo#7", "--method", "squash", "--dry-run"];
     let (result, text) = setup.run_out(&args).await;
     assert!(result.unwrap_err().is::<NotMerged>());
-    assert_eq!(
-        text,
-        format!("{READY}NOT_MERGED the pull request is closed\n")
+    assert!(
+        text.ends_with("CLOSED\nNOT_READY\nNOT_MERGED not ready\n"),
+        "{text}"
     );
 }

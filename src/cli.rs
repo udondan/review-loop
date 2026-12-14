@@ -126,9 +126,9 @@ pub enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Check whether a pull request is ready to merge: every required bot is
-    /// done with its head, no review thread is open and every check passed.
-    /// Exits with 1 if it is not.
+    /// Check whether a pull request is ready to merge: it is open, every
+    /// required bot is done with its head, no review thread is open, every
+    /// check passed and it has no conflict. Exits with 1 if it is not.
     Ready(ReadyArgs),
     /// Merge a pull request if it is ready, and only the head that was
     /// found ready. Prints the lines of `ready`, then `MERGED`, `WOULD_MERGE`
@@ -710,8 +710,8 @@ fn streak(text: &str) -> Result<(String, u32), String> {
 }
 
 /// Prints whether a pull request is ready: its head, a line per required
-/// bot, per open thread and per check that did not pass, then `READY` or
-/// `NOT_READY`.
+/// bot, per open thread and per check that did not pass, `CONFLICT` and
+/// `CLOSED` if they apply, then `READY` or `NOT_READY`.
 fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Result<()> {
     if json {
         writeln!(out, "{}", serde_json::to_string(readiness)?)?;
@@ -727,6 +727,9 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
     }
     if readiness.conflict {
         writeln!(out, "CONFLICT")?;
+    }
+    if readiness.closed {
+        writeln!(out, "CLOSED")?;
     }
     let verdict = if readiness.ready {
         "READY"

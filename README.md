@@ -170,10 +170,11 @@ label on the pull request.
 <passes>/<needed> <url>` for every required bot, the `OPEN` lines of
 `status`, `CHECK <state> <name> <url>` for every check run or commit status
 of the head that is `pending` or a `failure`, `CONFLICT` if the pull request
-conflicts with its base branch, and finally `READY` or `NOT_READY`. A pull
-request is ready when every required bot has at least `needed` results of
-`clean` or `findings` for the head and no open thread, no review thread is
-open, every check passed and it has no conflict. While GitHub has not
+conflicts with its base branch, `CLOSED` if it was closed or merged, and
+finally `READY` or `NOT_READY`. A pull request is ready when it is open,
+every required bot has at least `needed` results of `clean` or `findings`
+for the head and no open thread, no review thread is open, every check
+passed and it has no conflict. While GitHub has not
 computed yet whether it conflicts, `ready` counts it as without conflict. The required bots are the
 ones given with `--bot`, or else every bot that took part, whose results
 `rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
