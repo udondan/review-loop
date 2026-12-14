@@ -3,6 +3,8 @@
 [![Test](https://github.com/udondan/review-loop/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/udondan/review-loop/actions/workflows/test.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/udondan/review-loop/graph/badge.svg)](https://codecov.io/gh/udondan/review-loop)
 [![License](https://img.shields.io/github/license/udondan/review-loop)](https://github.com/udondan/review-loop/blob/main/LICENSE)
+[![Docker](https://img.shields.io/docker/v/udondan/review-loop?sort=semver&label=docker)](https://hub.docker.com/r/udondan/review-loop)
+[![udondan/review-loop MCP server](https://glama.ai/mcp/servers/udondan/review-loop/badges/score.svg)](https://glama.ai/mcp/servers/udondan/review-loop)
 
 `rlp` helps you work through the findings that AI review bots leave on pull
 requests: Codex, Sourcery, CodeRabbit, Copilot, Gemini, Claude, Cursor
@@ -21,6 +23,7 @@ it with the earlier reason, so a review loop ends instead of going in circles.
 ```sh
 brew install udondan/software/review-loop   # macOS and Linux
 cargo install review-loop                   # from source
+docker pull udondan/review-loop             # see Docker below
 ```
 
 The [releases](https://github.com/udondan/review-loop/releases) also have
@@ -32,6 +35,14 @@ GPG key `7B25F508D9CE8CD038695AC2F111A9BDD62F384A`:
 gpg --keyserver hkps://keys.openpgp.org --recv-keys 7B25F508D9CE8CD038695AC2F111A9BDD62F384A
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+The Docker image is signed with cosign by the release workflow:
+
+```sh
+cosign verify udondan/review-loop \
+  --certificate-identity-regexp '^https://github.com/udondan/review-loop/\.github/workflows/publish\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 ## Usage
@@ -201,6 +212,60 @@ each new finding and stop when it is ready. The instructions for that are in
 - For any other agent, add the instructions to the file it reads, for example
   `rlp agent-instructions >> AGENTS.md`. They are the same as the skill's,
   without its front matter.
+
+## MCP server
+
+`rlp mcp` serves the commands as tools to an MCP client on stdin and stdout,
+for agents that use MCP instead of the shell. Add it to the client, for
+example to Claude Code:
+
+```sh
+claude mcp add review-loop -- rlp mcp
+```
+
+| Tool               | Does                                                          |
+| ------------------ | ------------------------------------------------------------- |
+| `rlp_status`       | What each bot came to for the head, and the open threads      |
+| `rlp_request`      | Asks the bots for a review of the head                        |
+| `rlp_check`        | Answers repeats of rejected findings and findings a rule covers |
+| `rlp_reject`       | Rejects a finding: reply, resolve, record                     |
+| `rlp_fixed`        | Marks a finding as fixed in a pushed commit                   |
+| `rlp_record`       | Records findings rejected by hand, without writing to GitHub  |
+| `rlp_ready`        | Whether the pull request is ready to merge, and what it waits for |
+| `rlp_watch`        | Waits for the next changes of the pull request                |
+| `rlp_report`       | How the findings were handled                                 |
+| `rlp_list`         | The recorded findings                                         |
+| `rlp_rule_list`    | The rules                                                     |
+| `rlp_rule_add`     | Adds a rule                                                   |
+| `rlp_rule_promote` | Turns a rejected finding into a rule                          |
+| `rlp_rule_remove`  | Removes a rule                                                |
+
+The tools return the JSON that `--json` prints. They read the configuration
+for each call, like the commands. `rlp_watch` can't wait for hours like
+`rlp watch`: it returns as soon as something changed, after `timeout_secs`
+(default 300) at the latest, and the next call for the same pull request
+reports only what changed since. Call it again until `end` is `ready`,
+`declined` or `closed`.
+
+### Docker
+
+The image runs `rlp`; without a command it starts the MCP server. A container
+has no `gh`, so the token comes from `GH_TOKEN`. The configuration, the rules
+and the recorded findings are kept in `/data`; a volume keeps them between
+runs.
+
+```sh
+docker run --rm -i -e GH_TOKEN -v review-loop:/data udondan/review-loop
+```
+
+The image is listed in the [MCP Registry](https://registry.modelcontextprotocol.io/)
+as `io.github.udondan/review-loop`.
+
+`mise run docker-build` builds the image from source. For the Docker MCP
+Toolkit, `mise run docker` builds it and adds
+[docker-mcp.yml](https://github.com/udondan/review-loop/blob/main/docker-mcp.yml)
+to the profile `review-loop`. Set the secret `review-loop.token` with
+`docker mcp secret set`.
 
 ## Configuration
 

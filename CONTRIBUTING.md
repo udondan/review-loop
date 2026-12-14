@@ -32,6 +32,23 @@ mise run coverage   # every changed line must be covered
   under `tests/fixtures/`, mocked HTTP servers and stub commands.
 - Dependencies in `Cargo.toml` use exact versions (`=x.y.z`).
 
+The tool list of the MCP server is checked against
+`tests/data/mcp-tools.json`. After changing tools, rewrite it and review the
+difference:
+
+```sh
+RLP_UPDATE_GOLDEN=1 cargo test --test mcp
+```
+
+The `tdqs` job of CI lints that tool list with
+[mcp-tdqs](https://www.npmjs.com/package/mcp-tdqs), the deterministic checks
+of Glama's Tool Definition Quality Score, in the version of `mise.toml`.
+Warnings fail it. Locally:
+
+```sh
+mise exec -- tdqs lint --file tests/data/mcp-tools.json --fail-on warning
+```
+
 ## Commits and pull requests
 
 Pull requests are squash-merged, and their title becomes the commit message.

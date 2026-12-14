@@ -1,6 +1,6 @@
 //! Command line parsing and output.
 
-mod rule;
+pub(crate) mod rule;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -152,6 +152,9 @@ pub enum Command {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
     },
+    /// Serve the commands as tools of an MCP server on stdin and stdout, for
+    /// agents that use MCP instead of the shell.
+    Mcp,
 }
 
 /// The arguments of `ready`.
@@ -279,7 +282,7 @@ where
         .context("can't start the runtime")
         .and_then(|runtime| {
             let env = Env::from_system()?;
-            runtime.block_on(execute(&cli, &env, &mut io::stdout().lock()))
+            runtime.block_on(execute(&cli, &env, &mut io::stdout()))
         });
     match result {
         Ok(()) => 0,
@@ -292,17 +295,14 @@ where
 }
 
 /// Runs the parsed command and writes its output to `out`.
-pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
+pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Result<()> {
     let Some(command) = &cli.command else {
         return write_text(&Cli::command().render_help().to_string(), out);
     };
-    let user = match &cli.config {
-        Some(path) => UserFile::Explicit(path),
-        None => UserFile::Default(env.user_config.as_deref()),
-    };
-    let config = Config::load(user, &env.cwd)?;
+    let config = load_config(cli.config.as_deref(), env)?;
     let store = open_store(&config)?;
     let (pr, entries) = match command {
+        Command::Mcp => return crate::mcp::serve(cli.config.clone(), env.clone()).await,
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
         Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
         Command::AgentInstructions => return write_text(agent_instructions(), out),
@@ -381,8 +381,18 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut dyn Write) -> Result<()> {
     }
 }
 
+/// The configuration: the file `file`, or the user configuration, and the
+/// rules of the repository `env.cwd` is in.
+pub(crate) fn load_config(file: Option<&std::path::Path>, env: &Env) -> Result<Config> {
+    let user = match file {
+        Some(path) => UserFile::Explicit(path),
+        None => UserFile::Default(env.user_config.as_deref()),
+    };
+    Config::load(user, &env.cwd)
+}
+
 /// The store of the configuration.
-fn open_store(config: &Config) -> Result<Store> {
+pub(crate) fn open_store(config: &Config) -> Result<Store> {
     Ok(Store::new(match &config.store.dir {
         Some(dir) => dir.clone(),
         None => store::default_dir()?,
@@ -427,7 +437,7 @@ async fn watch(
     args: &WatchArgs,
     json: bool,
     ctx: &Ctx<'_, GitHub>,
-    out: &mut dyn Write,
+    out: &mut (dyn Write + Send),
 ) -> Result<()> {
     let config = ctx.config;
     let llm = templates::backend(&config.llm)?;
@@ -445,11 +455,11 @@ async fn watch(
     let mut emit = |event: &Event| print_event(event, json, &mut *out);
     match app::watch::watch(ctx, llm.as_ref(), &options, &mut emit).await? {
         End::Ready => Ok(()),
-        End::Declined | End::Closed | End::Timeout => Err(NotReady.into()),
+        End::Declined | End::Closed | End::Timeout | End::Paused => Err(NotReady.into()),
     }
 }
 
-fn ctx<'a>(
+pub(crate) fn ctx<'a>(
     forge: &'a GitHub,
     store: &'a Store,
     config: &'a Config,
@@ -463,7 +473,7 @@ fn ctx<'a>(
     }
 }
 
-async fn github(env: &Env, config: &Config) -> Result<GitHub> {
+pub(crate) async fn github(env: &Env, config: &Config) -> Result<GitHub> {
     let github = &config.forge.github;
     GitHub::new(&github.api_url, token(env, &github.token_command).await?)
 }
@@ -509,31 +519,44 @@ fn print_checked(
     json: bool,
     out: &mut dyn Write,
 ) -> Result<()> {
-    #[derive(serde::Serialize)]
-    struct Line<'a> {
-        verdict: &'a str,
-        #[serde(flatten)]
-        checked: &'a Checked,
-    }
     for checked in checked {
-        let verdict = match (checked.rule.is_some(), checked.same_as.is_some(), dry_run) {
-            (true, _, false) => "RULE",
-            (true, _, true) => "WOULD_RULE",
-            (false, true, false) => "REPEAT",
-            (false, true, true) => "WOULD_REPEAT",
-            (false, false, _) => "NEW",
-        };
+        let verdict = verdict(checked, dry_run);
         if json {
-            let line = Line {
-                verdict: &verdict.to_lowercase(),
-                checked,
-            };
+            let line = Verdict::new(checked, dry_run);
             writeln!(out, "{}", serde_json::to_string(&line)?)?;
             continue;
         }
         writeln!(out, "{}", checked_line(verdict, checked))?;
     }
     Ok(())
+}
+
+/// What `check` came to for a finding, as the JSON of `check` shows it.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct Verdict<'a> {
+    verdict: String,
+    #[serde(flatten)]
+    checked: &'a Checked,
+}
+
+impl<'a> Verdict<'a> {
+    pub(crate) fn new(checked: &'a Checked, dry_run: bool) -> Self {
+        Self {
+            verdict: verdict(checked, dry_run).to_lowercase(),
+            checked,
+        }
+    }
+}
+
+/// What `check` came to for `checked`.
+fn verdict(checked: &Checked, dry_run: bool) -> &'static str {
+    match (checked.rule.is_some(), checked.same_as.is_some(), dry_run) {
+        (true, _, false) => "RULE",
+        (true, _, true) => "WOULD_RULE",
+        (false, true, false) => "REPEAT",
+        (false, true, true) => "WOULD_REPEAT",
+        (false, false, _) => "NEW",
+    }
 }
 
 /// A line about a finding that `check` looked at.

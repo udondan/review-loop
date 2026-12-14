@@ -1,0 +1,538 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Checks the open findings of bots against the rejected findings and the rules. A finding that repeats a rejected one, or that a rule covers, is answered like it, resolved and recorded; the verdict of the others is new, and they are left to you. Returns a verdict per finding: new, repeat or rule (would_repeat or would_rule with dry_run).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Only report what would happen; write nothing.",
+          "type": "boolean"
+        },
+        "ids": {
+          "default": [],
+          "description": "The findings to check, as <id> or <id>.<n>. Default: the open\nfindings of bots that are not recorded yet.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_check"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Marks a finding as fixed once the fix is pushed: replies to it with the commit, resolves its review thread and records it. Returns the recorded finding.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "The finding: the ID of the first comment of its review thread or of\nits comment, or <id>.<n> for the nth finding of a review or comment\nthat holds several.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note to add to the reply.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        },
+        "sha": {
+          "description": "The pushed commit with the fix. Default: the head of the pull\nrequest.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "pr",
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_fixed"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Lists the findings of a pull request that rlp recorded as fixed or rejected, from the local store. Only reads and does not contact GitHub; rlp_report also shows the open findings.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_list"
+  },
+  {
+    "annotations": {
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Tells whether a pull request is ready to merge: every required bot is done with the head commit, no review thread is open and every check passed. Only reads. Returns ready, and per bot, open thread and failed check what it waits for.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "bots": {
+          "default": [],
+          "description": "The required bots, by name. Default: every bot that took part,\nunless its configuration says otherwise.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "clean_streak": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many reviews of the head a bot needs, by bot name, like\n{\"codex\": 2}.",
+          "type": "object"
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        },
+        "waive": {
+          "default": [],
+          "description": "The bots not to wait for, by name, for example one that declined to\nreview the pull request.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_ready"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Records findings that were rejected by hand on GitHub, so their repeats are answered the same way. Writes nothing to the pull request. Returns the recorded findings.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ids": {
+          "description": "The findings that were rejected by hand, as <id> or <id>.<n>.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "The reason. Default for a review thread: your last reply in it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "pr",
+        "ids"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_record"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Rejects a finding that needs no change: replies to it with the reason, resolves its review thread and records it, so a bot that repeats it later is answered the same way. Use rlp_fixed instead for findings you fixed. Returns the recorded finding.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "The finding: the ID of the first comment of its review thread or of\nits comment, or <id>.<n> for the nth finding of a review or comment\nthat holds several.",
+          "type": "string"
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why the finding is rejected. It becomes the reply on the pull\nrequest and answers repeats of the finding.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr",
+        "id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_reject"
+  },
+  {
+    "annotations": {
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Summarizes how the findings of a pull request were handled: its state, every recorded finding (fixed, rejected, repeat or rule), the open findings of bots that are not recorded, and how many there are of each. Only reads.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_report"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Asks the review bots for a review of the head commit of a pull request, the way their configuration says (a comment or a reviewer request). Skips bots that review every push by themselves, already have a result for the head or were asked since. Call it after each push. Returns what was done for each bot.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "bots": {
+          "default": [],
+          "description": "The bots to ask, by name, like codex. Default: every bot that took\npart or is configured as required.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Only report what would happen; write nothing.",
+          "type": "boolean"
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_request"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Adds a rule: findings about the described kind are answered with the reply on every pull request. Use rlp_rule_promote to make one from a rejected finding. Returns the rule.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "bot": {
+          "description": "Only findings of this bot.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "What the findings the rule covers are about.",
+          "type": "string"
+        },
+        "example": {
+          "description": "A finding the rule covers. One with the same text matches without\nasking the language model.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The ID of the rule: letters, digits, '-', '_' and '.'.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Only findings in files that match this glob, like tests/** or *.md.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reply": {
+          "description": "What they are answered with.",
+          "type": "string"
+        },
+        "repo": {
+          "default": false,
+          "description": "Add it to the rules of the repository (.github/review-loop-rules.toml)\ninstead of yours.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "reply"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_rule_add"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Lists the rules: kinds of findings that rlp_check and rlp_watch answer the same way on every pull request. Yours come first, then those of the repository. Only reads.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "rlp_rule_list"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Turns a rejected finding into a rule. By default the rule covers findings of the same bot and answers them with the reason the finding was rejected with. Returns the rule.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "any_bot": {
+          "default": false,
+          "description": "Cover the findings of every bot, not only of the bot of the finding.",
+          "type": "boolean"
+        },
+        "bot": {
+          "description": "Only findings of this bot.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "What the findings the rule covers are about. Default: the reason.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finding": {
+          "description": "The rejected finding, as <id> or <id>.<n>.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The ID of the rule: letters, digits, '-', '_' and '.'.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Only findings in files that match this glob, like tests/** or *.md.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        },
+        "reply": {
+          "description": "What they are answered with. Default: the reason.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "default": false,
+          "description": "Add it to the rules of the repository (.github/review-loop-rules.toml)\ninstead of yours.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pr",
+        "finding",
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_rule_promote"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Removes a rule, from your rules or with repo from those of the repository. Returns the removed rule.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "The ID of the rule.",
+          "type": "string"
+        },
+        "repo": {
+          "default": false,
+          "description": "Remove it from the rules of the repository\n(.github/review-loop-rules.toml) instead of yours.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_rule_remove"
+  },
+  {
+    "annotations": {
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Shows what each review bot came to for the head commit of a pull request (like clean, findings, pending or declined, with a link) and the review threads that are still open. Only reads. Use it to get oriented; rlp_ready tells whether the pull request can be merged.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_status"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads and checks. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "bots": {
+          "default": [],
+          "description": "The required bots, by name. Default: every bot that took part,\nunless its configuration says otherwise.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "clean_streak": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many reviews of the head a bot needs, by bot name, like\n{\"codex\": 2}.",
+          "type": "object"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Only report what would happen; write nothing.",
+          "type": "boolean"
+        },
+        "interval_secs": {
+          "description": "The seconds between two looks at the pull request. Default: the\nconfiguration, 60 unless set.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        },
+        "request": {
+          "description": "Ask the bots for a review of each new head, like `rlp_request`.\nDefault: the configuration, false unless set.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "timeout_secs": {
+          "description": "The most seconds to wait for a change, up to 3600. Default: 300.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "waive": {
+          "default": [],
+          "description": "The bots not to wait for, by name, for example one that declined to\nreview the pull request.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_watch"
+  }
+]
