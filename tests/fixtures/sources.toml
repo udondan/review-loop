@@ -204,3 +204,9 @@ pr = "elastic/elastic-otel-java#1365"
 bots = ["copilot"]
 purpose = "findings over several rounds"
 results = { "6214208523" = "findings", "6268664003" = "findings", "6308901469" = "findings", "6311943362" = "findings" }
+
+[[pr]]
+pr = "edwardtfn/NSPanel-Easy#906"
+bots = ["sourcery"]
+purpose = "the check of linked issues, and a used up review budget"
+results = { "148063635915" = "declined", "6177367197" = "findings", "6183603349" = "findings", "6186804186" = "findings", "7390186657" = "quota" }
