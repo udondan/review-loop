@@ -547,6 +547,7 @@ struct Review {
 struct PullRequest {
     head: Head,
     base: Base,
+    user: Option<Login>,
     #[serde(default)]
     labels: Vec<Label>,
     #[serde(default)]
@@ -568,12 +569,22 @@ struct Label {
 #[derive(Deserialize)]
 struct Head {
     sha: String,
+    #[serde(rename = "ref", default)]
+    name: String,
+    /// Null when the repository it comes from was deleted.
+    repo: Option<Repo>,
 }
 
 #[derive(Deserialize)]
 struct Base {
     #[serde(rename = "ref")]
     name: String,
+    repo: Option<Repo>,
+}
+
+#[derive(Deserialize)]
+struct Repo {
+    full_name: String,
 }
 
 /// A pull request that contains a commit.
@@ -756,9 +767,16 @@ impl Forge for GitHub {
         let pull: PullRequest = self
             .rest(Method::GET, &path, None, &format!("read {pr}"))
             .await?;
+        let fork = match (&pull.head.repo, &pull.base.repo) {
+            (Some(head), Some(base)) => !head.full_name.eq_ignore_ascii_case(&base.full_name),
+            _ => true,
+        };
         Ok(Pull {
             head: pull.head.sha,
             base: pull.base.name,
+            branch: pull.head.name,
+            fork,
+            author: pull.user.map(|u| u.login),
             labels: pull.labels.into_iter().map(|l| l.name).collect(),
             reviewers: pull
                 .requested_reviewers

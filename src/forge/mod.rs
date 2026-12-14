@@ -49,6 +49,13 @@ pub struct Pull {
     pub head: String,
     /// The branch it is to be merged into.
     pub base: String,
+    /// The branch it comes from.
+    pub branch: String,
+    /// Whether it comes from another repository than its base, or from one
+    /// that no longer exists.
+    pub fork: bool,
+    /// The login of the account that opened it; `None` for a deleted one.
+    pub author: Option<String>,
     pub labels: Vec<String>,
     /// The logins of the users and bots that are asked for a review and
     /// have not given it yet.

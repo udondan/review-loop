@@ -51,6 +51,10 @@ struct Pull {
     retarget: Option<&'static str>,
     /// Whether GitHub can merge it; null while it has not computed that.
     mergeable: Value,
+    /// Its head: the commit, the branch and the repository.
+    head: Value,
+    /// The account that opened it.
+    user: Value,
 }
 
 impl Default for Pull {
@@ -67,6 +71,8 @@ impl Default for Pull {
             permissions: &[],
             retarget: None,
             mergeable: json!(null),
+            head: json!({ "sha": HEAD }),
+            user: json!(null),
         }
     }
 }
@@ -74,8 +80,9 @@ impl Default for Pull {
 async fn serve(pull: Pull) -> MockServer {
     let server = MockServer::start().await;
     let body = |base: &str| {
-        json!({ "head": { "sha": HEAD }, "base": { "ref": base },
-                "state": pull.state, "labels": pull.labels, "mergeable": pull.mergeable })
+        json!({ "head": pull.head, "base": { "ref": base, "repo": { "full_name": "octo/repo" } },
+                "user": pull.user, "state": pull.state, "labels": pull.labels,
+                "mergeable": pull.mergeable })
     };
     let first = Mock::given(method("GET")).and(path("/repos/octo/repo/pulls/7"));
     match pull.retarget {
@@ -567,7 +574,7 @@ async fn reads_the_configuration_of_the_base_branch() {
     })
     .await;
     let setup = Setup::new(&server.uri());
-    // A checkout would refuse `ready`; the gate never reads it.
+    // The gate never reads the configuration of a checkout.
     std::fs::create_dir_all(setup.dir.path().join(".git")).unwrap();
     std::fs::create_dir_all(setup.dir.path().join(".github")).unwrap();
     std::fs::write(
@@ -654,4 +661,56 @@ async fn a_twin_comes_before_a_declined_bot() {
     .await;
     let setup = Setup::new(&server.uri());
     setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
+
+/// The configuration of the base branch may waive every bot for the pull
+/// requests of an author or from a branch of the repository.
+#[tokio::test]
+async fn waives_by_author_or_branch() {
+    let config = "ready.waive_authors = [\"renovate[bot]\"]\n\
+                  ready.waive_branches = [\"release-please--*\"]\n";
+    let server = serve(Pull {
+        config: Some(config),
+        user: json!({ "login": "renovate[bot]" }),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(&server, "success", "Every required bot is done").await;
+    let setup = Setup::new(&server.uri());
+    let args = ["--json", "gate", "octo/repo#7", "--bot", "gemini"];
+    let json: Value = serde_json::from_str(&setup.run(&args).await.unwrap()).unwrap();
+    assert_eq!(json["readiness"]["waiver"], "author renovate[bot]");
+    assert_eq!(json["readiness"]["bots"][0]["waived"], true);
+
+    let branch = |repo: &str| {
+        json!({ "sha": HEAD, "ref": "release-please--branches--main",
+                "repo": { "full_name": repo } })
+    };
+    let server = serve(Pull {
+        config: Some(config),
+        head: branch("Octo/Repo"),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let args = ["gate", "octo/repo#7", "--dry-run", "--bot", "gemini"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(
+        text.contains("BOT gemini waived waiting 0/1 -\nREADY\n"),
+        "{text}"
+    );
+
+    // A fork names its branches as it likes.
+    let server = serve(Pull {
+        config: Some(config),
+        head: branch("fork/repo"),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&args).await.unwrap();
+    assert!(
+        text.contains("BOT gemini waiting waiting 0/1 -\nNOT_READY\n"),
+        "{text}"
+    );
 }

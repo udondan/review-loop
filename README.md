@@ -189,6 +189,16 @@ the pull request (`ready.waive_label`) waive a bot: the pull request no
 longer waits for it, and `report` lists the waivers of labels. A bot with
 `ready.on_declined = "skip"` is not required once it declined the head.
 
+Pull requests of dependency bots or release tools often need no review.
+`ready.waive_authors` waives every bot for the pull requests of the listed
+accounts, by login, such as `renovate[bot]`. `ready.waive_branches` does so
+for head branches of the repository itself, where `*` matches any text,
+such as `release-please--*`; a pull request from a fork never matches.
+`ready` shows the bots as `waived`, and `report` names the reason
+(`WAIVED all author <login>` or `WAIVED all branch <name>`). Each entry
+skips the review of the whole pull request, also of commits that other
+people push to it later.
+
 A rebase onto the base branch gives the pull request a new head, but often
 the same changes. A result of a bot for an earlier commit of the pull
 request counts for the head if both change the same, each compared with its
@@ -244,7 +254,8 @@ so run it again on every event that can change the result. It differs from
 - The checks don't count: the gate is a check itself. Make your other checks
   required in branch protection as well.
 - A waive label counts only if the account that added it last has write
-  access, since anyone who can triage may add labels.
+  access, since anyone who can triage may add labels. `ready.waive_authors`
+  and `ready.waive_branches` count as they are.
 - The context is `review-loop/ready (<base>)` (`--context`, where `{base}`
   is the base branch). A commit status belongs to the commit, not to the
   pull request, so while another open pull request to the same base has the
@@ -453,11 +464,11 @@ key by key:
    Linux, `~/Library/Application Support/review-loop` on macOS), or the file
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
-   set `bots` and `replies`, and of a bot neither `enabled`, `logins`,
-   `ids`, `outcome`, `took_part`, `ready` nor `request`. So a repository can't
-   choose the command that prints your token, what `request` writes, or when
-   `ready` counts a bot as done. `rlp gate` reads this file from the base
-   branch instead, see above.
+   set `bots`, `replies` and `ready`. `rlp` leaves out `ready` and of a bot
+   `enabled`, `logins`, `ids`, `outcome`, `took_part`, `ready` and `request`:
+   only `rlp gate` reads them, from the base branch, see above. So a
+   repository can't choose the command that prints your token, what
+   `request` writes, or when `ready` counts a bot as done.
 
 ```toml
 [forge.github]
@@ -492,6 +503,11 @@ timeout_secs = 300
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.
 waive_label = "rlp-waive:{bot}"
+# The pull requests of these accounts wait for no bot, by login.
+waive_authors = []                   # e.g. ["renovate[bot]"]
+# The pull requests from these branches of the repository wait for no bot;
+# * matches any text. A pull request from a fork never matches.
+waive_branches = []                  # e.g. ["release-please--*"]
 
 [merge]
 # How `rlp merge` merges: squash, merge, rebase, or auto (default) for the

@@ -108,7 +108,9 @@ async fn reads_user_and_head() {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "head": { "sha": "abc" }, "base": { "ref": "main" },
+            "head": { "sha": "abc", "ref": "fix", "repo": { "full_name": "octo/repo" } },
+            "base": { "ref": "main", "repo": { "full_name": "octo/repo" } },
+            "user": { "login": "alice" },
             "labels": [{ "name": "bug" }],
             "requested_reviewers": [{ "login": "rev[bot]" }],
             "state": "closed",
@@ -132,6 +134,9 @@ async fn reads_user_and_head() {
         Pull {
             head: "abc".to_owned(),
             base: "main".to_owned(),
+            branch: "fix".to_owned(),
+            fork: false,
+            author: Some("alice".to_owned()),
             labels: vec!["bug".to_owned()],
             reviewers: vec!["rev[bot]".to_owned()],
             open: false,

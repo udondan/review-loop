@@ -657,6 +657,9 @@ fn print_report(pr: &PrRef, report: &Report, json: bool, out: &mut dyn Write) ->
     for bot in &report.waived {
         writeln!(out, "{}", one_line(&format!("WAIVED {bot}")))?;
     }
+    if let Some(waiver) = &report.waiver {
+        writeln!(out, "{}", one_line(&format!("WAIVED all {waiver}")))?;
+    }
     let c = &report.counts;
     writeln!(
         out,

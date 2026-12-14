@@ -149,3 +149,38 @@ async fn reports_open_and_closed_pull_requests() {
         );
     }
 }
+
+/// Your configuration may waive every bot for an author; a checkout's
+/// `ready` is left out, as only the gate reads it.
+#[tokio::test]
+async fn reports_why_every_bot_is_waived() {
+    let server = serve(json!({
+        "head": { "sha": "abc" }, "base": { "ref": "main" }, "state": "open",
+        "user": { "login": "Renovate[bot]" },
+    }))
+    .await;
+    let setup = Setup::new(&server.uri());
+    let dir = setup.dir.path();
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    std::fs::create_dir_all(dir.join(".github")).unwrap();
+    std::fs::write(
+        dir.join(".github/review-loop.toml"),
+        "ready.waive_authors = [\"renovate[bot]\"]\nbots.codex.ready.required = true\n",
+    )
+    .unwrap();
+    let out = setup.run(&["report", PR]).await.unwrap();
+    assert!(!out.contains("WAIVED"), "{out}");
+
+    let config = dir.join("config.toml");
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push_str("ready.waive_authors = [\"renovate[bot]\"]\n");
+    std::fs::write(&config, text).unwrap();
+    let out = setup.run(&["report", PR]).await.unwrap();
+    assert!(
+        out.contains("WAIVED all author Renovate[bot]\nTOTAL"),
+        "{out}"
+    );
+    let out = setup.run(&["--json", "report", PR]).await.unwrap();
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["waiver"], "author Renovate[bot]");
+}

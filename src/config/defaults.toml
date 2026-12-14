@@ -32,6 +32,12 @@ method = "auto"
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.
 waive_label = "rlp-waive:{bot}"
+# The pull requests of these authors wait for no bot: logins, exact and
+# case-insensitive, such as "renovate[bot]".
+waive_authors = []
+# The pull requests from these branches wait for no bot; * matches any text.
+# A pull request from a fork never matches.
+waive_branches = []
 
 [replies]
 rejected = "{reason}"
