@@ -410,7 +410,7 @@ async fn pending_while_another_pull_request_has_the_head() {
     expect_status(
         &server,
         "pending",
-        "#11 to main has the same head; one status can't tell them apart",
+        "#7, #11 have the same head; one status can't tell them apart",
     )
     .await;
     let setup = Setup::new(&server.uri());
@@ -430,7 +430,7 @@ async fn a_context_without_the_base_is_shared_by_every_base() {
         .and(path(format!("/repos/octo/repo/statuses/{HEAD}")))
         .and(body_json(
             json!({ "context": "ready", "state": "pending", "target_url": null,
-            "description": "#10 to release has the same head; one status can't tell them apart" }),
+            "description": "#7, #10 have the same head; one status can't tell them apart" }),
         ))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
         .expect(1)
@@ -466,13 +466,14 @@ async fn leaves_a_newer_status() {
     );
 }
 
-/// The same status isn't written again; an older different one is.
+/// The same status isn't written again, even with another link; an older
+/// different one is.
 #[tokio::test]
 async fn writes_only_changes() {
     let server = serve(Pull {
         statuses: json!([{ "context": CONTEXT, "state": "success",
                            "description": "Every required bot is done",
-                           "target_url": null, "created_at": "2026-12-11T13:00:00Z" }]),
+                           "target_url": "https://example.com/runs/1", "created_at": "2026-12-11T13:00:00Z" }]),
         ..Pull::default()
     })
     .await;
@@ -632,7 +633,7 @@ async fn a_twin_comes_before_a_declined_bot() {
     expect_status(
         &server,
         "pending",
-        "#8 to main has the same head; one status can't tell them apart",
+        "#7, #8 have the same head; one status can't tell them apart",
     )
     .await;
     let setup = Setup::new(&server.uri());
