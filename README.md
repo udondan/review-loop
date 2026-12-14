@@ -94,7 +94,9 @@ rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
 # Merge the pull request, but only if it is ready, and only the head that was
 # checked: GitHub refuses the merge if someone pushed in between. Prints the
 # lines of ready, then MERGED, WOULD_MERGE (--dry-run) or NOT_MERGED, and
-# exits with 0 or 1. Takes the options of ready.
+# exits with 0 or 1. Takes the options of ready. --dry-run checks only the
+# readiness and the method: GitHub may still refuse, for example for its
+# branch protection.
 rlp merge owner/repo#123
 rlp merge owner/repo#123 --method squash --subject "feat: all of it (#123)" --body-file body.txt
 

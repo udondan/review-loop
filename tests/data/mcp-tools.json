@@ -134,7 +134,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Only check and return the method; merge nothing.",
+          "description": "Only check the readiness and the method; merge nothing. GitHub may\nstill refuse the merge, for example for its branch protection.",
           "type": "boolean"
         },
         "method": {

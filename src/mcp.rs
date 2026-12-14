@@ -212,7 +212,8 @@ pub struct MergeQuery {
     subject: Option<String>,
     /// The body of the merge commit. Default: GitHub's. Not with rebase.
     body: Option<String>,
-    /// Only check and return the method; merge nothing.
+    /// Only check the readiness and the method; merge nothing. GitHub may
+    /// still refuse the merge, for example for its branch protection.
     #[serde(default)]
     dry_run: bool,
 }

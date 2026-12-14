@@ -29,7 +29,9 @@ pub struct MergeArgs {
     /// forge's. Not with rebase.
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<PathBuf>,
-    /// Only check and print the method; merge nothing.
+    /// Only check the readiness and the method, and print the method; merge
+    /// nothing. GitHub may still refuse the merge, for example for its branch
+    /// protection.
     #[arg(long)]
     pub dry_run: bool,
 }

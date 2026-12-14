@@ -150,7 +150,8 @@ async fn merges_with_a_method_and_a_message() {
 #[tokio::test]
 async fn a_dry_run_merges_nothing() {
     let server = serve(json!(true)).await;
-    allow(&server, false, false, true).await;
+    // Auto would take squash.
+    allow(&server, true, false, true).await;
     let setup = Setup::new(&server.uri());
     setup.configure("merge.method = \"rebase\"\n");
     let text = setup

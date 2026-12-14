@@ -97,7 +97,8 @@ the reason with `--reason`.
   configured ones), never with `gh pr merge` or the web page: someone may have pushed since the
   watch ended. It checks like `rlp ready` and merges only if the pull request
   is ready, and only the head it checked. It prints `MERGED` and exits with 0,
-  or `NOT_MERGED` with the reason and exits with 1. `--dry-run` only checks.
+  or `NOT_MERGED` with the reason and exits with 1. `--dry-run` checks only the readiness and the method; GitHub may still
+  refuse the merge.
 - `rlp ready owner/repo#123 --bot codex,sourcery` tells without merging. It
   prints `READY` and exits with 0 only if every required bot is done with the
   head, no review thread is open, every check passed and there is no conflict
