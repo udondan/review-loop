@@ -2,7 +2,7 @@
 //! required status check. Each run is short: it writes what it sees and
 //! never waits.
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use jiff::Timestamp;
 use serde::Serialize;
 
@@ -29,6 +29,9 @@ pub struct Options<'a> {
     pub target_url: Option<&'a str>,
     /// Whether to only say what the status would be.
     pub dry_run: bool,
+    /// The base branch the configuration came from, if it did: the gate
+    /// fails if the pull request has another one by now.
+    pub base: Option<&'a str>,
 }
 
 /// What a run of the gate came to.
@@ -79,6 +82,15 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
             status: None,
             readiness: None,
         });
+    }
+    if let Some(base) = options.base
+        && base != pull.base
+    {
+        bail!(
+            "the base of {} changed from {base} to {}; run the gate again",
+            ctx.pr,
+            pull.base
+        );
     }
     let labels = trusted_labels(ctx, &pull.labels).await?;
     let readiness = ready::ready(

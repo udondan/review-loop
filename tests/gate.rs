@@ -45,6 +45,8 @@ struct Pull {
     events: Value,
     /// The permission of each login.
     permissions: &'static [(&'static str, &'static str)],
+    /// The base after the first read of the pull request, if it changes.
+    retarget: Option<&'static str>,
 }
 
 impl Default for Pull {
@@ -59,20 +61,38 @@ impl Default for Pull {
             config: None,
             events: json!([]),
             permissions: &[],
+            retarget: None,
         }
     }
 }
 
 async fn serve(pull: Pull) -> MockServer {
     let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/repos/octo/repo/pulls/7"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "head": { "sha": HEAD }, "base": { "ref": "main" },
-            "state": pull.state, "labels": pull.labels,
-        })))
-        .mount(&server)
-        .await;
+    let body = |base: &str| {
+        json!({ "head": { "sha": HEAD }, "base": { "ref": base },
+                "state": pull.state, "labels": pull.labels })
+    };
+    let first = Mock::given(method("GET")).and(path("/repos/octo/repo/pulls/7"));
+    match pull.retarget {
+        Some(base) => {
+            first
+                .respond_with(ResponseTemplate::new(200).set_body_json(body("main")))
+                .up_to_n_times(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("GET"))
+                .and(path("/repos/octo/repo/pulls/7"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(body(base)))
+                .mount(&server)
+                .await;
+        }
+        None => {
+            first
+                .respond_with(ResponseTemplate::new(200).set_body_json(body("main")))
+                .mount(&server)
+                .await;
+        }
+    }
     let contents = Mock::given(method("GET"))
         .and(path("/repos/octo/repo/contents/.github/review-loop.toml"))
         .and(query_param("ref", "main"));
@@ -511,5 +531,23 @@ async fn reads_the_configuration_of_the_base_branch() {
         format!("{err:#}"),
         ".github/review-loop.toml of main: `forge` can't be set in a repository; \
          only bots, replies and ready can"
+    );
+}
+
+/// A pull request retargeted while the gate read the configuration of its
+/// old base gets no status of that configuration.
+#[tokio::test]
+async fn fails_when_the_base_changes() {
+    let server = serve(Pull {
+        retarget: Some("release"),
+        ..Pull::default()
+    })
+    .await;
+    expect_none(&server).await;
+    let setup = Setup::new(&server.uri());
+    let err = setup.run(&["gate", "octo/repo#7"]).await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "the base of octo/repo#7 changed from main to release; run the gate again"
     );
 }
