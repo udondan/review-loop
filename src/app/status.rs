@@ -249,7 +249,9 @@ impl Snapshot {
         let Some(changes) = ctx.forge.changes(ctx.pr, base, head).await? else {
             return Ok(());
         };
-        let earlier = ctx.forge.earlier_heads(ctx.pr).await?;
+        // A commit can be the head more than once; its checks count once.
+        let earlier: BTreeSet<String> =
+            ctx.forge.earlier_heads(ctx.pr).await?.into_iter().collect();
         let mut candidates = self.named_commits(specs);
         candidates.extend(earlier.iter().cloned());
         candidates.retain(|commit| !head.starts_with(commit.as_str()));

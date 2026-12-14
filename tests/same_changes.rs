@@ -96,7 +96,8 @@ async fn serve(pull: Pull) -> MockServer {
         ),
         (
             Some("c1"),
-            json!([{ "beforeCommit": { "oid": OLD } }]),
+            // Pushed twice, as head again after another commit.
+            json!([{ "beforeCommit": { "oid": OLD } }, { "beforeCommit": { "oid": OLD } }]),
             None,
         ),
     ] {
@@ -186,6 +187,9 @@ async fn counts_results_of_a_rebased_head() {
             .map(|b| b["commit"].clone())
     };
     assert_eq!(commit("claude"), Some(json!(OLD)));
+    // The checks of a head that was pushed twice count once.
+    let claude = bots.iter().find(|b| b["bot"] == "claude").unwrap();
+    assert_eq!(claude["passes"], 1, "{text}");
     assert_eq!(commit("codex"), Some(json!("dddd000")));
 }
 
