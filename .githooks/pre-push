@@ -45,18 +45,20 @@ else
 	# the working tree belong to them. Rootless Docker maps root in the
 	# container to that user already, and any other ID to one without access.
 	ids="$(id -u)-$(id -g)"
-	user="$(id -u):$(id -g)"
+	uid=$(id -u)
+	gid=$(id -g)
 	if [[ $(docker info --format '{{.SecurityOptions}}') == *rootless* ]]; then
-		user=0:0
+		uid=0
+		gid=0
 	fi
 	# Image and volumes are per user: volumes keep the owner they get first.
 	image="review-loop-coverage:$ids"
 	docker build --quiet --tag "$image" \
-		--build-arg UID="$(id -u)" --build-arg GID="$(id -g)" \
+		--build-arg UID="$uid" --build-arg GID="$gid" \
 		- <"$root/scripts/coverage.Dockerfile" >/dev/null
 	# The volumes keep the toolchain, cargo-llvm-cov and the build between
 	# runs. Four jobs keep the linker within the memory of the Docker VM.
-	docker run --rm --user "$user" \
+	docker run --rm --user "$uid:$gid" \
 		-v "$root:$root" -w "$root" \
 		-v "review-loop-coverage-$ids-cargo:/usr/local/cargo" \
 		-v "review-loop-coverage-$ids-rustup:/usr/local/rustup" \
