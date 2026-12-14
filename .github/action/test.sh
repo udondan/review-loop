@@ -25,14 +25,22 @@ unset GITHUB_EVENT_NAME
 
 failures=0
 # check <name> <event JSON> <expected output> [VAR=value...]
+# The run must succeed, unless WANT=fail is set for the call.
 check() {
 	local name=$1 event=$2 expected=$3
 	shift 3
 	printf '%s' "$event" >"$dir/event.json"
-	local actual
-	actual=$(env GITHUB_EVENT_PATH="$dir/event.json" "$@" bash "$here/gate.sh" 2>&1 | grep -v '^::' || true)
+	local output actual status=0
+	output=$(env GITHUB_EVENT_PATH="$dir/event.json" "$@" bash "$here/gate.sh" 2>&1) || status=$?
+	actual=$(grep -v '^::' <<<"$output" || true)
 	if [[ $actual != "$expected" ]]; then
 		printf 'FAIL %s\nexpected:\n%s\nactual:\n%s\n' "$name" "$expected" "$actual"
+		failures=$((failures + 1))
+	elif [[ ${WANT:-ok} == fail && $status -eq 0 ]]; then
+		printf 'FAIL %s: the run succeeded\n' "$name"
+		failures=$((failures + 1))
+	elif [[ ${WANT:-ok} != fail && $status -ne 0 ]]; then
+		printf 'FAIL %s: the run failed with %s\n' "$name" "$status"
 		failures=$((failures + 1))
 	else
 		echo "ok   $name"
@@ -61,8 +69,9 @@ check "arguments" '{"pull_request":{"number":7}}' \
 	"rlp gate octo/repo#7 --bot codex,sourcery --waive cubic --clean-streak codex=2 --clean-streak sourcery=1 --context ready --target-url https://example.com --dry-run" \
 	BOT=codex,sourcery WAIVE=cubic CLEAN_STREAK='codex=2, sourcery=1' CONTEXT=ready \
 	TARGET_URL=https://example.com DRY_RUN=true
-check "failure" '{}' "rlp gate octo/repo#13" PULL_REQUEST=13
-check "not a number" '{}' "" PULL_REQUEST='7; rm -rf /'
+WANT=fail check "failure" '{}' "rlp gate octo/repo#13" PULL_REQUEST=13
+WANT=fail check "not a number" '{}' "" PULL_REQUEST='7; rm -rf /'
+WANT=fail check "an option" '{}' "" PULL_REQUEST=-n
 
 # A failed gate fails the run.
 printf '{}' >"$dir/event.json"
