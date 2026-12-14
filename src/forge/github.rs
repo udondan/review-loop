@@ -193,7 +193,8 @@ impl GitHub {
     ) -> Result<Vec<T>> {
         let mut items = Vec::new();
         for page in 1.. {
-            let url = format!("{path}?per_page={PAGE_SIZE}&page={page}");
+            let join = if path.contains('?') { '&' } else { '?' };
+            let url = format!("{path}{join}per_page={PAGE_SIZE}&page={page}");
             let batch = items_of(self.rest(Method::GET, &url, None, what).await?);
             let last = batch.len() < PAGE_SIZE;
             items.extend(batch);
@@ -903,10 +904,18 @@ impl Forge for GitHub {
         Ok(permission.is_some_and(|p| matches!(p.permission.as_str(), "admin" | "write")))
     }
 
-    async fn open_pulls_at(&self, pr: &PrRef, sha: &str) -> Result<Vec<OpenPull>> {
-        let path = format!("repos/{}/{}/commits/{sha}/pulls", pr.owner(), pr.repo());
+    async fn open_pulls_at(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Vec<OpenPull>> {
+        // `commits/{sha}/pulls` leaves out pull requests whose head is
+        // already on the default branch, so list those of the base instead.
+        let query = reqwest::Url::parse_with_params("x:", [("state", "open"), ("base", base)])?;
+        let path = format!(
+            "repos/{}/{}/pulls?{}",
+            pr.owner(),
+            pr.repo(),
+            query.query().unwrap_or_default()
+        );
         let pulls: Vec<PullOfCommit> = self
-            .pages(&path, &format!("read the pull requests of {sha}"))
+            .pages(&path, &format!("read the open pull requests to {base}"))
             .await?;
         Ok(pulls
             .into_iter()

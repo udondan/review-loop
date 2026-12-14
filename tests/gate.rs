@@ -118,14 +118,12 @@ async fn serve(pull: Pull) -> MockServer {
         .await;
     let check_runs = format!("commits/{HEAD}/check-runs");
     let status = format!("commits/{HEAD}/status");
-    let pulls = format!("commits/{HEAD}/pulls");
     for (name, body) in [
         ("issues/7/comments", pull.comments),
         ("pulls/7/reviews", json!([])),
         ("issues/7/events", pull.events),
         (&check_runs, json!({ "check_runs": [] })),
         (&status, json!({ "statuses": pull.statuses })),
-        (&pulls, pull.pulls),
     ] {
         Mock::given(method("GET"))
             .and(path(format!("/repos/octo/repo/{name}")))
@@ -134,6 +132,14 @@ async fn serve(pull: Pull) -> MockServer {
             .mount(&server)
             .await;
     }
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls"))
+        .and(query_param("state", "open"))
+        .and(query_param("base", "main"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(pull.pulls))
+        .mount(&server)
+        .await;
     for (login, permission) in pull.permissions {
         Mock::given(method("GET"))
             .and(path(format!(

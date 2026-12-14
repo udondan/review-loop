@@ -106,7 +106,7 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
     let sha = readiness.head.clone();
     let twins: Vec<u64> = ctx
         .forge
-        .open_pulls_at(ctx.pr, &sha)
+        .open_pulls_at(ctx.pr, &pull.base, &sha)
         .await?
         .into_iter()
         .filter(|p| p.number != ctx.pr.number() && p.base == pull.base)

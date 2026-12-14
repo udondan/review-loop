@@ -170,9 +170,14 @@ pub trait Forge {
     ) -> impl Future<Output = Result<Option<String>>>;
     /// Whether `login` may write to the repository of the pull request.
     fn may_write(&self, pr: &PrRef, login: &str) -> impl Future<Output = Result<bool>>;
-    /// The open pull requests of the repository whose head is the commit
+    /// The open pull requests to the branch `base` whose head is the commit
     /// `sha`, the pull request itself included.
-    fn open_pulls_at(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<OpenPull>>>;
+    fn open_pulls_at(
+        &self,
+        pr: &PrRef,
+        base: &str,
+        sha: &str,
+    ) -> impl Future<Output = Result<Vec<OpenPull>>>;
     /// The latest status of each context of the commit `sha`, with when it
     /// was set.
     fn statuses(
