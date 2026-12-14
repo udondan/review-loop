@@ -20,9 +20,9 @@ releases() {
 
 version=${VERSION:-}
 if [[ -z $version ]]; then
-	version=$(releases | head -n 1)
+	version=$(releases | awk 'NR == 1')
 elif [[ $version =~ ^v[0-9]+$ ]]; then
-	version=$(releases | grep -E "^$version\.[0-9]+\.[0-9]+$" | head -n 1 || true)
+	version=$(releases | awk -v major="$version" '!found && $0 ~ "^" major "\\.[0-9]+\\.[0-9]+$" { found = 1; print }')
 fi
 if [[ ! $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	echo "::error::No release of $ACTION_REPOSITORY matches '${VERSION:-latest}'."
@@ -48,7 +48,7 @@ dir=$(mktemp -d)
 cd "$dir"
 url="https://github.com/$ACTION_REPOSITORY/releases/download/$version"
 for file in "$archive" SHA256SUMS.txt SHA256SUMS.txt.asc; do
-	curl --fail --location --silent --show-error --retry 3 --output "$file" "$url/$file"
+	curl --fail --location --silent --show-error --retry 3 --connect-timeout 20 --max-time 300 --output "$file" "$url/$file"
 done
 
 # Only the release key is in this keyring, and the signature must come from
