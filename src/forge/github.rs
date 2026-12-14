@@ -1,5 +1,7 @@
 //! GitHub, through its REST and GraphQL APIs.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -62,6 +64,24 @@ query Editors($owner: String!, $repo: String!, $number: Int!, $after: String) {
 }
 fragment actor on Actor { login ... on Bot { databaseId } ... on User { databaseId } }";
 
+/// The commits that force pushes to the head branch of a pull request
+/// replaced.
+const FORCE_PUSHES_QUERY: &str = "
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      timelineItems(first: 100, after: $after, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } } }
+      }
+    }
+  }
+}";
+
+/// The most files GitHub lists in a comparison of two commits; a
+/// comparison with that many may be cut off.
+const MAX_COMPARED_FILES: usize = 300;
+
 const RESOLVE_MUTATION: &str = "
 mutation($id: ID!) {
   resolveReviewThread(input: { threadId: $id }) { thread { id } }
@@ -73,6 +93,8 @@ pub struct GitHub {
     http: Client,
     api_url: String,
     token: String,
+    /// What `changes` found, by repository, base branch and commit.
+    changes: Arc<Mutex<HashMap<String, Option<String>>>>,
 }
 
 impl GitHub {
@@ -112,6 +134,7 @@ impl GitHub {
             http,
             api_url: api_url.trim_end_matches('/').to_owned(),
             token,
+            changes: Arc::default(),
         })
     }
 
@@ -417,6 +440,80 @@ struct Oid {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ForcePushesData {
+    repository: Option<ForcePushesRepository>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ForcePushesRepository {
+    pull_request: Option<ForcePushesPull>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ForcePushesPull {
+    timeline_items: Connection<ForcePush>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ForcePush {
+    /// Null where the commit is gone.
+    before_commit: Option<Oid>,
+}
+
+/// Two commits compared: the second with its merge base with the first.
+#[derive(Deserialize)]
+struct Comparison {
+    files: Vec<ComparedFile>,
+}
+
+#[derive(Deserialize)]
+struct ComparedFile {
+    filename: String,
+    previous_filename: Option<String>,
+    status: String,
+    /// The blob of the file at the second commit.
+    sha: Option<String>,
+    /// Missing for a binary file or a large diff.
+    patch: Option<String>,
+}
+
+/// What `comparison` changes, without the line numbers of its hunks; `None`
+/// if GitHub may have left out files.
+fn changes_of(comparison: Comparison) -> Option<String> {
+    if comparison.files.len() >= MAX_COMPARED_FILES {
+        return None;
+    }
+    let mut files = comparison.files;
+    files.sort_by(|a, b| a.filename.cmp(&b.filename));
+    let mut text = String::new();
+    for file in files {
+        let from = file.previous_filename.unwrap_or_default();
+        for part in [&file.status, " ", &file.filename, " ", &from, "\n"] {
+            text.push_str(part);
+        }
+        // Without a patch, only the same content is the same change.
+        let blob = format!("blob {}", file.sha.unwrap_or_default());
+        for line in file.patch.as_deref().unwrap_or(&blob).lines() {
+            text.push_str(without_line_numbers(line));
+            text.push('\n');
+        }
+    }
+    Some(text)
+}
+
+/// `line` without the line numbers, if it starts a hunk: `@@ -1,2 +3,4 @@
+/// fn f` becomes `@@ fn f`.
+fn without_line_numbers(line: &str) -> &str {
+    line.strip_prefix("@@ ")
+        .and_then(|rest| rest.find("@@").map(|end| &line[end + 3..]))
+        .unwrap_or(line)
+}
+
+#[derive(Deserialize)]
 struct IssueComment {
     id: u64,
     user: Option<Login>,
@@ -700,6 +797,69 @@ impl Forge for GitHub {
             .map(|run| run.into_check(sha))
             .chain(statuses.into_iter().map(Check::from))
             .collect())
+    }
+
+    async fn changes(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Option<String>> {
+        let key = format!("{}/{} {base} {sha}", pr.owner(), pr.repo());
+        if let Some(known) = self.changes.lock().expect("not poisoned").get(&key) {
+            return Ok(known.clone());
+        }
+        let url = format!(
+            "{}/repos/{}/{}/compare/{base}...{sha}",
+            self.api_url,
+            pr.owner(),
+            pr.repo()
+        );
+        let what = format!("compare {sha} with {base}");
+        let response = reach(self.request(Method::GET, &url), &what).await?;
+        // The commit is gone, or has no history in common with the base.
+        let changes = if matches!(
+            response.status(),
+            StatusCode::NOT_FOUND | StatusCode::UNPROCESSABLE_ENTITY
+        ) {
+            None
+        } else {
+            let comparison: Comparison = accepted(response, &what)
+                .await?
+                .json()
+                .await
+                .with_context(|| format!("unexpected answer from GitHub to {what}"))?;
+            changes_of(comparison)
+        };
+        self.changes
+            .lock()
+            .expect("not poisoned")
+            .insert(key, changes.clone());
+        Ok(changes)
+    }
+
+    async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {
+        let what = format!("read the force pushes of {pr}");
+        let mut heads = Vec::new();
+        let mut after: Option<String> = None;
+        loop {
+            let variables = json!({
+                "owner": pr.owner(),
+                "repo": pr.repo(),
+                "number": pr.number(),
+                "after": after,
+            });
+            let data: ForcePushesData = self.graphql(FORCE_PUSHES_QUERY, variables, &what).await?;
+            let page = data
+                .repository
+                .and_then(|r| r.pull_request)
+                .with_context(|| format!("{pr} not found"))?
+                .timeline_items;
+            heads.extend(
+                page.nodes
+                    .into_iter()
+                    .filter_map(|push| push.before_commit.map(|c| c.oid)),
+            );
+            match page.page_info.end_cursor {
+                Some(cursor) if page.page_info.has_next_page => after = Some(cursor),
+                _ => return Ok(heads),
+            }
+        }
     }
 
     async fn review_threads(&self, pr: &PrRef) -> Result<Vec<Thread>> {
@@ -1050,6 +1210,15 @@ struct MergeAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drops_the_line_numbers_of_hunks() {
+        assert_eq!(without_line_numbers("@@ -1,2 +3,4 @@ fn f"), "@@ fn f");
+        assert_eq!(without_line_numbers("@@ -1 +1 @@"), "@@");
+        // Not a hunk header.
+        assert_eq!(without_line_numbers("+@@ -1 +1 @@"), "+@@ -1 +1 @@");
+        assert_eq!(without_line_numbers("@@ broken"), "@@ broken");
+    }
 
     #[test]
     fn keeps_author_ids_only_on_github_com() {

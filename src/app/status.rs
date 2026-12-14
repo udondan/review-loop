@@ -1,7 +1,7 @@
 //! Where the review of a pull request stands: what each bot came to for its
 //! head, and which threads are open.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 use jiff::Timestamp;
@@ -33,6 +33,10 @@ pub struct BotStatus {
     pub url: Option<String>,
     /// How many reviews of the head came to `clean` or `findings`.
     pub passes: u32,
+    /// The earlier commit whose result counts for the head, as both change
+    /// the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 /// How far the review of a bot is for the head of the pull request.
@@ -91,6 +95,8 @@ struct Reported<'a> {
     comment: &'a Comment,
     state: State,
     at: Timestamp,
+    /// The earlier commit it is for, if it is not for the head.
+    commit: Option<&'a str>,
 }
 
 /// Whether a result comes to something, unlike a quota or an error.
@@ -124,6 +130,8 @@ struct Seen<'a> {
     /// When the head was committed: a result that names no commit counts for
     /// the head if it came later.
     since: Timestamp,
+    /// The earlier commits that change the same as the head.
+    same: &'a BTreeSet<String>,
     tracks: BTreeMap<&'a str, Track<'a>>,
 }
 
@@ -160,16 +168,19 @@ impl<'a> Seen<'a> {
         let Some(verdict) = spec.verdict(place, &comment.body) else {
             return;
         };
-        let (head, since) = (self.head, self.since);
+        let (head, since, same) = (self.head, self.since, self.same);
         let track = self.track(name, spec);
-        let current = match verdict.commit.as_deref().or(comment.commit.as_deref()) {
-            Some(commit) => head.starts_with(commit),
-            None => comment.created_at >= since,
+        let earlier = match verdict.commit.as_deref().or(comment.commit.as_deref()) {
+            Some(commit) if head.starts_with(commit) => None,
+            Some(commit) if spec.ready.same_changes => match same.get(commit) {
+                Some(commit) => Some(commit.as_str()),
+                None => return,
+            },
+            None if comment.created_at >= since => None,
+            _ => return,
         };
-        if !current {
-            return;
-        }
         let new = Reported {
+            commit: earlier,
             comment,
             state: verdict.state,
             // A comment that names its commit is edited for each review.
@@ -199,13 +210,18 @@ pub struct Snapshot {
     pub reviews: Vec<Comment>,
     /// The checks of the head, or why the token may not read them.
     pub checks: Result<Vec<Check>, Forbidden>,
+    /// The earlier commits of the pull request that change the same as the
+    /// head, as far as bots that count them name them or they were heads.
+    pub same: BTreeSet<String>,
+    /// The checks of the earlier heads in `same`.
+    pub earlier_checks: Vec<Check>,
 }
 
 impl Snapshot {
     /// Reads the pull request.
     pub async fn read<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Self> {
         let pull = ctx.forge.pull(ctx.pr).await?;
-        Ok(Self {
+        let mut snapshot = Self {
             since: ctx.forge.commit_time(ctx.pr, &pull.head).await?,
             threads: ctx.forge.review_threads(ctx.pr).await?,
             comments: ctx.forge.issue_comments(ctx.pr).await?,
@@ -215,7 +231,58 @@ impl Snapshot {
                 Err(err) => Err(err.downcast::<Forbidden>()?),
             },
             pull,
-        })
+            same: BTreeSet::new(),
+            earlier_checks: Vec::new(),
+        };
+        snapshot.read_same(ctx).await?;
+        Ok(snapshot)
+    }
+
+    /// Finds the earlier commits that change the same as the head, and
+    /// reads the checks of those that were heads.
+    async fn read_same<F: Forge>(&mut self, ctx: &Ctx<'_, F>) -> Result<()> {
+        let specs = &ctx.config.bots;
+        if !specs.values().any(|s| s.enabled && s.ready.same_changes) {
+            return Ok(());
+        }
+        let (base, head) = (&self.pull.base, &self.pull.head);
+        let Some(changes) = ctx.forge.changes(ctx.pr, base, head).await? else {
+            return Ok(());
+        };
+        let earlier = ctx.forge.earlier_heads(ctx.pr).await?;
+        let mut candidates = self.named_commits(specs);
+        candidates.extend(earlier.iter().cloned());
+        candidates.retain(|commit| !head.starts_with(commit.as_str()));
+        for commit in candidates {
+            if ctx.forge.changes(ctx.pr, base, &commit).await?.as_ref() == Some(&changes) {
+                self.same.insert(commit);
+            }
+        }
+        for commit in earlier.iter().filter(|c| self.same.contains(*c)) {
+            match ctx.forge.checks(ctx.pr, commit).await {
+                Ok(checks) => self.earlier_checks.extend(checks),
+                // The checks of the head already warn of it.
+                Err(err) => drop(err.downcast::<Forbidden>()?),
+            }
+        }
+        Ok(())
+    }
+
+    /// The commits that the results of bots that count earlier commits name.
+    fn named_commits(&self, specs: &BTreeMap<String, BotSpec>) -> BTreeSet<String> {
+        let bots = Bots::new(specs);
+        let comments = self.comments.iter().map(|c| (ReportedIn::IssueComments, c));
+        let reviews = self.reviews.iter().map(|c| (ReportedIn::Reviews, c));
+        comments
+            .chain(reviews)
+            .filter_map(|(place, comment)| {
+                let (_, spec) = bots.author(comment)?;
+                let verdict = spec.verdict(place, &comment.body)?;
+                spec.ready
+                    .same_changes
+                    .then(|| verdict.commit.or_else(|| comment.commit.clone()))?
+            })
+            .collect()
     }
 }
 
@@ -230,6 +297,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
         bots: Bots::new(specs),
         head: &snapshot.pull.head,
         since: snapshot.since,
+        same: &snapshot.same,
         tracks: BTreeMap::new(),
     };
     let mut open_threads = Vec::new();
@@ -262,6 +330,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
     // Only a check that reports a result shows that its bot takes part: an
     // app also runs checks that are no review.
     let checks = snapshot.checks.iter().flatten();
+    let checks = checks.chain(&snapshot.earlier_checks);
     for report in checks.filter_map(|c| c.report.as_ref()) {
         seen.read(ReportedIn::Checks, report);
     }
@@ -282,6 +351,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
                     .map(|l| l.comment.url.clone())
                     .filter(|url| !url.is_empty()),
                 passes: track.passes,
+                commit: track.latest.and_then(|l| l.commit).map(str::to_owned),
             }
         })
         .collect();

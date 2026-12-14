@@ -39,6 +39,10 @@ pub struct BotReady {
     /// How many are needed.
     pub needed: u32,
     pub url: Option<String>,
+    /// The earlier commit whose result counts for the head, as both change
+    /// the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 /// What `ready` waits for, beyond the configuration.
@@ -134,9 +138,10 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
                 .copied()
                 .unwrap_or(specs[name].ready.clean_streak)
                 .max(1);
-            let (state, passes, url) = took_part(name).map_or((Progress::Waiting, 0, None), |b| {
-                (b.state, b.passes, b.url.clone())
-            });
+            let (state, passes, url, commit) = took_part(name)
+                .map_or((Progress::Waiting, 0, None, None), |b| {
+                    (b.state, b.passes, b.url.clone(), b.commit.clone())
+                });
             let open = status
                 .open_threads
                 .iter()
@@ -154,6 +159,7 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
                 passes,
                 needed,
                 url,
+                commit,
             }
         })
         .collect();
