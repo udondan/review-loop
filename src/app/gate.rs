@@ -113,7 +113,7 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
         .into_iter()
         .filter(|p| p.number != ctx.pr.number() && (!per_base || p.base == pull.base))
         .collect();
-    let (state, description) = verdict(&readiness, &twins);
+    let (state, description) = verdict(&readiness, ctx.pr.number(), &twins);
     let status = CommitStatus {
         context: options.context.replace("{base}", &pull.base),
         state,
@@ -176,7 +176,7 @@ async fn trusted_labels<F: Forge>(ctx: &Ctx<'_, F>, labels: &[String]) -> Result
 }
 
 /// The state of the status and what it says.
-fn verdict(readiness: &Readiness, twins: &[OpenPull]) -> (CheckState, String) {
+fn verdict(readiness: &Readiness, number: u64, twins: &[OpenPull]) -> (CheckState, String) {
     let declined: Vec<&str> = readiness
         .bots
         .iter()
@@ -184,10 +184,17 @@ fn verdict(readiness: &Readiness, twins: &[OpenPull]) -> (CheckState, String) {
         .map(|b| b.bot.as_str())
         .collect();
     // The status is the twin's as well, so it says nothing about either.
-    if let Some(twin) = twins.first() {
+    // Every twin writes the same text, or their runs would replace each
+    // other's status on every run.
+    if !twins.is_empty() {
+        let mut numbers: Vec<u64> = twins.iter().map(|t| t.number).collect();
+        numbers.push(number);
+        numbers.sort_unstable();
+        numbers.dedup();
+        let numbers: Vec<String> = numbers.iter().map(|n| format!("#{n}")).collect();
         let text = format!(
-            "#{} to {} has the same head; one status can't tell them apart",
-            twin.number, twin.base
+            "{} have the same head; one status can't tell them apart",
+            numbers.join(", ")
         );
         return (CheckState::Pending, text);
     }
