@@ -73,4 +73,15 @@ else
 	echo "ok   a failed gate fails the run"
 fi
 
+# A pull request that isn't a number fails the run with an error.
+if out=$(GITHUB_EVENT_PATH="$dir/event.json" PULL_REQUEST='7; rm -rf /' bash "$here/gate.sh" 2>&1); then
+	echo "FAIL a pull request that isn't a number fails the run"
+	failures=$((failures + 1))
+elif [[ $out != *"::error::"* ]]; then
+	printf 'FAIL a pull request that isn'"'"'t a number has no error:\n%s\n' "$out"
+	failures=$((failures + 1))
+else
+	echo "ok   a pull request that isn't a number fails the run"
+fi
+
 exit "$failures"
