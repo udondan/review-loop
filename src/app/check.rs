@@ -103,7 +103,9 @@ async fn check_findings<F: Forge, L: LlmBackend>(
             id,
         };
         if let Some((source, why)) = found.get(&result.id) {
-            answer_match(ctx, finding, *source, dry_run, &mut result).await?;
+            if !answer_match(ctx, finding, *source, dry_run, &mut result).await? {
+                continue;
+            }
             result.why = Some(why.clone());
         }
         checked.push(result);
@@ -112,14 +114,14 @@ async fn check_findings<F: Forge, L: LlmBackend>(
 }
 
 /// Answers `finding` like what it repeats, unless `dry_run`, and notes it in
-/// `result`.
+/// `result`. `false` if another command answered it in the meantime.
 async fn answer_match<F: Forge>(
     ctx: &Ctx<'_, F>,
     finding: &Finding,
     source: Source<'_>,
     dry_run: bool,
     result: &mut Checked,
-) -> Result<()> {
+) -> Result<bool> {
     let replies = &ctx.config.replies;
     let (reply, reason) = match source {
         Source::Rejected(root) => {
@@ -133,6 +135,12 @@ async fn answer_match<F: Forge>(
         }
     };
     if !dry_run {
+        // Matching takes a while; `reject` or `fixed` may have answered it
+        // since the entries were read.
+        let _lock = ctx.store.lock(ctx.pr).await?;
+        if store::find(&ctx.store.load(ctx.pr)?, &result.id).is_some() {
+            return Ok(false);
+        }
         post_reply(ctx, finding, &reply).await?;
         let mut entry = entry(ctx.config, finding, Answer::Rejected { reason: &reason });
         entry.same_as.clone_from(&result.same_as);
@@ -143,7 +151,7 @@ async fn answer_match<F: Forge>(
         resolve(ctx, finding).await?;
     }
     result.reason = Some(reason);
-    Ok(())
+    Ok(true)
 }
 
 /// The findings `check` looks at: `ids`, or every open finding of a bot that

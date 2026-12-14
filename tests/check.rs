@@ -355,6 +355,39 @@ async fn a_dry_run_writes_nothing() {
     assert_eq!(out, "WOULD_REPEAT 2 src/lib.rs:2 same as 101: Has one.\n");
 }
 
+/// A finding that another command answers while the model compares it is
+/// not answered a second time.
+#[tokio::test]
+async fn leaves_findings_answered_meanwhile() {
+    let scripts = tempfile::TempDir::new().unwrap();
+    let script = scripts.path().join("model.sh");
+    let llm = command_llm(&["sh", script.to_str().unwrap()], "/structured_output");
+    let (server, setup) = start(&llm).await;
+    expect_no_writes(&server).await;
+    // The model records 2 itself, like `rlp reject` in another terminal.
+    let answered = entry(
+        "2",
+        Kind::Rejected,
+        "The client has no timeout.",
+        "No.",
+        None,
+    );
+    fs::write(
+        &script,
+        format!(
+            "echo '{}' >> '{}'\ncat '{}'\n",
+            serde_json::to_string(&answered).unwrap(),
+            setup.store().path(&PR.parse().unwrap()).display(),
+            llm_fixture("claude-envelope.json"),
+        ),
+    )
+    .unwrap();
+    let out = setup.run(&["check", PR, "2", "6"]).await.unwrap();
+    assert_eq!(out, "NEW 6 src/lib.rs:6\n");
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries.last(), Some(&answered));
+}
+
 #[tokio::test]
 async fn without_a_model_only_the_same_text_repeats() {
     let (server, setup) = start("").await;

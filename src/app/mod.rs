@@ -117,6 +117,8 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
 
 /// Answers a finding on the pull request, resolves its thread and records it.
 async fn answer<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId, answer: Answer<'_>) -> Result<Entry> {
+    // Under the lock, `watch` can't answer the finding in the meantime.
+    let _lock = ctx.store.lock(ctx.pr).await?;
     not_recorded(ctx.store, ctx.pr, id)?;
     let finding = find(ctx, id).await?;
     let replies = &ctx.config.replies;
