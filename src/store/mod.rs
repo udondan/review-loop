@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use directories::ProjectDirs;
@@ -73,6 +74,12 @@ pub fn default_dir() -> Result<PathBuf> {
         .to_path_buf())
 }
 
+/// The lock on the entries of one pull request, held until it is dropped.
+#[derive(Debug)]
+pub struct Lock {
+    _file: fs::File,
+}
+
 /// The store in one directory.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -103,6 +110,31 @@ impl Store {
             .filter(|(_, line)| !line.trim().is_empty())
             .map(|(i, line)| parse(line).with_context(|| format!("{}:{}", path.display(), i + 1)))
             .collect()
+    }
+
+    /// Locks the entries of `pr`, waiting while another command holds them:
+    /// a finding is answered under the lock, so two commands never answer it
+    /// both. The system frees the lock of a command that ends, so a crash
+    /// leaves none behind.
+    pub async fn lock(&self, pr: &PrRef) -> Result<Lock> {
+        let path = self.path(pr).with_extension("lock");
+        let context = || format!("can't lock {}", path.display());
+        fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).with_context(context)?;
+        let file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&path)
+            .with_context(context)?;
+        // Not a blocking wait: another task of this process may hold it.
+        loop {
+            match file.try_lock() {
+                Err(fs::TryLockError::WouldBlock) => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                locked => return locked.map(|()| Lock { _file: file }).with_context(context),
+            }
+        }
     }
 
     /// Appends `entry` to the entries of `pr`.
@@ -164,6 +196,26 @@ mod tests {
 
     fn pr() -> PrRef {
         "octo/repo#7".parse().unwrap()
+    }
+
+    #[tokio::test]
+    async fn one_command_at_a_time_holds_the_lock() {
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let held = store.lock(&pr()).await.unwrap();
+        let wait = Duration::from_millis(200);
+        assert!(tokio::time::timeout(wait, store.lock(&pr())).await.is_err());
+        drop(held);
+        tokio::time::timeout(wait, store.lock(&pr()))
+            .await
+            .unwrap()
+            .unwrap();
+
+        // A directory where the lock file belongs can't be locked.
+        let blocked = Store::new(dir.path().join("file"));
+        fs::write(dir.path().join("file"), "").unwrap();
+        let err = blocked.lock(&pr()).await.unwrap_err();
+        assert!(err.to_string().starts_with("can't lock"), "{err}");
     }
 
     pub(crate) fn entry(id: &str, same_as: Option<&str>) -> Entry {
