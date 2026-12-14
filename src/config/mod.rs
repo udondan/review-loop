@@ -18,6 +18,7 @@ use serde::Deserialize;
 use toml::{Table, Value};
 
 use crate::bots::{self, BotSpec};
+use crate::forge::MergeMethod;
 use crate::replies::Replies;
 use crate::rules::{self, Scoped};
 
@@ -43,6 +44,7 @@ pub struct Config {
     pub replies: Replies,
     pub watch: WatchConfig,
     pub ready: ReadyConfig,
+    pub merge: MergeConfig,
     pub bots: BTreeMap<String, BotSpec>,
     /// The rules, yours first; see [`crate::rules`].
     #[serde(skip)]
@@ -81,6 +83,53 @@ pub struct WatchConfig {
     pub interval_secs: u64,
     /// Whether to ask the bots for a review of each head.
     pub request: bool,
+}
+
+/// How `rlp merge` works.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MergeConfig {
+    pub method: MergeChoice,
+}
+
+/// The merge method to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeChoice {
+    /// The first method the repository allows, of [`MergeMethod::ALL`].
+    Auto,
+    Squash,
+    Merge,
+    Rebase,
+}
+
+impl MergeChoice {
+    /// The method chosen; `None` for `auto`.
+    #[must_use]
+    pub fn method(self) -> Option<MergeMethod> {
+        match self {
+            Self::Auto => None,
+            Self::Squash => Some(MergeMethod::Squash),
+            Self::Merge => Some(MergeMethod::Merge),
+            Self::Rebase => Some(MergeMethod::Rebase),
+        }
+    }
+}
+
+impl std::str::FromStr for MergeChoice {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "auto" => Ok(Self::Auto),
+            "squash" => Ok(Self::Squash),
+            "merge" => Ok(Self::Merge),
+            "rebase" => Ok(Self::Rebase),
+            _ => Err(format!(
+                "unknown merge method {text:?}: expected auto, squash, merge or rebase"
+            )),
+        }
+    }
 }
 
 /// How `rlp ready` works.
@@ -319,6 +368,22 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+
+    #[test]
+    fn parses_merge_methods() {
+        let methods = ["auto", "squash", "merge", "rebase"]
+            .map(|text| text.parse::<MergeChoice>().unwrap().method());
+        assert_eq!(
+            methods,
+            [
+                None,
+                Some(MergeMethod::Squash),
+                Some(MergeMethod::Merge),
+                Some(MergeMethod::Rebase)
+            ]
+        );
+        assert!("octopus".parse::<MergeChoice>().is_err());
+    }
 
     fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
         let path = dir.join(name);

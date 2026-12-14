@@ -9,7 +9,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Check, CheckState, Comment, CommitStatus, Forbidden, Forge, OpenPull, Pull, Thread};
+use super::{
+    Check, CheckState, Comment, CommitStatus, Forbidden, Forge, MergeMessage, MergeMethod, Merged,
+    OpenPull, Pull, Thread,
+};
 use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
 
@@ -968,6 +971,80 @@ impl Forge for GitHub {
         let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
         Ok(())
     }
+
+    async fn merge_methods(&self, pr: &PrRef) -> Result<Vec<MergeMethod>> {
+        let path = format!("repos/{}/{}", pr.owner(), pr.repo());
+        let what = format!("read the merge methods of {}/{}", pr.owner(), pr.repo());
+        let repo: Repository = self.rest(Method::GET, &path, None, &what).await?;
+        Ok(MergeMethod::ALL
+            .into_iter()
+            .filter(|m| match m {
+                MergeMethod::Squash => repo.allow_squash_merge,
+                MergeMethod::Merge => repo.allow_merge_commit,
+                MergeMethod::Rebase => repo.allow_rebase_merge,
+            })
+            .collect())
+    }
+
+    async fn merge(
+        &self,
+        pr: &PrRef,
+        sha: &str,
+        method: MergeMethod,
+        message: MergeMessage<'_>,
+    ) -> Result<Merged> {
+        let path = format!(
+            "repos/{}/{}/pulls/{}/merge",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let what = format!("merge {pr}");
+        let mut body = json!({ "sha": sha, "merge_method": method.as_str() });
+        if let Some(subject) = message.subject {
+            body["commit_title"] = json!(subject);
+        }
+        if let Some(text) = message.body {
+            body["commit_message"] = json!(text);
+        }
+        let request = self
+            .request(Method::PUT, &format!("{}/{path}", self.api_url))
+            .json(&body);
+        let response = reach(request, &what).await?;
+        // 405: not mergeable or the method is not allowed; 409: the head
+        // is no longer `sha`.
+        if matches!(
+            response.status(),
+            StatusCode::METHOD_NOT_ALLOWED | StatusCode::CONFLICT
+        ) {
+            let status = response.status();
+            let body: Value = response.json().await.unwrap_or_default();
+            let message = body["message"].as_str().unwrap_or("no message");
+            return Ok(Merged::Refused(format!("{status}: {message}")));
+        }
+        let merged: MergeAnswer = accepted(response, &what)
+            .await?
+            .json()
+            .await
+            .with_context(|| format!("unexpected answer from GitHub to {what}"))?;
+        Ok(Merged::Done(merged.sha))
+    }
+}
+
+/// The merge methods a repository allows.
+#[derive(Deserialize)]
+struct Repository {
+    #[serde(default)]
+    allow_squash_merge: bool,
+    #[serde(default)]
+    allow_merge_commit: bool,
+    #[serde(default)]
+    allow_rebase_merge: bool,
+}
+
+#[derive(Deserialize)]
+struct MergeAnswer {
+    sha: String,
 }
 
 #[cfg(test)]

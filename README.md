@@ -91,6 +91,15 @@ rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
 rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
 
+# Merge the pull request, but only if it is ready, and only the head that was
+# checked: GitHub refuses the merge if someone pushed in between. Prints the
+# lines of ready, then MERGED, WOULD_MERGE (--dry-run) or NOT_MERGED, and
+# exits with 0 or 1. Takes the options of ready. --dry-run checks only the
+# readiness and the method: GitHub may still refuse, for example for its
+# branch protection.
+rlp merge owner/repo#123
+rlp merge owner/repo#123 --method squash --subject "feat: all of it (#123)" --body-file body.txt
+
 # Watch the pull request until it is ready, closed or the time is up: answer
 # repeated findings, ask the bots for reviews and print a line per change.
 rlp watch owner/repo#123 --request --timeout 3600
@@ -385,6 +394,7 @@ claude mcp add review-loop -- rlp mcp
 | `rlp_record`       | Records findings rejected by hand, without writing to GitHub  |
 | `rlp_ready`        | Whether the pull request is ready to merge, and what it waits for |
 | `rlp_watch`        | Waits for the next changes of the pull request                |
+| `rlp_merge`        | Merges the pull request if it is ready                        |
 | `rlp_report`       | How the findings were handled                                 |
 | `rlp_list`         | The recorded findings                                         |
 | `rlp_rule_list`    | The rules                                                     |
@@ -468,6 +478,11 @@ timeout_secs = 300
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.
 waive_label = "rlp-waive:{bot}"
+
+[merge]
+# How `rlp merge` merges: squash, merge, rebase, or auto (default) for the
+# first of them that the repository allows.
+method = "auto"
 
 [watch]
 interval_secs = 60

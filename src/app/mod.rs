@@ -4,6 +4,7 @@ mod check;
 mod finding;
 pub mod gate;
 mod matching;
+pub mod merge;
 pub mod ready;
 pub mod report;
 pub mod request;

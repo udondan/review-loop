@@ -1,6 +1,7 @@
 //! Command line parsing and output.
 
 pub(crate) mod gate;
+pub(crate) mod merge;
 pub(crate) mod rule;
 
 use std::ffi::OsString;
@@ -25,6 +26,7 @@ use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
 pub use gate::GateArgs;
+pub use merge::{MergeArgs, NotMerged};
 pub use rule::RuleCommand;
 
 /// Work through the findings of AI review bots on pull requests.
@@ -128,6 +130,10 @@ pub enum Command {
     /// done with its head, no review thread is open and every check passed.
     /// Exits with 1 if it is not.
     Ready(ReadyArgs),
+    /// Merge a pull request if it is ready, and only the head that was
+    /// found ready. Prints the lines of `ready`, then `MERGED`, `WOULD_MERGE`
+    /// or `NOT_MERGED`. Exits with 1 if it was not merged.
+    Merge(MergeArgs),
     /// Watch a pull request until it is ready to merge, closed or the time is
     /// up: answer findings that repeat rejected ones, ask the bots for
     /// reviews if wanted and print a line for each change. Exits with 1 if it
@@ -271,7 +277,7 @@ fn write_text(text: &str, out: &mut dyn Write) -> Result<()> {
 /// Parses `args` (with the program name first) and runs the command.
 ///
 /// Returns the exit code: 0 on success, 1 if `ready` finds the pull request
-/// not ready, 2 for invalid arguments and errors.
+/// not ready or `merge` did not merge it, 2 for invalid arguments and errors.
 pub fn run<I, T>(args: I) -> u8
 where
     I: IntoIterator<Item = T>,
@@ -294,7 +300,7 @@ where
         });
     match result {
         Ok(()) => 0,
-        Err(err) if err.is::<NotReady>() => 1,
+        Err(err) if err.is::<NotReady>() || err.is::<NotMerged>() => 1,
         Err(err) => {
             eprintln!("rlp: {err:#}");
             2
@@ -340,6 +346,12 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             let forge = github(env, &config).await?;
             ready(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await?;
             (&args.pr, None)
+        }
+        Command::Merge(args) => {
+            let forge = github(env, &config).await?;
+            let ctx = ctx(&forge, &store, &config, &args.ready.pr);
+            merge::merge(args, cli.json, &ctx, out).await?;
+            (&args.ready.pr, None)
         }
         Command::Watch(args) => {
             let forge = github(env, &config).await?;
