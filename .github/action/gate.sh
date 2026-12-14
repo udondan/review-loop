@@ -16,7 +16,7 @@ open_pulls() {
 
 numbers() {
 	if [[ -n ${PULL_REQUEST:-} ]]; then
-		echo "${PULL_REQUEST#\#}"
+		printf '%s\n' "${PULL_REQUEST#\#}"
 		return
 	fi
 	if [[ ${ALL_OPEN:-false} == true ]]; then
@@ -31,7 +31,7 @@ numbers() {
       | .[] | select(.base.repo.url | endswith("/repos/" + $repo)) | .number)
   ' "$event")
 	if [[ -n $named ]]; then
-		echo "$named"
+		printf '%s\n' "$named"
 		return
 	fi
 	local sha
