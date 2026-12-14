@@ -50,6 +50,8 @@ struct Pull {
     comments: Value,
     reviews: Value,
     runs: Value,
+    /// Whether GitHub can merge it; null while it has not computed that.
+    mergeable: Value,
 }
 
 impl Default for Pull {
@@ -60,6 +62,7 @@ impl Default for Pull {
             comments: json!([codex_clean()]),
             reviews: json!([sourcery_review()]),
             runs: json!([run("build", "completed", Some("success"))]),
+            mergeable: json!(null),
         }
     }
 }
@@ -69,7 +72,8 @@ async fn serve(server: &MockServer, pull: Pull) {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "state": pull.state }),
+            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "state": pull.state,
+                    "mergeable": pull.mergeable }),
         ))
         .mount(server)
         .await;
@@ -187,6 +191,33 @@ async fn reports_changes_until_ready() {
              READY\n"
         )
     );
+}
+
+/// A conflict is reported once, however often the watch polls.
+#[tokio::test]
+async fn reports_a_conflict_once() {
+    let server = MockServer::start().await;
+    let pull = Pull {
+        mergeable: json!(false),
+        ..Pull::default()
+    };
+    serve(&server, pull).await;
+    let setup = Setup::new(&server.uri());
+    let args = ["watch", "octo/repo#7", "--interval", "0", "--timeout", "1"];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(
+        text,
+        format!("HEAD {HEAD}\n{BOTS_DONE}CONFLICT\nTIMEOUT\n"),
+        "{text}"
+    );
+    // It polled more than once, and still reported the conflict once.
+    let requests = server.received_requests().await.unwrap();
+    let polls = requests
+        .iter()
+        .filter(|r| r.url.path() == "/repos/octo/repo/pulls/7")
+        .count();
+    assert!(polls > 1, "{polls}");
 }
 
 #[tokio::test]

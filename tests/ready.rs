@@ -55,6 +55,8 @@ struct Pull {
     runs: Value,
     statuses: Value,
     labels: Value,
+    /// Whether GitHub can merge it; null while it has not computed that.
+    mergeable: Value,
 }
 
 impl Default for Pull {
@@ -66,6 +68,7 @@ impl Default for Pull {
             runs: passed(),
             statuses: json!([]),
             labels: json!([]),
+            mergeable: json!(null),
         }
     }
 }
@@ -75,7 +78,8 @@ async fn serve(pull: Pull) -> MockServer {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": pull.labels }),
+            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": pull.labels,
+                    "mergeable": pull.mergeable }),
         ))
         .mount(&server)
         .await;
@@ -196,6 +200,20 @@ async fn not_ready_while_something_is_open() {
         .stdout(predicates::str::ends_with("NOT_READY\n"));
 }
 
+/// A conflict with the base blocks a pull request that is ready otherwise.
+#[tokio::test]
+async fn not_ready_with_a_conflict() {
+    let server = serve(Pull {
+        mergeable: json!(false),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(text.ends_with("CONFLICT\nNOT_READY\n"), "{text}");
+}
+
 /// The configuration decides which bots are required and how many passes
 /// they need.
 #[tokio::test]
@@ -223,6 +241,7 @@ async fn follows_the_configuration() {
             ],
             "open_threads": [],
             "checks": [],
+            "conflict": false,
         })
     );
 }

@@ -83,6 +83,8 @@ pub enum Event {
         bot: String,
         url: Option<String>,
     },
+    /// The pull request came to conflict with its base branch.
+    Conflict,
     Ready,
     Closed,
     Timeout,
@@ -118,6 +120,8 @@ pub struct Seen {
     requested: BTreeSet<String>,
     bots: BTreeMap<String, (bool, bool, Progress, u32)>,
     threads: BTreeSet<u64>,
+    /// Whether the pull request conflicts with its base.
+    conflict: bool,
     /// The checks that did not pass, by name and link: several can have
     /// the same name.
     checks: BTreeMap<(String, Option<String>), Check>,
@@ -183,9 +187,7 @@ async fn run<F: Forge, L: LlmBackend>(
         if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
-        if expired() {
-            break;
-        }
+        // Past the deadline, the wait is nothing and the loop ends below.
         let wait = deadline.map_or(options.interval, |d| {
             options
                 .interval
@@ -252,6 +254,11 @@ async fn poll<F: Forge, L: LlmBackend>(
         }
     }
     checks(readiness.checks, seen, emit)?;
+    // Reported once each time it comes to conflict.
+    if readiness.conflict && !seen.conflict {
+        emit(&Event::Conflict)?;
+    }
+    seen.conflict = readiness.conflict;
     if !declined.is_empty() {
         for event in &declined {
             emit(event)?;

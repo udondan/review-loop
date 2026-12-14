@@ -115,6 +115,7 @@ async fn reads_user_and_head() {
             "html_url": "https://github.com/octo/repo/pull/7",
             "merged": true,
             "merge_commit_sha": "def",
+            "mergeable": false,
         })))
         .mount(&server)
         .await;
@@ -134,6 +135,7 @@ async fn reads_user_and_head() {
             labels: vec!["bug".to_owned()],
             reviewers: vec!["rev[bot]".to_owned()],
             open: false,
+            conflict: true,
             url: Some("https://github.com/octo/repo/pull/7".to_owned()),
             merged: Some("def".to_owned()),
         }

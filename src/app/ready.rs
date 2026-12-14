@@ -21,6 +21,8 @@ pub struct Readiness {
     pub open_threads: Vec<OpenThread>,
     /// The checks that did not pass.
     pub checks: Vec<Check>,
+    /// Whether it conflicts with its base branch.
+    pub conflict: bool,
 }
 
 /// Whether a required bot is done with the head.
@@ -165,12 +167,12 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             .filter(|c| c.state != CheckState::Success)
             .collect()
     };
+    // Without a bot, nothing has reviewed the pull request yet.
+    let reviewed = !bots.is_empty() && bots.iter().all(|b| b.ready);
+    let clear = status.open_threads.is_empty() && checks.is_empty();
     Ok(Readiness {
-        // Without a bot, nothing has reviewed the pull request yet.
-        ready: !bots.is_empty()
-            && bots.iter().all(|b| b.ready)
-            && status.open_threads.is_empty()
-            && checks.is_empty(),
+        ready: reviewed && clear && !snapshot.pull.conflict,
+        conflict: snapshot.pull.conflict,
         head: status.head,
         bots,
         open_threads: status.open_threads,

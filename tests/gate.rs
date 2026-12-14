@@ -49,6 +49,8 @@ struct Pull {
     permissions: &'static [(&'static str, &'static str)],
     /// The base after the first read of the pull request, if it changes.
     retarget: Option<&'static str>,
+    /// Whether GitHub can merge it; null while it has not computed that.
+    mergeable: Value,
 }
 
 impl Default for Pull {
@@ -64,6 +66,7 @@ impl Default for Pull {
             events: json!([]),
             permissions: &[],
             retarget: None,
+            mergeable: json!(null),
         }
     }
 }
@@ -72,7 +75,7 @@ async fn serve(pull: Pull) -> MockServer {
     let server = MockServer::start().await;
     let body = |base: &str| {
         json!({ "head": { "sha": HEAD }, "base": { "ref": base },
-                "state": pull.state, "labels": pull.labels })
+                "state": pull.state, "labels": pull.labels, "mergeable": pull.mergeable })
     };
     let first = Mock::given(method("GET")).and(path("/repos/octo/repo/pulls/7"));
     match pull.retarget {
@@ -248,6 +251,19 @@ async fn pending_says_what_it_waits_for() {
         "codex=2",
     ];
     setup.run(&args).await.unwrap();
+}
+
+/// A conflict keeps it pending, though every bot is done.
+#[tokio::test]
+async fn pending_with_a_conflict() {
+    let server = serve(Pull {
+        mergeable: json!(false),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(&server, "pending", "Merge conflict").await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
 }
 
 /// Open threads alone keep it pending, and a status can link somewhere.

@@ -202,6 +202,10 @@ fn verdict(readiness: &Readiness, number: u64, twins: &[OpenPull]) -> (CheckStat
         let text = format!("Declined to review: {}", declined.join(", "));
         return (CheckState::Failure, text);
     }
+    // A conflict blocks the merge whatever else is still open.
+    if readiness.conflict {
+        return (CheckState::Pending, "Merge conflict".to_owned());
+    }
     if readiness.ready {
         return (CheckState::Success, "Every required bot is done".to_owned());
     }

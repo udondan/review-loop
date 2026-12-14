@@ -45,6 +45,7 @@ after each change; call it again until `end` is `ready`, `declined` or
    | `FINDING <id> <path:line> <url>` | Read the finding and decide (see below). |
    | `THREAD <id> …` | A person opened a review thread. Ask the user how to handle it, or fix or reject it like a finding; resolve it in the end, since an open thread keeps the pull request from being ready. |
    | `CHECK failure <name> <url>` | Read the log of the check and fix the cause. |
+   | `CONFLICT` | The pull request conflicts with its base branch, and GitHub may run no checks until that is gone. Update the branch from its base, resolve the conflict and push. |
    | `REPEAT …`, `RULE …` | Nothing: `rlp` answered and resolved the finding. |
    | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED` | Nothing; they show progress. |
    | `WARNING …`, `ERROR …` | Note it; `rlp` goes on. Look into it if it keeps coming. |
