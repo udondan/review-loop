@@ -161,7 +161,8 @@ async fn run<F: Forge, L: LlmBackend>(
     let expired = || deadline.is_some_and(|d| Instant::now() >= d);
     let reported = AtomicBool::new(false);
     let mut emit = |event: &Event| {
-        reported.store(true, Ordering::Relaxed);
+        // A failed poll is tried again: it is no change to report.
+        reported.fetch_or(!matches!(event, Event::Error { .. }), Ordering::Relaxed);
         emit(event)
     };
     loop {

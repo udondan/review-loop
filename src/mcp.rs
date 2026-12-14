@@ -68,14 +68,19 @@ where
     Ok(())
 }
 
+/// What `rlp_watch` reported for one pull request, behind its own lock.
+type Watch = Arc<Mutex<Seen>>;
+
 /// The MCP server of `rlp`.
 #[derive(Debug, Clone)]
 pub struct Server {
     /// The configuration file of `--config`.
     config: Option<PathBuf>,
     env: Env,
-    /// What `rlp_watch` reported so far, by pull request and dry run.
-    watches: Arc<Mutex<HashMap<(String, bool), Seen>>>,
+    /// What `rlp_watch` reported so far, by pull request and dry run. Each
+    /// has its own lock, so calls for the same watch run one after the other
+    /// and a cancelled call keeps what it reported.
+    watches: Arc<Mutex<HashMap<(String, bool), Watch>>>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -446,15 +451,16 @@ impl Server {
             let llm = templates::backend(&config.llm)?;
             // A dry run must not mark anything as done for a real watch.
             let key = (ctx.pr.to_string(), query.dry_run);
-            let mut seen = self.watches.lock().await.remove(&key).unwrap_or_default();
+            let state = Arc::clone(self.watches.lock().await.entry(key.clone()).or_default());
+            let mut seen = state.lock().await;
             let mut events = Vec::new();
             let mut emit = |event: &Event| {
                 events.push(serde_json::to_value(event)?);
                 Ok(())
             };
             let end = app::watch::resume(ctx, llm.as_ref(), &options, &mut seen, &mut emit).await;
-            if !matches!(end, Ok(End::Ready | End::Declined | End::Closed)) {
-                self.watches.lock().await.insert(key, seen);
+            if matches!(end, Ok(End::Ready | End::Declined | End::Closed)) {
+                self.watches.lock().await.remove(&key);
             }
             Ok(Watched { events, end: end? })
         })

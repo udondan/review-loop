@@ -154,14 +154,16 @@ fn finding() -> Value {
     json!([thread(1, false, "chatgpt-codex-connector", "Bug here.")])
 }
 
-/// Expects a reply to comment `id` that contains `text`, and the
+/// Expects a reply to comment `id` that contains each of `texts`, and the
 /// resolution of its thread.
-async fn expect_answer(server: &MockServer, id: u64, text: &str) {
-    Mock::given(method("POST"))
-        .and(path(format!(
-            "/repos/octo/repo/pulls/7/comments/{id}/replies"
-        )))
-        .and(body_string_contains(text))
+async fn expect_answer(server: &MockServer, id: u64, texts: &[&str]) {
+    let mut reply = Mock::given(method("POST")).and(path(format!(
+        "/repos/octo/repo/pulls/7/comments/{id}/replies"
+    )));
+    for text in texts {
+        reply = reply.and(body_string_contains(*text));
+    }
+    reply
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
         .expect(1)
         .mount(server)
@@ -282,8 +284,8 @@ async fn answers_findings() {
         thread(3, true, "chatgpt-codex-connector", "Old."),
     ]);
     let (server, setup) = start(&threads).await;
-    expect_answer(&server, 1, "Works as intended.").await;
-    expect_answer(&server, 2, "Fixed it.").await;
+    expect_answer(&server, 1, &["Works as intended."]).await;
+    expect_answer(&server, 2, &["f00", "Fixed it."]).await;
     let client = connect(&setup).await;
 
     let rejected = success(
@@ -355,6 +357,8 @@ async fn keeps_rules() {
     assert_eq!(ids(&rules["rules"], "id"), ["docs", "five"], "{rules}");
     let rule = success(&client, "rlp_rule_remove", json!({ "id": "docs" })).await;
     assert_eq!(rule["id"], "docs", "{rule}");
+    let rules = success(&client, "rlp_rule_list", json!({})).await;
+    assert_eq!(ids(&rules["rules"], "id"), ["five"], "{rules}");
 
     let message = failure(
         &client,
