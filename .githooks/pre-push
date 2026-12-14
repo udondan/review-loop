@@ -41,15 +41,23 @@ else
 		exit 1
 	fi
 	echo "measuring the coverage of the changes against $base on Linux" >&2
+	# The container runs as the user who pushes, so the files it writes in
+	# the working tree belong to them.
+	user="$(id -u):$(id -g)"
+	docker build --quiet --tag review-loop-coverage \
+		--build-arg UID="$(id -u)" --build-arg GID="$(id -g)" \
+		- <"$root/scripts/coverage.Dockerfile" >/dev/null
 	# The volumes keep the toolchain, cargo-llvm-cov and the build between
 	# runs. Four jobs keep the linker within the memory of the Docker VM.
-	docker run --rm \
+	docker run --rm --user "$user" \
 		-v "$root:$root" -w "$root" \
-		-v review-loop-coverage-cargo:/usr/local/cargo \
-		-v review-loop-coverage-target:/coverage-target \
+		-v review-loop-coverage-user-cargo:/usr/local/cargo \
+		-v review-loop-coverage-user-rustup:/usr/local/rustup \
+		-v review-loop-coverage-user-target:/coverage-target \
+		-e HOME=/tmp \
 		-e CARGO_TARGET_DIR=/coverage-target \
 		-e CARGO_BUILD_JOBS=4 \
-		rust:1 scripts/coverage-linux.sh
+		review-loop-coverage scripts/coverage-linux.sh
 fi
 
 python3 scripts/patch-coverage.py target/lcov.info "$base"
