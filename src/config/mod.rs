@@ -4,10 +4,10 @@
 //! 2. the user configuration (`config.toml` in the platform's configuration
 //!    directory, or the file given with `--config`),
 //! 3. the repository configuration `.github/review-loop.toml` of the
-//!    repository the command runs in. It may only set `bots` and `replies`,
-//!    and not how bots are asked for a review: a cloned repository must not
-//!    decide which commands `rlp` runs or what and where it writes. What
-//!    only `rlp gate` reads from it, `ready` and the keys of a bot that
+//!    repository the command runs in. It may only set `bots`, `replies` and
+//!    `ready`, and not how bots are asked for a review: a cloned repository
+//!    must not decide which commands `rlp` runs or what and where it writes.
+//!    What only `rlp gate` reads from it, `ready` and the keys of a bot that
 //!    decide that, is left out.
 
 use std::collections::BTreeMap;

@@ -723,9 +723,12 @@ async fn waives_by_author_or_branch() {
     })
     .await;
     let setup = Setup::new(&server.uri());
-    let text = setup
-        .run(&["gate", "octo/repo#7", "--dry-run"])
-        .await
-        .unwrap();
-    assert!(text.starts_with(&format!("HEAD {HEAD}\nREADY\n")), "{text}");
+    let args = ["--json", "gate", "octo/repo#7", "--dry-run"];
+    let json: Value = serde_json::from_str(&setup.run(&args).await.unwrap()).unwrap();
+    assert_eq!(
+        json["readiness"]["waiver"],
+        "branch release-please--branches--main"
+    );
+    assert_eq!(json["readiness"]["bots"], json!([]));
+    assert_eq!(json["readiness"]["ready"], true);
 }
