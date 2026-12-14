@@ -10,7 +10,17 @@ trap 'rm -rf "$dir"' EXIT
 mkdir "$dir/bin"
 cat >"$dir/bin/rlp" <<'EOF'
 #!/usr/bin/env bash
-echo "rlp $*"
+# Quotes an argument with a space or an empty one, so two arguments joined
+# into one don't look like two.
+out=rlp
+for arg in "$@"; do
+	if [[ -z $arg || $arg == *[[:space:]]* ]]; then
+		out+=" '$arg'"
+	else
+		out+=" $arg"
+	fi
+done
+echo "$out"
 [[ $2 != *'#13' ]]
 EOF
 # The open pull requests: #4 with head aaa, #5 and #6 with head bbb.
