@@ -551,7 +551,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Adds a rule: findings about the described kind are answered with the reply on every pull request. Use rlp_rule_promote to make one from a rejected finding. Returns the rule.",
+        description = "Adds a rule: findings of the described kind that raise no other problem are answered with the reply on every pull request. Use rlp_rule_promote to make one from a rejected finding. Returns the rule.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

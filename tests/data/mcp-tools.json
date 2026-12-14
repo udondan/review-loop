@@ -349,7 +349,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Adds a rule: findings about the described kind are answered with the reply on every pull request. Use rlp_rule_promote to make one from a rejected finding. Returns the rule.",
+    "description": "Adds a rule: findings of the described kind that raise no other problem are answered with the reply on every pull request. Use rlp_rule_promote to make one from a rejected finding. Returns the rule.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
