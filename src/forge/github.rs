@@ -482,27 +482,33 @@ struct ComparedFile {
 }
 
 /// What `comparison` changes, without the line numbers of its hunks; `None`
-/// if GitHub may have left out files.
+/// if GitHub may have left out files or a change can't be told.
 fn changes_of(comparison: Comparison) -> Option<String> {
     if comparison.files.len() >= MAX_COMPARED_FILES {
         return None;
     }
-    let mut files = comparison.files;
-    files.sort_by(|a, b| a.filename.cmp(&b.filename));
-    let mut text = String::new();
-    for file in files {
-        let from = file.previous_filename.unwrap_or_default();
-        for part in [&file.status, " ", &file.filename, " ", &from, "\n"] {
-            text.push_str(part);
-        }
-        // Without a patch, only the same content is the same change.
-        let blob = format!("blob {}", file.sha.unwrap_or_default());
-        for line in file.patch.as_deref().unwrap_or(&blob).lines() {
-            text.push_str(without_line_numbers(line));
-            text.push('\n');
-        }
+    let mut files = Vec::with_capacity(comparison.files.len());
+    for file in comparison.files {
+        let change: Vec<&str> = match (&file.patch, &file.sha) {
+            (Some(patch), _) => patch.lines().map(without_line_numbers).collect(),
+            // A file added or removed whole is the same change if its
+            // content is the same. What else changed in a file without a
+            // patch, such as its mode or binary content, is unknown.
+            (None, Some(sha)) if matches!(file.status.as_str(), "added" | "removed") => {
+                vec![sha.as_str()]
+            }
+            (None, _) => return None,
+        };
+        files.push(json!([
+            file.filename,
+            file.previous_filename,
+            file.status,
+            change
+        ]));
     }
-    Some(text)
+    files.sort_by(|a, b| a[0].as_str().cmp(&b[0].as_str()));
+    // JSON keeps names and lines apart, whatever they hold.
+    Some(Value::Array(files).to_string())
 }
 
 /// `line` without the line numbers, if it starts a hunk: `@@ -1,2 +3,4 @@
@@ -1210,6 +1216,26 @@ struct MergeAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_changes_only_where_it_knows_them() {
+        let changes =
+            |files: Value| changes_of(serde_json::from_value(json!({ "files": files })).unwrap());
+        // A binary file changed: what it was is unknown.
+        assert_eq!(
+            changes(json!([{ "filename": "a.png", "status": "modified", "sha": "b1" }])),
+            None
+        );
+        assert_eq!(
+            changes(json!([{ "filename": "a", "status": "added" }])),
+            None
+        );
+        // A name can't pass for a line of the patch.
+        let one = changes(json!([{ "filename": "a\n+x", "status": "added", "sha": "s" }]));
+        let two = changes(json!([{ "filename": "a", "status": "added", "patch": "+x\ns" }]));
+        assert_ne!(one, two);
+        assert!(one.is_some() && two.is_some());
+    }
 
     #[test]
     fn drops_the_line_numbers_of_hunks() {

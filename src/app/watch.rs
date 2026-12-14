@@ -118,7 +118,7 @@ pub struct Seen {
     reported: BTreeSet<String>,
     /// The bots asked for a review of the head.
     requested: BTreeSet<String>,
-    bots: BTreeMap<String, (bool, bool, Progress, u32)>,
+    bots: BTreeMap<String, (bool, bool, Progress, u32, Option<String>)>,
     threads: BTreeSet<u64>,
     /// Whether the pull request conflicts with its base.
     conflict: bool,
@@ -239,8 +239,15 @@ async fn poll<F: Forge, L: LlmBackend>(
         })
         .collect();
     for bot in readiness.bots {
-        let now = (bot.ready, bot.waived, bot.state, bot.passes);
-        if seen.bots.insert(bot.bot.clone(), now) != Some(now) {
+        // A result that counts from another earlier commit is a change too.
+        let now = (
+            bot.ready,
+            bot.waived,
+            bot.state,
+            bot.passes,
+            bot.commit.clone(),
+        );
+        if seen.bots.insert(bot.bot.clone(), now.clone()) != Some(now) {
             emit(&Event::Bot(bot))?;
         }
     }

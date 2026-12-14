@@ -260,9 +260,21 @@ impl Snapshot {
                 self.same.insert(commit);
             }
         }
+        // Only the results of bots that count earlier commits: another bot
+        // would take part by them without a result for the head.
+        let bots = Bots::new(specs);
+        let counts = |check: &Check| {
+            check
+                .report
+                .as_ref()
+                .and_then(|r| bots.author(r))
+                .is_some_and(|(_, spec)| spec.ready.same_changes)
+        };
         for commit in earlier.iter().filter(|c| self.same.contains(*c)) {
             match ctx.forge.checks(ctx.pr, commit).await {
-                Ok(checks) => self.earlier_checks.extend(checks),
+                Ok(checks) => self
+                    .earlier_checks
+                    .extend(checks.into_iter().filter(counts)),
                 // The checks of the head already warn of it.
                 Err(err) => drop(err.downcast::<Forbidden>()?),
             }

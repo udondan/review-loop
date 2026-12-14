@@ -24,7 +24,7 @@ fn patch(line: u32, added: &str) -> String {
 fn compared(patch: &str) -> Value {
     json!({ "files": [
         { "filename": "src/lib.rs", "status": "modified", "sha": "b1", "patch": patch },
-        { "filename": "logo.png", "previous_filename": "old.png", "status": "renamed", "sha": "b2" },
+        { "filename": "logo.png", "status": "added", "sha": "b2" },
     ] })
 }
 
@@ -271,6 +271,19 @@ async fn bots_can_opt_out() {
     let status: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(status["bots"][0]["bot"], "claude", "{text}");
     assert_eq!(status["bots"][1]["state"], "waiting", "{text}");
+
+    // The checks of an earlier head don't make a bot that opted out take
+    // part.
+    let server = serve(Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    setup.configure("bots.claude.ready.same_changes = false\n");
+    let text = setup
+        .run(&["--json", "status", "octo/repo#7"])
+        .await
+        .unwrap();
+    let status: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(status["bots"].as_array().unwrap().len(), 1, "{text}");
+    assert_eq!(status["bots"][0]["bot"], "codex", "{text}");
 
     let server = serve(Pull {
         compares: 0,
