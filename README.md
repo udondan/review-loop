@@ -134,12 +134,12 @@ rules. A rule has an ID, a description of the findings it covers and the
 reply they get; it can be limited to one bot (`--bot`) and to files that
 match a glob (`--path`: `*` and `?` match within a folder, `**` across
 folders, and a glob without `/` matches the file name in any folder). The
-model decides whether a finding is of the kind a rule describes; without a
-model, only a finding with the same text as the rule's `--example` matches.
-`rlp` never makes up rules: they come from `rule add`, or from `rule promote`,
-which turns a rejected finding into a rule that covers findings of the same
-bot, describes them and answers them with the reason, and keeps the finding
-as its example. Your rules are in `rules.toml` next to the user
+model decides whether a finding is of the kind a rule describes and raises no
+other problem; without a model, only a finding with the same text as the
+rule's `--example` matches. `rlp` never makes up rules: they come from
+`rule add`, or from `rule promote`, which turns a rejected finding into a
+rule that covers findings of the same bot, describes them and answers them
+with the reason, and keeps the finding as its example. Your rules are in `rules.toml` next to the user
 configuration, those of a repository in `.github/review-loop-rules.toml`;
 where both have a rule with the same ID, yours counts. `rule` rewrites these
 files, so comments in them are lost.
