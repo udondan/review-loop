@@ -233,7 +233,7 @@ so run it again on every event that can change the result. It differs from
 The token needs the permission to write commit statuses, besides reading the
 pull request, its comments, reviews, labels and checks, and the contents of
 the repository for the configuration of the base branch.
-[The GitHub Action](#merge-gate-as-a-github-action) runs it for you.
+[The GitHub Action](https://github.com/udondan/review-loop#merge-gate-as-a-github-action) runs it for you.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
