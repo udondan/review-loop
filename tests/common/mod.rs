@@ -59,6 +59,7 @@ pub async fn serve_editors(server: &MockServer, comments: &[u64], reviews: &[u64
         Mock::given(method("POST"))
             .and(path("/graphql"))
             .and(body_string_contains("query Editors"))
+            .and(body_string_contains("editor { ...actor }"))
             .and(body_string_contains(format!("{connection}(first")))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
                 "repository": { "pullRequest": { connection: {
