@@ -373,6 +373,7 @@ jobs:
     needs:
       - crate
       - docker
+      - mcp-registry
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5

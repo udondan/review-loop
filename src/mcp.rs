@@ -74,8 +74,8 @@ pub struct Server {
     /// The configuration file of `--config`.
     config: Option<PathBuf>,
     env: Env,
-    /// What `rlp_watch` reported so far, by pull request.
-    watches: Arc<Mutex<HashMap<String, Seen>>>,
+    /// What `rlp_watch` reported so far, by pull request and dry run.
+    watches: Arc<Mutex<HashMap<(String, bool), Seen>>>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -444,18 +444,19 @@ impl Server {
                 dry_run: query.dry_run,
             };
             let llm = templates::backend(&config.llm)?;
-            let key = ctx.pr.to_string();
+            // A dry run must not mark anything as done for a real watch.
+            let key = (ctx.pr.to_string(), query.dry_run);
             let mut seen = self.watches.lock().await.remove(&key).unwrap_or_default();
             let mut events = Vec::new();
             let mut emit = |event: &Event| {
                 events.push(serde_json::to_value(event)?);
                 Ok(())
             };
-            let end = app::watch::resume(ctx, llm.as_ref(), &options, &mut seen, &mut emit).await?;
-            if !matches!(end, End::Ready | End::Declined | End::Closed) {
+            let end = app::watch::resume(ctx, llm.as_ref(), &options, &mut seen, &mut emit).await;
+            if !matches!(end, Ok(End::Ready | End::Declined | End::Closed)) {
                 self.watches.lock().await.insert(key, seen);
             }
-            Ok(Watched { events, end })
+            Ok(Watched { events, end: end? })
         })
         .await
     }
@@ -528,6 +529,9 @@ impl Server {
         Parameters(query): Parameters<RulePromoteQuery>,
     ) -> CallToolResult {
         let command = parse_pr(&query.pr).and_then(|pr| {
+            if query.any_bot && query.bot.is_some() {
+                anyhow::bail!("any_bot and bot exclude each other");
+            }
             Ok(RuleCommand::Promote(PromoteArgs {
                 pr,
                 finding: finding_id(&query.finding)?,

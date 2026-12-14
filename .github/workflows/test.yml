@@ -120,6 +120,7 @@ jobs:
               - .github/**
               - mise.toml
             tools:
+              - src/mcp.rs
               - tests/data/mcp-tools.json
               - mise.toml
               - .github/workflows/test.yml

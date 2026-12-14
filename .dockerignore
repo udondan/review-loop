@@ -3,5 +3,4 @@
 .claude/
 .qlty/
 target/
-dist/
 lcov.info

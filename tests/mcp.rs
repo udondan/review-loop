@@ -138,16 +138,30 @@ async fn start(threads: &Value) -> (MockServer, Setup) {
     (server, setup)
 }
 
+/// The `field` of every item of `list`, sorted.
+fn ids(list: &Value, field: &str) -> Vec<String> {
+    let mut ids: Vec<String> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item[field].as_str().unwrap().to_owned())
+        .collect();
+    ids.sort();
+    ids
+}
+
 fn finding() -> Value {
     json!([thread(1, false, "chatgpt-codex-connector", "Bug here.")])
 }
 
-/// Expects a reply to comment `id` and the resolution of its thread.
-async fn expect_answer(server: &MockServer, id: u64) {
+/// Expects a reply to comment `id` that contains `text`, and the
+/// resolution of its thread.
+async fn expect_answer(server: &MockServer, id: u64, text: &str) {
     Mock::given(method("POST"))
         .and(path(format!(
             "/repos/octo/repo/pulls/7/comments/{id}/replies"
         )))
+        .and(body_string_contains(text))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
         .expect(1)
         .mount(server)
@@ -245,7 +259,7 @@ async fn reads_a_pull_request() {
         json!({ "pr": PR, "bots": ["codex"], "dry_run": true }),
     )
     .await;
-    assert!(request["asked"].is_array(), "{request}");
+    assert_eq!(request["asked"][0]["bot"], "codex", "{request}");
 
     let check = success(&client, "rlp_check", json!({ "pr": PR, "dry_run": true })).await;
     assert_eq!(check["checked"][0]["verdict"], "new", "{check}");
@@ -268,8 +282,8 @@ async fn answers_findings() {
         thread(3, true, "chatgpt-codex-connector", "Old."),
     ]);
     let (server, setup) = start(&threads).await;
-    expect_answer(&server, 1).await;
-    expect_answer(&server, 2).await;
+    expect_answer(&server, 1, "Works as intended.").await;
+    expect_answer(&server, 2, "Fixed it.").await;
     let client = connect(&setup).await;
 
     let rejected = success(
@@ -295,7 +309,7 @@ async fn answers_findings() {
     assert_eq!(recorded["entries"][0]["id"], "3", "{recorded}");
 
     let list = success(&client, "rlp_list", json!({ "pr": PR })).await;
-    assert_eq!(list["entries"].as_array().unwrap().len(), 3, "{list}");
+    assert_eq!(ids(&list["entries"], "id"), ["1", "2", "3"], "{list}");
 
     let message = failure(
         &client,
@@ -338,10 +352,17 @@ async fn keeps_rules() {
     .await;
     assert_eq!(rule["reply"], "Reason 5.", "{rule}");
     let rules = success(&client, "rlp_rule_list", json!({})).await;
-    assert_eq!(rules["rules"].as_array().unwrap().len(), 2, "{rules}");
+    assert_eq!(ids(&rules["rules"], "id"), ["docs", "five"], "{rules}");
     let rule = success(&client, "rlp_rule_remove", json!({ "id": "docs" })).await;
     assert_eq!(rule["id"], "docs", "{rule}");
 
+    let message = failure(
+        &client,
+        "rlp_rule_promote",
+        json!({ "pr": PR, "finding": "5", "id": "x", "any_bot": true, "bot": "codex" }),
+    )
+    .await;
+    assert_eq!(message, "any_bot and bot exclude each other");
     let message = failure(
         &client,
         "rlp_rule_promote",

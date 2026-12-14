@@ -105,6 +105,8 @@ pub enum End {
 /// since.
 #[derive(Debug, Default)]
 pub struct Seen {
+    /// Whether to return after the first poll that reported something.
+    pause: bool,
     head: Option<String>,
     /// The polls in a row that failed.
     errors: u32,
@@ -130,7 +132,7 @@ pub async fn watch<F: Forge, L: LlmBackend>(
     options: &Options<'_>,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<End> {
-    run(ctx, llm, options, &mut Seen::default(), false, emit).await
+    run(ctx, llm, options, &mut Seen::default(), emit).await
 }
 
 /// Like [`watch`], but goes on from `seen` and returns [`End::Paused`] after
@@ -143,7 +145,8 @@ pub async fn resume<F: Forge, L: LlmBackend>(
     seen: &mut Seen,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<End> {
-    run(ctx, llm, options, seen, true, emit).await
+    seen.pause = true;
+    run(ctx, llm, options, seen, emit).await
 }
 
 async fn run<F: Forge, L: LlmBackend>(
@@ -151,7 +154,6 @@ async fn run<F: Forge, L: LlmBackend>(
     llm: Option<&L>,
     options: &Options<'_>,
     seen: &mut Seen,
-    pause: bool,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<End> {
     ready::known(&ctx.config.bots, options.ready.names())?;
@@ -177,7 +179,7 @@ async fn run<F: Forge, L: LlmBackend>(
                 }
             }
         }
-        if pause && reported.load(Ordering::Relaxed) {
+        if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
         if expired() {
