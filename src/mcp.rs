@@ -433,7 +433,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Tells whether a pull request is ready to merge: every required bot is done with the head commit, no review thread is open, every check passed and it has no conflict with its base branch. Only reads. Returns ready, conflict, and per bot, open thread and failed check what it waits for.",
+        description = "Tells whether a pull request is ready to merge: it is open, every required bot is done with the head commit, no review thread is open, every check passed and it has no conflict with its base branch. Only reads. Returns ready, conflict, closed, and per bot, open thread and failed check what it waits for.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn rlp_ready(&self, Parameters(query): Parameters<ReadyQuery>) -> CallToolResult {

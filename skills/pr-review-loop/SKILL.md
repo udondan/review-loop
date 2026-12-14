@@ -100,9 +100,9 @@ the reason with `--reason`.
   or `NOT_MERGED` with the reason and exits with 1. `--dry-run` checks only the readiness and the method; GitHub may still
   refuse the merge.
 - `rlp ready owner/repo#123 --bot codex,sourcery` tells without merging. It
-  prints `READY` and exits with 0 only if every required bot is done with the
-  head, no review thread is open, every check passed and there is no conflict
-  with the base branch.
+  prints `READY` and exits with 0 only if the pull request is open, every
+  required bot is done with the head, no review thread is open, every check
+  passed and there is no conflict with the base branch.
 - `rlp report owner/repo#123` lists every finding and how it was handled.
   Its `OPEN` lines are findings of bots that nobody answered yet, such as a
   finding in a comment on the conversation, which doesn't keep the pull
