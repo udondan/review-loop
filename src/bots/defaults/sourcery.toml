@@ -1,6 +1,7 @@
 # Sourcery. The Reviewer's Guide, the check of linked issues and the status
 # replies are no findings. The gaps the check finds come as threads.
 logins = ["sourcery-ai[bot]"]
+ids = [58596630]
 
 [issue_comments]
 not_finding = { any = [

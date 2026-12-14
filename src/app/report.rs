@@ -61,11 +61,7 @@ pub async fn report<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Report> {
             let (path, line) = finding.place();
             Open {
                 id: finding.id(),
-                bot: comment
-                    .author
-                    .as_deref()
-                    .and_then(|a| bots.identify(a))
-                    .map(|(name, _)| name.to_owned()),
+                bot: bots.author(comment).map(|(name, _)| name.to_owned()),
                 path,
                 line,
                 url: comment.url.clone(),

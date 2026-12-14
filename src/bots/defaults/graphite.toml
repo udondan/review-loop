@@ -1,6 +1,7 @@
 # Graphite. Its AI reviews come as review threads; the app also posts what
 # the merge queue and automations do, which is no finding.
 logins = ["graphite-app[bot]"]
+ids = [96075541]
 
 # The review comments credit Graphite; merge queue and automation comments
 # do not show that the AI review is on.

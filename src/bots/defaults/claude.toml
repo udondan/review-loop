@@ -1,5 +1,6 @@
 # Claude (GitHub app). Progress and summary comments are no findings.
 logins = ["claude[bot]"]
+ids = [209825114]
 
 # The app also posts what the Claude GitHub Action writes; this is its code
 # review.

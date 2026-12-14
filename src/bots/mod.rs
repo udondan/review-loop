@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::forge::Comment;
+
 pub use condition::{Condition, Pattern};
 pub use outcome::{Outcome, ReportedIn, State, Verdict};
 pub use request::Request;
@@ -42,6 +44,11 @@ pub struct BotSpec {
     /// The logins the bot posts with. `[bot]` at the end is optional: the
     /// GraphQL API leaves it out.
     pub logins: Vec<String>,
+    /// The numeric IDs of the bot's accounts. A login can look like the
+    /// bot's without being it: where the service tells the ID of the
+    /// author, only these count. Empty: the login decides.
+    #[serde(default)]
+    pub ids: Vec<u64>,
     /// The comments and reviews that show that the bot reviews the pull
     /// request, for an app that also comments for other reasons. A comment
     /// that reports a result always does. Default: every comment.
@@ -134,6 +141,12 @@ impl BotSpec {
             .any(|l| strip_bot_suffix(l).eq_ignore_ascii_case(login))
     }
 
+    /// Whether the account with `login` and, if known, the ID `id` is the
+    /// bot.
+    pub fn is_account(&self, login: &str, id: Option<u64>) -> bool {
+        self.has_login(login) && (self.ids.is_empty() || id.is_none_or(|id| self.ids.contains(&id)))
+    }
+
     pub fn classify_issue_comment(&self, body: &str) -> CommentKind {
         match &self.issue_comments.not_finding {
             Some(condition) if condition.matches(body) => CommentKind::NotFinding,
@@ -177,12 +190,22 @@ impl<'a> Bots<'a> {
         Self { specs }
     }
 
-    /// The enabled bot that posts as `login`, with its name.
-    pub fn identify(&self, login: &str) -> Option<(&'a str, &'a BotSpec)> {
+    /// The enabled bot that is the account with `login` and, if known, the
+    /// ID `id`, with its name.
+    pub fn identify(&self, login: &str, id: Option<u64>) -> Option<(&'a str, &'a BotSpec)> {
         self.specs
             .iter()
-            .find(|(_, spec)| spec.enabled && spec.has_login(login))
+            .find(|(_, spec)| spec.enabled && spec.is_account(login, id))
             .map(|(name, spec)| (name.as_str(), spec))
+    }
+
+    /// The bot that wrote `comment`, with its name. A comment that someone
+    /// else changed last is no longer the bot's.
+    pub fn author(&self, comment: &Comment) -> Option<(&'a str, &'a BotSpec)> {
+        if comment.edited_by_other {
+            return None;
+        }
+        self.identify(comment.author.as_deref()?, comment.author_id)
     }
 }
 
@@ -213,9 +236,52 @@ mod tests {
             ("CodeRabbitAI[bot]", "coderabbit"),
             ("sourcery-ai", "sourcery"),
         ] {
-            assert_eq!(bots.identify(login).map(|(n, _)| n), Some(name), "{login}");
+            assert_eq!(
+                bots.identify(login, None).map(|(n, _)| n),
+                Some(name),
+                "{login}"
+            );
         }
-        assert!(bots.identify("octocat").is_none());
+        assert!(bots.identify("octocat", None).is_none());
+    }
+
+    #[test]
+    fn identifies_bots_by_id_where_it_is_known() {
+        let specs = specs();
+        let bots = Bots::new(&specs);
+        let codex = |id| bots.identify("chatgpt-codex-connector", id).map(|(n, _)| n);
+        assert_eq!(codex(Some(199_175_422)), Some("codex"));
+        assert_eq!(codex(None), Some("codex"));
+        // A user whose login looks like the bot's.
+        assert_eq!(codex(Some(1)), None);
+        // An adapter without IDs goes by the login.
+        let bare: BotSpec = toml::from_str(r#"logins = ["x[bot]"]"#).unwrap();
+        assert!(bare.is_account("x", Some(1)));
+        assert!(!bare.is_account("y", None));
+    }
+
+    #[test]
+    fn a_comment_someone_else_changed_is_not_the_bots() {
+        let specs = specs();
+        let bots = Bots::new(&specs);
+        let at = jiff::Timestamp::UNIX_EPOCH;
+        let mut comment = Comment {
+            id: 1,
+            author: Some("chatgpt-codex-connector[bot]".into()),
+            author_id: Some(199_175_422),
+            edited_by_other: false,
+            body: String::new(),
+            url: String::new(),
+            created_at: at,
+            updated_at: at,
+            commit: None,
+        };
+        assert_eq!(bots.author(&comment).map(|(n, _)| n), Some("codex"));
+        comment.edited_by_other = true;
+        assert!(bots.author(&comment).is_none());
+        comment.edited_by_other = false;
+        comment.author = None;
+        assert!(bots.author(&comment).is_none());
     }
 
     #[test]
@@ -224,7 +290,7 @@ mod tests {
         specs.get_mut("codex").unwrap().enabled = false;
         assert!(
             Bots::new(&specs)
-                .identify("chatgpt-codex-connector[bot]")
+                .identify("chatgpt-codex-connector[bot]", None)
                 .is_none()
         );
     }

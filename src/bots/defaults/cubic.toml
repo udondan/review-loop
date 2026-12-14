@@ -1,5 +1,6 @@
 # cubic. Review summaries are no findings.
 logins = ["cubic-dev-ai[bot]"]
+ids = [191113872]
 
 [issue_comments]
 not_finding = { any = [

@@ -17,6 +17,11 @@ pub struct Comment {
     pub id: u64,
     /// The login of the author; `None` for a deleted account.
     pub author: Option<String>,
+    /// The numeric ID of the author's account, where the service tells it.
+    pub author_id: Option<u64>,
+    /// Whether someone other than the author changed its text last. Such a
+    /// comment no longer says what the author wrote.
+    pub edited_by_other: bool,
     pub body: String,
     pub url: String,
     pub created_at: Timestamp,
@@ -86,6 +91,16 @@ impl CheckState {
     }
 }
 
+/// Who last changed the text of a comment or review, by its ID.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Editors {
+    /// The comments on the conversation that someone other than their
+    /// author changed last.
+    pub comments: Vec<u64>,
+    /// The reviews that someone other than their author changed last.
+    pub reviews: Vec<u64>,
+}
+
 /// The token may not do what was asked.
 #[derive(Debug)]
 pub struct Forbidden(pub String);
@@ -115,6 +130,9 @@ pub trait Forge {
     fn issue_comments(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Comment>>>;
     /// Every submitted review of the pull request, with its body.
     fn reviews(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Comment>>>;
+    /// The comments on the conversation and the reviews of the pull request
+    /// that someone other than their author changed last.
+    fn editors(&self, pr: &PrRef) -> impl Future<Output = Result<Editors>>;
     /// Replies in the thread that `first_comment` opens.
     fn reply_in_thread(
         &self,

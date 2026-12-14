@@ -9,8 +9,13 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{Check, CheckState, Comment, Forbidden, Forge, Pull, Thread};
+use super::{Check, CheckState, Comment, Editors, Forbidden, Forge, Pull, Thread};
+use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
+
+/// The REST API of github.com. The account IDs in the built-in adapters are
+/// those of github.com.
+const GITHUB_COM: &str = "https://api.github.com";
 
 /// The most items GitHub returns per page.
 const PAGE_SIZE: usize = 100;
@@ -25,7 +30,7 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
           id isResolved path line originalLine
           comments(first: 100) {
             nodes {
-              databaseId author { login } body url createdAt
+              databaseId author { ...actor } editor { ...actor } body url createdAt
               originalCommit { oid }
             }
           }
@@ -33,7 +38,23 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
       }
     }
   }
-}";
+}
+fragment actor on Actor { login ... on Bot { databaseId } ... on User { databaseId } }";
+
+/// Who wrote and who last changed the comments on the conversation or the
+/// reviews of a pull request; `{connection}` is `comments` or `reviews`.
+const EDITORS_QUERY: &str = "
+query Editors($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      {connection}(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { databaseId author { ...actor } editor { ...actor } }
+      }
+    }
+  }
+}
+fragment actor on Actor { login ... on Bot { databaseId } ... on User { databaseId } }";
 
 const RESOLVE_MUTATION: &str = "
 mutation($id: ID!) {
@@ -46,6 +67,20 @@ pub struct GitHub {
     http: Client,
     api_url: String,
     token: String,
+}
+
+impl GitHub {
+    /// Leaves out the author IDs of `comments` unless this is github.com: the
+    /// IDs of the same bots differ on GitHub Enterprise Server, so the login
+    /// decides there.
+    fn ids_of_github_com(&self, mut comments: Vec<Comment>) -> Vec<Comment> {
+        if self.api_url != GITHUB_COM {
+            for comment in &mut comments {
+                comment.author_id = None;
+            }
+        }
+        comments
+    }
 }
 
 // Without the token, which must not end up in logs.
@@ -182,6 +217,40 @@ impl GitHub {
     }
 }
 
+impl GitHub {
+    /// The IDs of the comments or reviews (`connection`) of the pull request
+    /// that someone other than their author changed last.
+    async fn edited(&self, pr: &PrRef, connection: &str) -> Result<Vec<u64>> {
+        let what = format!("read who changed the {connection} of {pr}");
+        let query = EDITORS_QUERY.replace("{connection}", connection);
+        let mut edited = Vec::new();
+        let mut after: Option<String> = None;
+        loop {
+            let variables = json!({
+                "owner": pr.owner(),
+                "repo": pr.repo(),
+                "number": pr.number(),
+                "after": after,
+            });
+            let data: EditorsData = self.graphql(&query, variables, &what).await?;
+            let page = data
+                .repository
+                .and_then(|r| r.pull_request)
+                .with_context(|| format!("{pr} not found"))?
+                .connection;
+            edited.extend(page.nodes.into_iter().filter_map(|n| {
+                edited_by_other(n.author.as_ref(), n.editor.as_ref())
+                    .then_some(n.database_id)
+                    .flatten()
+            }));
+            match page.page_info.end_cursor {
+                Some(cursor) if page.page_info.has_next_page => after = Some(cursor),
+                _ => return Ok(edited),
+            }
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct GraphQlAnswer<T> {
     data: Option<T>,
@@ -242,15 +311,60 @@ struct ThreadNode {
 struct ThreadCommentNode {
     database_id: u64,
     author: Option<Login>,
+    editor: Option<Login>,
     body: String,
     url: String,
     created_at: Timestamp,
     original_commit: Option<Oid>,
 }
 
+/// An account: a user or a bot. GraphQL only tells the ID of some kinds.
 #[derive(Deserialize)]
 struct Login {
     login: String,
+    #[serde(alias = "databaseId")]
+    id: Option<u64>,
+}
+
+impl Login {
+    fn is(&self, other: &Self) -> bool {
+        match (self.id, other.id) {
+            (Some(a), Some(b)) => a == b,
+            _ => strip_bot_suffix(&self.login).eq_ignore_ascii_case(strip_bot_suffix(&other.login)),
+        }
+    }
+}
+
+/// Whether `editor` is someone other than `author`. A comment of a deleted
+/// account that someone changed was changed by someone else.
+fn edited_by_other(author: Option<&Login>, editor: Option<&Login>) -> bool {
+    editor.is_some_and(|e| author.is_none_or(|a| !a.is(e)))
+}
+
+#[derive(Deserialize)]
+struct EditorsData {
+    repository: Option<EditorsRepository>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditorsRepository {
+    pull_request: Option<EditorsPull>,
+}
+
+/// The one connection the query asks for, under its name.
+#[derive(Deserialize)]
+struct EditorsPull {
+    #[serde(alias = "comments", alias = "reviews")]
+    connection: Connection<EditedNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditedNode {
+    database_id: Option<u64>,
+    author: Option<Login>,
+    editor: Option<Login>,
 }
 
 #[derive(Deserialize)]
@@ -344,6 +458,8 @@ impl CheckRun {
         Some(Comment {
             id: self.id,
             author: Some(format!("{}[bot]", app.slug)),
+            author_id: None,
+            edited_by_other: false,
             body: format!(
                 "{}\n{}\n{}",
                 self.name,
@@ -428,6 +544,8 @@ impl From<ThreadNode> for Thread {
                 .into_iter()
                 .map(|c| Comment {
                     id: c.database_id,
+                    edited_by_other: edited_by_other(c.author.as_ref(), c.editor.as_ref()),
+                    author_id: c.author.as_ref().and_then(|a| a.id),
                     author: c.author.map(|a| a.login),
                     body: c.body,
                     url: c.url,
@@ -517,7 +635,11 @@ impl Forge for GitHub {
                 .and_then(|r| r.pull_request)
                 .with_context(|| format!("{pr} not found"))?
                 .review_threads;
-            threads.extend(page.nodes.into_iter().map(Thread::from));
+            threads.extend(page.nodes.into_iter().map(|node| {
+                let mut thread = Thread::from(node);
+                thread.comments = self.ids_of_github_com(thread.comments);
+                thread
+            }));
             match page.page_info.end_cursor {
                 Some(cursor) if page.page_info.has_next_page => after = Some(cursor),
                 _ => return Ok(threads),
@@ -535,18 +657,22 @@ impl Forge for GitHub {
         let comments: Vec<IssueComment> = self
             .pages(&path, &format!("read the comments of {pr}"))
             .await?;
-        Ok(comments
-            .into_iter()
-            .map(|c| Comment {
-                id: c.id,
-                author: c.user.map(|u| u.login),
-                body: c.body.unwrap_or_default(),
-                url: c.html_url,
-                created_at: c.created_at,
-                updated_at: c.updated_at.unwrap_or(c.created_at),
-                commit: None,
-            })
-            .collect())
+        Ok(self.ids_of_github_com(
+            comments
+                .into_iter()
+                .map(|c| Comment {
+                    id: c.id,
+                    author_id: c.user.as_ref().and_then(|u| u.id),
+                    author: c.user.map(|u| u.login),
+                    edited_by_other: false,
+                    body: c.body.unwrap_or_default(),
+                    url: c.html_url,
+                    created_at: c.created_at,
+                    updated_at: c.updated_at.unwrap_or(c.created_at),
+                    commit: None,
+                })
+                .collect(),
+        ))
     }
 
     async fn reviews(&self, pr: &PrRef) -> Result<Vec<Comment>> {
@@ -559,14 +685,16 @@ impl Forge for GitHub {
         let reviews: Vec<Review> = self
             .pages(&path, &format!("read the reviews of {pr}"))
             .await?;
-        Ok(reviews
+        let reviews = reviews
             .into_iter()
             .filter(|r| r.state != "DISMISSED")
             .filter_map(|r| {
                 let at = r.submitted_at?;
                 Some(Comment {
                     id: r.id,
+                    author_id: r.user.as_ref().and_then(|u| u.id),
                     author: r.user.map(|u| u.login),
+                    edited_by_other: false,
                     body: r.body.unwrap_or_default(),
                     url: r.html_url,
                     created_at: at,
@@ -574,7 +702,15 @@ impl Forge for GitHub {
                     commit: r.commit_id,
                 })
             })
-            .collect())
+            .collect::<Vec<_>>();
+        Ok(self.ids_of_github_com(reviews))
+    }
+
+    async fn editors(&self, pr: &PrRef) -> Result<Editors> {
+        Ok(Editors {
+            comments: self.edited(pr, "comments").await?,
+            reviews: self.edited(pr, "reviews").await?,
+        })
     }
 
     async fn reply_in_thread(&self, pr: &PrRef, first_comment: u64, body: &str) -> Result<()> {
@@ -643,6 +779,30 @@ impl Forge for GitHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_author_ids_only_on_github_com() {
+        let at = Timestamp::UNIX_EPOCH;
+        let comment = Comment {
+            id: 1,
+            author: Some("a-bot[bot]".into()),
+            author_id: Some(7),
+            edited_by_other: false,
+            body: String::new(),
+            url: String::new(),
+            created_at: at,
+            updated_at: at,
+            commit: None,
+        };
+        let ids = |api: &str| {
+            GitHub::new(api, String::new())
+                .unwrap()
+                .ids_of_github_com(vec![comment.clone()])[0]
+                .author_id
+        };
+        assert_eq!(ids("https://api.github.com"), Some(7));
+        assert_eq!(ids("https://github.example.com/api/v3"), None);
+    }
 
     #[test]
     fn graphql_endpoint() {

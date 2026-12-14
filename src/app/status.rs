@@ -130,7 +130,7 @@ struct Seen<'a> {
 impl<'a> Seen<'a> {
     /// The bot that wrote `comment`, with its name.
     fn bot(&self, comment: &Comment) -> Option<(&'a str, &'a BotSpec)> {
-        self.bots.identify(comment.author.as_deref()?)
+        self.bots.author(comment)
     }
 
     /// The track of a bot that took part.
@@ -205,11 +205,12 @@ impl Snapshot {
     /// Reads the pull request.
     pub async fn read<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Self> {
         let pull = ctx.forge.pull(ctx.pr).await?;
+        let editors = ctx.forge.editors(ctx.pr).await?;
         Ok(Self {
             since: ctx.forge.commit_time(ctx.pr, &pull.head).await?,
             threads: ctx.forge.review_threads(ctx.pr).await?,
-            comments: ctx.forge.issue_comments(ctx.pr).await?,
-            reviews: ctx.forge.reviews(ctx.pr).await?,
+            comments: edited(ctx.forge.issue_comments(ctx.pr).await?, &editors.comments),
+            reviews: edited(ctx.forge.reviews(ctx.pr).await?, &editors.reviews),
             checks: match ctx.forge.checks(ctx.pr, &pull.head).await {
                 Ok(checks) => Ok(checks),
                 Err(err) => Err(err.downcast::<Forbidden>()?),
@@ -217,6 +218,15 @@ impl Snapshot {
             pull,
         })
     }
+}
+
+/// Marks the comments in `edited` as changed by someone other than their
+/// author.
+fn edited(mut comments: Vec<Comment>, edited: &[u64]) -> Vec<Comment> {
+    for comment in &mut comments {
+        comment.edited_by_other |= edited.contains(&comment.id);
+    }
+    comments
 }
 
 /// Where the review of the pull request stands.
@@ -243,11 +253,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
         if !thread.resolved {
             open_threads.push(OpenThread {
                 id: first.id,
-                bot: first
-                    .author
-                    .as_deref()
-                    .and_then(|a| seen.bots.identify(a))
-                    .map(|(name, _)| name.to_owned()),
+                bot: seen.bots.author(first).map(|(name, _)| name.to_owned()),
                 author: first.author.clone(),
                 path: thread.path.clone(),
                 line: thread.line,

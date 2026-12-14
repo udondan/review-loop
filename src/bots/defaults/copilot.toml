@@ -1,6 +1,7 @@
 # GitHub Copilot code review. Review threads come from "Copilot" in the REST
 # API and from "copilot-pull-request-reviewer" in GraphQL.
 logins = ["Copilot", "copilot-pull-request-reviewer[bot]"]
+ids = [175728472]
 
 [issue_comments]
 not_finding = { any = [

@@ -1,6 +1,7 @@
 # Codex code review (ChatGPT Codex connector). Findings are inline review
 # comments; its comments on the conversation are status messages.
 logins = ["chatgpt-codex-connector[bot]"]
+ids = [199175422]
 
 [issue_comments]
 not_finding = { any = [

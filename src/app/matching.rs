@@ -67,11 +67,8 @@ pub(super) async fn matches<'a, L: LlmBackend>(
             finding,
             id: finding.id(),
             text: normalize(finding.text()),
-            bot: finding
-                .comment()
-                .author
-                .as_deref()
-                .and_then(|a| bots.identify(a))
+            bot: bots
+                .author(finding.comment())
                 .map(|(name, _)| name.to_owned()),
             path: finding.place().0,
         })

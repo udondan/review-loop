@@ -3,7 +3,7 @@
 mod common;
 
 use assert_cmd::Command;
-use common::{Setup, threads_page};
+use common::{Setup, serve_editors, threads_page};
 use review_loop::cli::NotReady;
 use serde_json::{Value, json};
 use wiremock::matchers::{body_string_contains, method, path, query_param};
@@ -87,6 +87,7 @@ async fn serve(pull: Pull) -> MockServer {
         ))
         .mount(&server)
         .await;
+    serve_editors(&server, &[], &[]).await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("reviewThreads"))

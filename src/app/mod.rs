@@ -85,7 +85,7 @@ fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
     let comment = finding.comment();
     let author = comment.author.clone().unwrap_or_else(|| "ghost".to_owned());
     let bot = Bots::new(&config.bots)
-        .identify(&author)
+        .author(comment)
         .map(|(name, _)| name.to_owned());
     let source = finding.source();
     let (path, line) = finding.place();

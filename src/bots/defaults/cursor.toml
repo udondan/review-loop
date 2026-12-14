@@ -1,5 +1,6 @@
 # Cursor Bugbot.
 logins = ["cursor[bot]"]
+ids = [206951365]
 
 # The app also posts what automations and agents write; this is Bugbot.
 took_part = { body_regex = "<!-- (BUGBOT_|DESCRIPTION START)" }
