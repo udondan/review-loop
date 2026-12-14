@@ -21,11 +21,12 @@ pub struct MergeArgs {
     /// auto, squash, merge or rebase. Default: `merge.method`.
     #[arg(long)]
     pub method: Option<MergeChoice>,
-    /// The subject of the merge commit. Default: the forge's.
+    /// The subject of the merge commit. Default: the forge's. Not with
+    /// rebase.
     #[arg(long)]
     pub subject: Option<String>,
     /// Read the body of the merge commit from this file. Default: the
-    /// forge's.
+    /// forge's. Not with rebase.
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<PathBuf>,
     /// Only check and print the method; merge nothing.

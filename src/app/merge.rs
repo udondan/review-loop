@@ -76,8 +76,23 @@ pub async fn merge<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         },
     };
     merge.method = Some(method);
+    let message = options.message;
+    if method == MergeMethod::Rebase && (message.subject.is_some() || message.body.is_some()) {
+        bail!("a rebase makes no merge commit, so it takes no subject or body");
+    }
     if options.dry_run {
-        merge.outcome = Outcome::DryRun;
+        // Only the merge itself would tell that GitHub refuses the method.
+        let allowed =
+            choice.method().is_none() || ctx.forge.merge_methods(ctx.pr).await?.contains(&method);
+        merge.outcome = if allowed {
+            Outcome::DryRun
+        } else {
+            merge.message = Some(format!(
+                "the repository does not allow {} merges",
+                method.as_str()
+            ));
+            Outcome::Refused
+        };
         return Ok(merge);
     }
     let head = merge.readiness.head.clone();

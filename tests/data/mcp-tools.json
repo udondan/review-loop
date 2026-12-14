@@ -108,7 +108,7 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "body": {
-          "description": "The body of the merge commit. Default: GitHub's.",
+          "description": "The body of the merge commit. Default: GitHub's. Not with rebase.",
           "type": [
             "string",
             "null"
@@ -149,7 +149,7 @@
           "type": "string"
         },
         "subject": {
-          "description": "The subject of the merge commit. Default: GitHub's.",
+          "description": "The subject of the merge commit. Default: GitHub's. Not with rebase.",
           "type": [
             "string",
             "null"

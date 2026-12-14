@@ -208,9 +208,9 @@ pub struct MergeQuery {
     /// unless set: the first the repository allows of squash, merge and
     /// rebase.
     method: Option<String>,
-    /// The subject of the merge commit. Default: GitHub's.
+    /// The subject of the merge commit. Default: GitHub's. Not with rebase.
     subject: Option<String>,
-    /// The body of the merge commit. Default: GitHub's.
+    /// The body of the merge commit. Default: GitHub's. Not with rebase.
     body: Option<String>,
     /// Only check and return the method; merge nothing.
     #[serde(default)]

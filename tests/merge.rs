@@ -146,6 +146,7 @@ async fn merges_with_a_method_and_a_message() {
 #[tokio::test]
 async fn a_dry_run_merges_nothing() {
     let server = serve(json!(true)).await;
+    allow(&server, false, false, true).await;
     let setup = Setup::new(&server.uri());
     setup.configure("merge.method = \"rebase\"\n");
     let text = setup
@@ -241,4 +242,39 @@ async fn fails_without_the_body_file() {
     let args = ["merge", "octo/repo#7", "--body-file", "missing.txt"];
     let error = setup.run(&args).await.unwrap_err();
     assert!(error.to_string().contains("missing.txt"), "{error:#}");
+}
+
+/// A dry run tells that the repository does not allow the method.
+#[tokio::test]
+async fn a_dry_run_checks_the_method() {
+    let server = serve(json!(true)).await;
+    allow(&server, true, false, false).await;
+    let setup = Setup::new(&server.uri());
+    let args = ["merge", "octo/repo#7", "--method", "merge", "--dry-run"];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotMerged>());
+    assert_eq!(
+        text,
+        format!("{READY}NOT_MERGED the repository does not allow merge merges\n")
+    );
+}
+
+/// A rebase makes no merge commit for a subject or a body.
+#[tokio::test]
+async fn a_rebase_takes_no_message() {
+    let server = serve(json!(true)).await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "merge",
+        "octo/repo#7",
+        "--method",
+        "rebase",
+        "--subject",
+        "s",
+    ];
+    let error = setup.run(&args).await.unwrap_err();
+    assert!(
+        error.to_string().contains("no subject or body"),
+        "{error:#}"
+    );
 }
