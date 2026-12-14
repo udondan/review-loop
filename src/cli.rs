@@ -728,6 +728,9 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
     if readiness.conflict {
         writeln!(out, "CONFLICT")?;
     }
+    if readiness.closed {
+        writeln!(out, "CLOSED")?;
+    }
     let verdict = if readiness.ready {
         "READY"
     } else {

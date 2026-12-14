@@ -1,5 +1,5 @@
 //! Whether a pull request is ready to merge: every required bot is done with
-//! its head, no review thread is open and every check passed.
+//! its head, no review thread is open, every check passed and it is open.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +23,8 @@ pub struct Readiness {
     pub checks: Vec<Check>,
     /// Whether it conflicts with its base branch.
     pub conflict: bool,
+    /// Whether it is closed or merged.
+    pub closed: bool,
 }
 
 /// Whether a required bot is done with the head.
@@ -177,8 +179,9 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let reviewed = !bots.is_empty() && bots.iter().all(|b| b.ready);
     let clear = status.open_threads.is_empty() && checks.is_empty();
     Ok(Readiness {
-        ready: reviewed && clear && !snapshot.pull.conflict,
+        ready: reviewed && clear && !snapshot.pull.conflict && snapshot.pull.open,
         conflict: snapshot.pull.conflict,
+        closed: !snapshot.pull.open,
         head: status.head,
         bots,
         open_threads: status.open_threads,
