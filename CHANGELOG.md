@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/udondan/review-loop/compare/v0.1.1...v0.1.2) (2026-12-14)
+
+
+### Features
+
+* waive the bots for pull requests by given authors or branches ([#44](https://github.com/udondan/review-loop/issues/44)) ([31355b8](https://github.com/udondan/review-loop/commit/31355b81e94b3e2445994c7d9c0e84c3057e8839))
+
 ## [0.1.1](https://github.com/udondan/review-loop/compare/v0.1.0...v0.1.1) (2026-12-14)
 
 
