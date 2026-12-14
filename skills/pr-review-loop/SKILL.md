@@ -91,11 +91,16 @@ the reason with `--reason`.
 
 ## Before a merge
 
-- Right before the merge, run `rlp ready owner/repo#123 --bot codex,sourcery`
-  (the bots you watch with) again: someone may have pushed since the watch
-  ended. It prints `READY` and exits with 0 only if every required bot is
-  done with the head, no review thread is open and every check passed. Never
-  merge when it says `NOT_READY`, and merge the head it checked.
+- Merge only if the user allowed it, and only with
+  `rlp merge owner/repo#123 --bot codex,sourcery` (the bots you watch with),
+  never with `gh pr merge` or the web page: someone may have pushed since the
+  watch ended. It checks like `rlp ready` and merges only if the pull request
+  is ready, and only the head it checked. It prints `MERGED` and exits with 0,
+  or `NOT_MERGED` with the reason and exits with 1. `--dry-run` only checks.
+- `rlp ready owner/repo#123 --bot codex,sourcery` tells without merging. It
+  prints `READY` and exits with 0 only if every required bot is done with the
+  head, no review thread is open, every check passed and there is no conflict
+  with the base branch.
 - `rlp report owner/repo#123` lists every finding and how it was handled.
   Its `OPEN` lines are findings of bots that nobody answered yet, such as a
   finding in a comment on the conversation, which doesn't keep the pull

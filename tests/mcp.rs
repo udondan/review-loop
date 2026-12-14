@@ -273,6 +273,19 @@ async fn reads_a_pull_request() {
     assert!(message.contains("nonsense"), "{message}");
     let message = failure(&client, "rlp_check", json!({ "pr": PR, "ids": ["x"] })).await;
     assert!(message.contains('x'), "{message}");
+
+    // An open finding keeps it from being merged.
+    let merge = success(
+        &client,
+        "rlp_merge",
+        json!({ "pr": PR, "method": "squash", "subject": "s", "body": "b" }),
+    )
+    .await;
+    assert_eq!(merge["outcome"], "not_ready", "{merge}");
+    let merge = success(&client, "rlp_merge", json!({ "pr": PR, "dry_run": true })).await;
+    assert_eq!(merge["outcome"], "not_ready", "{merge}");
+    let message = failure(&client, "rlp_merge", json!({ "pr": PR, "method": "x" })).await;
+    assert!(message.contains("unknown merge method"), "{message}");
     client.cancel().await.unwrap();
 }
 

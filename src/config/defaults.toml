@@ -23,6 +23,11 @@ interval_secs = 60
 # Whether `rlp watch` asks the bots for a review of each head.
 request = false
 
+[merge]
+# How `rlp merge` merges: auto (the first method the repository allows of
+# squash, merge and rebase), squash, merge or rebase.
+method = "auto"
+
 [ready]
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.

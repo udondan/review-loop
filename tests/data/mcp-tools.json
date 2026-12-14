@@ -98,6 +98,81 @@
   },
   {
     "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Merges a pull request, but only if it is ready like rlp_ready says, and only the head commit that was checked: if someone pushed since, GitHub refuses. Merge only when the user allowed it. Returns outcome (merged, dry_run, not_ready or refused), the method, the merge commit, GitHub's reason for a refusal and the readiness.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "body": {
+          "description": "The body of the merge commit. Default: GitHub's.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bots": {
+          "default": [],
+          "description": "The required bots, by name. Default: every bot that took part,\nunless its configuration says otherwise.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "clean_streak": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many reviews of the head a bot needs, by bot name, like\n{\"codex\": 2}.",
+          "type": "object"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Only check and return the method; merge nothing.",
+          "type": "boolean"
+        },
+        "method": {
+          "description": "auto, squash, merge or rebase. Default: the configuration, auto\nunless set: the first the repository allows of squash, merge and\nrebase.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        },
+        "subject": {
+          "description": "The subject of the merge commit. Default: GitHub's.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "waive": {
+          "default": [],
+          "description": "The bots not to wait for, by name, for example one that declined to\nreview the pull request.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_merge"
+  },
+  {
+    "annotations": {
       "openWorldHint": true,
       "readOnlyHint": true
     },

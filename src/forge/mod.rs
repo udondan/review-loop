@@ -105,6 +105,45 @@ pub struct CommitStatus {
     pub target_url: Option<String>,
 }
 
+/// How a pull request is merged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeMethod {
+    Squash,
+    Merge,
+    Rebase,
+}
+
+impl MergeMethod {
+    /// Every method, in the order `auto` tries them.
+    pub const ALL: [Self; 3] = [Self::Squash, Self::Merge, Self::Rebase];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Squash => "squash",
+            Self::Merge => "merge",
+            Self::Rebase => "rebase",
+        }
+    }
+}
+
+/// The commit message of a merge. Empty parts are the forge's default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MergeMessage<'a> {
+    pub subject: Option<&'a str>,
+    pub body: Option<&'a str>,
+}
+
+/// What came of asking the forge to merge a pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Merged {
+    /// Merged, with this commit.
+    Done(String),
+    /// The forge would not merge it, and says why: for example because
+    /// the head changed or the method is not allowed.
+    Refused(String),
+}
+
 /// Another open pull request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenPull {
@@ -195,4 +234,16 @@ pub trait Forge {
         sha: &str,
         status: &CommitStatus,
     ) -> impl Future<Output = Result<()>>;
+    /// The merge methods the repository of the pull request allows, in the
+    /// order of [`MergeMethod::ALL`].
+    fn merge_methods(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<MergeMethod>>>;
+    /// Merges the pull request with `method`, but only while its head is
+    /// the commit `sha`.
+    fn merge(
+        &self,
+        pr: &PrRef,
+        sha: &str,
+        method: MergeMethod,
+        message: MergeMessage<'_>,
+    ) -> impl Future<Output = Result<Merged>>;
 }
