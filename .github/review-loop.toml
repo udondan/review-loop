@@ -1,0 +1,6 @@
+# The configuration of rlp for this repository, read from the base branch.
+
+# Every pull request waits for a review of Codex. The release pull request
+# and those of Renovate get the labels rlp-waive:codex and rlp-waive:sourcery.
+[bots.codex.ready]
+required = true
