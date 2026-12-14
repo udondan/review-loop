@@ -8,7 +8,7 @@
 
 `rlp` helps you work through the findings that AI review bots leave on pull
 requests: Codex, Sourcery, CodeRabbit, Copilot, Gemini, Claude, Cursor
-Bugbot, Greptile, Qodo, cubic and others.
+Bugbot, Greptile, Graphite, Qodo, cubic and others.
 
 Bots raise the same finding again after it was answered. review-loop records
 every finding you reject or fix, recognizes it when it comes back and answers

@@ -1,0 +1,431 @@
+[
+  {
+    "id": "PRRT_kwDOOz9Hec6XGpek",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_fast_caching/args_hasher.py",
+    "line": null,
+    "originalLine": 113,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3731720199,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Handle Final[str] before computing the fastcache repr**\n\nFor a fastcache-enabled kernel with a dataclass field annotated `Final[str]`, this branch never gets to append the value because `dataclass_to_repr()` first calls `stringify_obj_type(..., child_value, arg_meta=None)`, and `stringify_obj_type` has no `str` case, so it returns `None` and disables fastcache for the whole call. Since this change explicitly allows `Final[str]` and documents that Final values are part of the on-disk fastcache key, string-valued static configs will silently miss fastcache rather than being cached; handle final string fields before requiring `_repr` to be non-`None` or add a string representation case.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3731720199",
+          "createdAt": "2026-08-06T20:30:27Z",
+          "originalCommit": {
+            "oid": "cd5746ffd5866ec8928a3347b522e3d4e03079f0"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6XGpen",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_dataclass_util.py",
+    "line": null,
+    "originalLine": 165,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3731720203,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Reject mutable eq=False dataclasses with Final fields**\n\nThis only rejects mutable dataclasses when Python set `__hash__ = None`; `@dataclass(eq=False)` is still mutable but keeps `object.__hash__`, so `Final` fields are accepted and then treated as frozen by `_extract_arg`/`_recursive_set_args`. If the same instance's Final field is reassigned between launches, the cached `_key` keeps selecting the old specialization and the field has no runtime arg slot, so the kernel keeps using the stale baked value despite the docs/error saying non-frozen carriers are rejected unless `unsafe_hash=True` was chosen explicitly.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3731720203",
+          "createdAt": "2026-08-06T20:30:27Z",
+          "originalCommit": {
+            "oid": "cd5746ffd5866ec8928a3347b522e3d4e03079f0"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6YCkH5",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_template_mapper_hotpath.py",
+    "line": null,
+    "originalLine": 415,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3753495000,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Honor templated-float rejection for Final fields**\n\nWhen `qd.init(..., raise_on_templated_floats=True)` is enabled, a `Final[float]` dataclass field is still a templated compile-time value, but this branch inserts the raw `getattr(...)` result into the specialization key without running the existing float guard used by `qd.Template` and `@qd.data_oriented` template values. A config like `dt: Final[float]` will now compile and specialize on `dt` despite the safety setting, so check/reject float Final values here before returning them as key components.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3753495000",
+          "createdAt": "2026-08-10T21:24:17Z",
+          "originalCommit": {
+            "oid": "93aecd8d7dd2a2b6e2dbf6a7151ef34840233fcf"
+          }
+        },
+        {
+          "databaseId": 3753530533,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent wrote:\r\n\r\nGood catch on the substance - fixed in f6720849a.\r\n\r\n`Final[float]` now raises under `raise_on_templated_floats`, matching `qd.template()`. Regression test: `test_final_float_field_honors_raise_on_templated_floats`.\r\n\r\nOne correction to the premise, since I verified it empirically before fixing: the guard is **not** currently honored by `@qd.data_oriented` template values. Only direct `qd.Template` scalar args hit it. With `raise_on_templated_floats=True`:\r\n\r\n| pattern | before | after |\r\n|---|---|---|\r\n| `qd.Template` holding a float | raises | raises |\r\n| `@qd.data_oriented` float member | **no error** | **no error** (unchanged) |\r\n| `Final[float]` field | no error | raises |\r\n\r\nThe reason is that `_extract_arg`'s data_oriented branch returns `weakref.ref(arg)` before reaching the float check, so member floats are never inspected. That is pre-existing and untouched by this PR - I've left it alone rather than widening scope, but it means `Final[float]` is now deliberately *stricter* than the `@qd.data_oriented` pattern it is meant to replace. The new test documents that asymmetry so it is a decision on the record rather than an accident.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3753530533",
+          "createdAt": "2026-08-10T21:29:56Z",
+          "originalCommit": {
+            "oid": "93aecd8d7dd2a2b6e2dbf6a7151ef34840233fcf"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6YC2K8",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_dataclass_util.py",
+    "line": null,
+    "originalLine": 57,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3753597936,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Reject bare Final annotations before runtime lowering**\n\nWhen a dataclass field is annotated as bare `Final` instead of `Final[T]`, `typing.get_origin(typing.Final)` is `None`, so this returns `False` and `_build_final_plan` never reaches the tailored bare-`Final` error below. That field is then treated as an ordinary runtime field with annotation `typing.Final`, which falls through to scalar arg declaration and fails later with an unrelated compiler/type error; detect `annotation is typing.Final` here so the new Final support consistently rejects the unsupported spelling up front.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3753597936",
+          "createdAt": "2026-08-10T21:40:57Z",
+          "originalCommit": {
+            "oid": "f6720849ad387c4be1a228b3264da2e97207d270"
+          }
+        },
+        {
+          "databaseId": 3753627772,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent wrote:\r\n\r\nCorrect on both counts - fixed in 946e998f7.\r\n\r\nVerified the reported behaviour before changing anything. A bare `Final` field reached `decl_scalar_arg` and died with:\r\n\r\n```\r\nValueError: Invalid data type typing.Final\r\n```\r\n\r\nwhich is exactly the failure mode this feature exists to remove for `Final[T]`. It now raises up front:\r\n\r\n```\r\nBareCfg.x: bare ``typing.Final`` is not supported as a Quadrants compile-time template field.\r\nWrite ``Final[T]`` with a concrete type, e.g. ``x: Final[int]``.\r\n```\r\n\r\nThe second half of the observation was the more useful one: the tailored bare-`Final` error I had written was **unreachable**. It sat in `_validate_final_inner_type` behind `if not inner:`, but that function only runs after `is_final_annotation` confirms a subscripted `Final`, and Python rejects `Final[()]` at subscript time - so `get_args` is always non-empty there. I checked rather than assumed:\r\n\r\n```\r\ntyping.Final       origin=None            args=()\r\ntyping.Final[int]  origin=typing.Final    args=(int,)\r\ntyping.Final[()]   -> TypeError at subscript time\r\n```\r\n\r\nSo the check has moved to `_build_final_plan` where it can actually fire, the dead branch is gone, and the invariant is documented on the function. I also corrected the `is_final_annotation` docstring, which claimed bare `Final` \"is treated as an ordinary field\" - accurate about the predicate's return value, misleading about the resulting behaviour.\r\n\r\nRegression test: `test_bare_final_annotation_is_rejected`, covering the predicate, the validation error, and the end-to-end kernel launch.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3753627772",
+          "createdAt": "2026-08-10T21:45:34Z",
+          "originalCommit": {
+            "oid": "f6720849ad387c4be1a228b3264da2e97207d270"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6YDEHw",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_dataclass_util.py",
+    "line": null,
+    "originalLine": 163,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3753678084,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Reject mutable ancestors of nested Final fields**\n\nWhen a mutable outer dataclass contains a frozen child dataclass with `Final` fields, `final_names` for the outer class is empty, so this direct-field check accepts the mutable carrier even though rebinding `outer.child` changes the baked value. `TemplateMapper.lookup` memoizes typed dataclass args by the top-level object id, so reusing the same outer instance after `outer.child = Inner(n=9)` can return the specialization compiled for the previous `Inner(n=1)` and keep using the stale constant. Either include nested `Final` values/child ids in that cache invalidation path or require every dataclass ancestor on a path to a `Final` leaf to be frozen/hash-stable.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3753678084",
+          "createdAt": "2026-08-10T21:53:20Z",
+          "originalCommit": {
+            "oid": "946e998f7d7c51947eb24d12482651c1af504d9b"
+          }
+        },
+        {
+          "databaseId": 3821918391,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent said:\r\n\r\nConfirmed and fixed in 3d4a143d7 - thanks, this was a real hole and the reproducer is exactly as described:\r\n\r\n```python\r\n@dataclass(frozen=True)\r\nclass Inner:\r\n    n: Final[int]\r\n\r\n@dataclass                 # mutable carrier\r\nclass Outer:\r\n    child: Inner\r\n\r\no = Outer(child=Inner(n=1))\r\nk(o, out)                  # out[0] == 1\r\no.child = Inner(n=9)\r\nk(o, out)                  # out[0] == 1, silently wrong\r\n```\r\n\r\n`final_field_names(Outer)` is empty because `Outer` declares no `Final` field of its own, so the frozen check never fired, and `lookup` returned the memoized entry for `id(o)` without re-running `extract`.\r\n\r\nI took the second option you suggested (require every dataclass ancestor on the path to a `Final` leaf to be non-reassignable) rather than folding child ids into the cache invalidation path. Reasoning: the id-keyed caches assume the instance identifies the argument, and that assumption is load-bearing well beyond this feature - the same shape is already silently wrong on `main` without any `Final` involved. A mutable outer holding a frozen child whose ndarray field changes dtype reuses the old specialization and returns garbage on the merge base too. Making the cache value-sensitive is a fix to that pre-existing design, not to this PR, so restricting what `Final` accepts is the change that fits here.\r\n\r\nThe validation now walks down to the first `Final` leaf and names the offending path:\r\n\r\n```\r\nMutableOuter is not frozen but reaches the ``Final`` field MutableOuter.child.n through its\r\nfield ``child``. ... rebinding ``MutableOuter.child`` would silently keep using the kernel\r\ncompiled for the previous value. Declare MutableOuter as ``@dataclasses.dataclass(frozen=True)``\r\n(or ``unsafe_hash=True`` if you must keep it mutable and accept responsibility for never\r\nreassigning ``child``).\r\n```\r\n\r\nDeeper nesting names the innermost mutable carrier, and a frozen top level does not launder a mutable class further down (the spec-key walk validates each nested type it descends into, so it is caught on the first launch rather than baking a stale value).\r\n\r\nWhile verifying this I found a second instance of the same root cause and fixed it in the same commit: the check used `__hash__ is not None` as its frozen proxy, following the convention in `_extract_arg`, but `@dataclass(eq=False)` is mutable and inherits `object.__hash__`. That let a *directly* declared `Final` field be reassigned with no error and no recompilation. The predicate is now `frozen or unsafe_hash` from `__dataclass_params__`; `unsafe_hash=True` is still honored, since that is an explicit assertion of value stability rather than an accident of turning off `__eq__`.\r\n\r\nBoth checks live in the once-per-dataclass-type validation, so the per-launch hot path is unchanged. Tests: `test_mutable_ancestor_of_nested_final_field_is_rejected` (direct, two-level, frozen-top-level-at-launch, plus the `unsafe_hash` and no-`Final`-anywhere cases that must keep working), `test_nested_final_field_recompiles_per_frozen_carrier_instance`, and the `eq=False` case added to `test_final_field_on_non_frozen_dataclass_is_rejected`.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3821918391",
+          "createdAt": "2026-08-20T13:20:51Z",
+          "originalCommit": {
+            "oid": "946e998f7d7c51947eb24d12482651c1af504d9b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6a1zoD",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_template_mapper_hotpath.py",
+    "line": null,
+    "originalLine": 429,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3822385978,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Distinguish signed zero in Final specialization keys**\n\nAppending the raw float makes the specialization key use Python equality, where `-0.0 == 0.0` and both values have the same hash. Consequently, launching a kernel first with `Final[float] = -0.0` and then with `Final[float] = 0.0` reuses the first compiled kernel even though the baked constants are observably different—for example, writing the value preserves its sign bit and division produces infinities with opposite signs. Encode float keys by a representation that preserves signed zero rather than by the raw value.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3822385978",
+          "createdAt": "2026-08-20T14:19:23Z",
+          "originalCommit": {
+            "oid": "3d4a143d73c2dae2d5d4e123794dcbdaa55561aa"
+          }
+        },
+        {
+          "databaseId": 3822596952,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent said:\n\nConfirmed the mechanism: the `Final[float]` value goes straight into the spec-key tuple, which is used directly as a dict key in `TemplateMapper` (`self.mapping[key]`). Python treats `-0.0 == 0.0` with equal hashes, so two distinct config instances carrying `-0.0` vs `0.0` collide onto the same compiled kernel. (NaN is the mirror problem: `nan != nan`, so each launch instead mints a fresh mapping entry.)\n\nThat said, this is not specific to `Final[float]` — it is the existing behaviour for every templated float. The `qd.template()` path returns the raw float into the key too (the branch just above, ~line 297: `if raise_on_templated_floats and arg_type is float: raise ...; return arg`), so `qd.Template` and `@qd.data_oriented` float members already share this signed-zero / NaN keying. This PR extends the same semantics to Final floats rather than introducing a new hazard.\n\nGiven that, and that a static-config value of exactly ±0.0 used across two instances in sign-sensitive kernel code is an extreme edge case, we are treating it as a known limitation of templated-float keying rather than fixing it in this PR. If we do fix it, the right move is to normalise float key-parts once (in the cached `_key` computation, so there is no per-launch cost) via e.g. `struct.pack(\"<d\", v)` — which also gives NaN a stable key — and to apply the same normalisation to the `qd.template()` path for consistency. Better as a separate, cross-cutting change.\n",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3822596952",
+          "createdAt": "2026-08-20T14:45:03Z",
+          "originalCommit": {
+            "oid": "3d4a143d73c2dae2d5d4e123794dcbdaa55561aa"
+          }
+        },
+        {
+          "databaseId": 3822830376,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent says:\n\nFollowing up on my earlier reply: we decided to fix this rather than leave it as a known limitation. Done in c62c1d5 — `final_scalar_key()` now encodes Final `float` values by their raw IEEE-754 bits before they enter the spec key (`key_parts.append(final_scalar_key(field_value))`), so `-0.0` and `0.0` key to distinct compiled kernels. The same helper also fixes the complementary offline-key NaN collision (r3822656304).\n\nRegression test: `test_final_float_signed_zero_keys_distinct_kernels` (asserts the two values grow `mapper.mapping` to 2 rather than sharing one kernel). Still Final-scoped; the `qd.template()` float path is unchanged and noted as out of scope.\n",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3822830376",
+          "createdAt": "2026-08-20T15:11:37Z",
+          "originalCommit": {
+            "oid": "3d4a143d73c2dae2d5d4e123794dcbdaa55561aa"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6a1zoG",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_template_mapper_hotpath.py",
+    "line": null,
+    "originalLine": 422,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3822385984,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Apply the float guard before returning a cached dataclass key**\n\nWhen the same frozen config instance was previously launched while `raise_on_templated_floats=False`, `_extract_arg` stores `_key` on it; after a subsequent `qd.init(..., raise_on_templated_floats=True)`, the early `return arg._key` above bypasses this new check, so the prohibited `Final[float]` is accepted. Fresh evidence beyond the earlier guard fix is that the persisted per-instance key survives the runtime reset; perform the guard before accepting a cached key or make the cache sensitive to this option.\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3822385984",
+          "createdAt": "2026-08-20T14:19:23Z",
+          "originalCommit": {
+            "oid": "3d4a143d73c2dae2d5d4e123794dcbdaa55561aa"
+          }
+        },
+        {
+          "databaseId": 3822597184,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent said:\n\nConfirmed: the frozen fast-path `return arg._key` (~line 397) runs before the `Final[float]` guard, so if an instance's `_key` was cached while `raise_on_templated_floats=False` and the flag is later flipped on via a second `qd.init(...)`, the guard is bypassed for that already-seen instance. `qd.init` clears internal caches (e.g. `_frozen_dc_plans` via `impl.on_reset`) but cannot clear `_key`, which lives on the user's own object.\n\nThis only triggers when `raise_on_templated_floats` is toggled across a re-init while a live config instance is reused. In the normal case — the flag set once at init, before the first launch — the guard fires on first extraction and nothing is cached (the raise happens before `_key` is stored), so it behaves correctly.\n\nSince `raise_on_templated_floats` is a global compile-config knob expected to be set once, we are treating the toggle-after-caching hole as an accepted limitation rather than adding hot-path work to close it. The alternatives (making the cached `_key` sensitive to the flag, or skipping the cache for dataclasses with Final float fields when the flag is on) all cost something on the per-launch path for a re-init-only edge case. Reasonable follow-up if wanted: document that `raise_on_templated_floats` should be set before the first kernel launch and not toggled with live config instances.\n",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3822597184",
+          "createdAt": "2026-08-20T14:45:05Z",
+          "originalCommit": {
+            "oid": "3d4a143d73c2dae2d5d4e123794dcbdaa55561aa"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6a1zoL",
+    "isResolved": true,
+    "path": "docs/source/user_guide/compound_types.md",
+    "line": null,
+    "originalLine": 187,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3822385991,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Require every field to remain stable with unsafe_hash**\n\nThis recommendation is unsafe for a mixed config when only the “relevant” Final field remains unchanged: the launch path treats any `unsafe_hash=True` dataclass as frozen and `_get_frozen_dc_unwrapped` caches all field values, including ordinary runtime fields. Mutating an ordinary sibling between launches can therefore keep sending its old value despite the preceding “Mixing is fine” promise. Either avoid frozen-value caching for mutable carriers or document that opting into `unsafe_hash=True` requires never reassigning any field on the instance.\n\nAGENTS.md reference: [AGENTS.md:L15-L22](https://github.com/Genesis-Embodied-AI/quadrants/blob/3d4a143d73c2dae2d5d4e123794dcbdaa55561aa/AGENTS.md#L15-L22)\n\nUseful? React with 👍 / 👎.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3822385991",
+          "createdAt": "2026-08-20T14:19:23Z",
+          "originalCommit": {
+            "oid": "3d4a143d73c2dae2d5d4e123794dcbdaa55561aa"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6a78iN",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_template_mapper_hotpath.py",
+    "line": null,
+    "originalLine": 401,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3824782941,
+          "author": {
+            "__typename": "Bot",
+            "login": "graphite-app"
+          },
+          "body": "Critical cache collision bug: If a user declares a frozen dataclass field named `_qd_spec_key`, the early return on line 401 will read that field's value instead of the cached spec key, causing incorrect kernel reuse.\n\n```python\n@dataclass(frozen=True)\nclass Config:\n    _qd_spec_key: int  # User field shadows internal cache\n    value: Final[int]\n\n# First launch with value=1 caches under some key\n# Second launch with value=2 returns user's _qd_spec_key field,\n# not the computed spec key, causing wrong kernel reuse\n```\n\nFix: Check if `_qd_spec_key` is a dataclass field before using it as the cache, or use `object.__getattribute__` to bypass field access:\n\n```python\ntry:\n    return object.__getattribute__(arg, \"_qd_spec_key\")\nexcept AttributeError:\n    pass\n```\n```suggestion\n\n                # The attribute is ``_qd_``-prefixed so it cannot be shadowed by a user-declared dataclass field: a\n                # bare name like ``_key`` would be read as that field's value here, and this early return would then\n                # hand back the user's value instead of the real spec key (dropping Final-field discrimination and\n                # ndarray shape descriptors). One limitation is that storing ``_qd_spec_key`` is impossible for\n                # dataclasses enforcing 'slots=True', but that is not the default and almost never used in practice.\n                # Guard against the pathological case where the user has declared a dataclass field literally named\n                # ``_qd_spec_key``: in that case ``arg._qd_spec_key`` would return the user's field value, not the\n                # cached spec key, causing incorrect kernel reuse.  We check the dataclass field names first so that\n                # we only treat the attribute as a cached key when it was set by our own caching logic.\n                import dataclasses as _dataclasses\n                if not any(f.name == \"_qd_spec_key\" for f in _dataclasses.fields(arg)):\n                    return arg._qd_spec_key\n\n```\n  \n\n*Spotted by [Graphite](https://app.graphite.com/diamond/?org=Genesis-Embodied-AI&ref=ai-review-comment)*<i class='graphite__hidden'><br /><br /><a href=\"https://app.graphite.com/github/pr/Genesis-Embodied-AI/quadrants/842?chatWithGeneratedComment=c11b5cc3-11c6-4504-8d84-b0d0c0771327\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://static.graphite.dev/github-diamond-fix-in-graphite-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://static.graphite.dev/github-diamond-fix-in-graphite-light.svg\"><img alt=\"Fix in Graphite\" src=\"https://static.graphite.dev/github-diamond-fix-in-graphite-dark.svg\"></picture></a></i><i class='graphite__hidden'><br /><br />Is this helpful? React 👍 or 👎 to let us know.</i>",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3824782941",
+          "createdAt": "2026-08-20T19:40:42Z",
+          "originalCommit": {
+            "oid": "c602e67b2f907229f3dbbf6eabad26c8e2e8c319"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6a85WK",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_template_mapper_hotpath.py",
+    "line": 446,
+    "originalLine": 433,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3825152556,
+          "author": {
+            "__typename": "Bot",
+            "login": "graphite-app"
+          },
+          "body": "The `raise_on_templated_floats` check doesn't catch `float` subclasses, but `final_scalar_key` does handle them (line 338-342 in `_final_dataclass_fields.py`). A `float` subclass passed as a `Final[float]` field value will bypass this guard and silently drive kernel specialization, violating the user's `raise_on_templated_floats=True` setting.\n\n```python\n# Fix: add isinstance check for float subclasses\nif raise_on_templated_floats and (\n    type(field_value) is float or isinstance(field_value, (float, np.floating))\n):\n```\n\nThis matches the handling in `final_scalar_key` which explicitly processes float subclasses at line 338-342.\n```suggestion\n\n                    if raise_on_templated_floats and (\n                        isinstance(field_value, (float, np.floating))\n                    ):\n\n```\n  \n\n*Spotted by [Graphite](https://app.graphite.com/diamond/?org=Genesis-Embodied-AI&ref=ai-review-comment)*<i class='graphite__hidden'><br /><br /><a href=\"https://app.graphite.com/github/pr/Genesis-Embodied-AI/quadrants/842?chatWithGeneratedComment=26a74c9f-e7be-43b4-863f-7fe29962448d\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://static.graphite.dev/github-diamond-fix-in-graphite-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://static.graphite.dev/github-diamond-fix-in-graphite-light.svg\"><img alt=\"Fix in Graphite\" src=\"https://static.graphite.dev/github-diamond-fix-in-graphite-dark.svg\"></picture></a></i><i class='graphite__hidden'><br /><br />Is this helpful? React 👍 or 👎 to let us know.</i>",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3825152556",
+          "createdAt": "2026-08-20T20:36:18Z",
+          "originalCommit": {
+            "oid": "e15de1890c08b42495cf31423cc9c2490ee99396"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6bTZ1A",
+    "isResolved": true,
+    "path": "docs/source/user_guide/compound_types.md",
+    "line": null,
+    "originalLine": 199,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3833952942,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "this seems way too much detail. can prbablly replace all of \"To make repeated launches fast, Quadrants stores small internal caches directly on the dataclass instances you pass to a kernel - for example the key that selects which compiled kernel to reuse. These attributes always begin with `_qd_`, so that prefix is reserved: do not give a dataclass field a name starting with `_qd_`. Such a field would shadow Quadrants' internal state, which can make a kernel silently reuse a value from an earlier launch. Any other name (including a leading underscore, like `_key`) is fine.\" With \"Created fields with names beginning with `_qd_` is unsupported and will give undefined behavior.\"",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3833952942",
+          "createdAt": "2026-08-21T21:50:43Z",
+          "originalCommit": {
+            "oid": "3d5f642f6d5eda0cd6a079db022635a43862c028"
+          }
+        },
+        {
+          "databaseId": 3863493328,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent says:\n\nDone in 6e160bae3. Collapsed the paragraph to a single line:\n\n> **Reserved field names (`_qd_` prefix).** Field names beginning with `_qd_` are reserved for Quadrants' internal state; defining a dataclass field with such a name is unsupported and gives undefined behavior.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3863493328",
+          "createdAt": "2026-08-26T14:01:26Z",
+          "originalCommit": {
+            "oid": "3d5f642f6d5eda0cd6a079db022635a43862c028"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6cJcZk",
+    "isResolved": true,
+    "path": "python/quadrants/lang/ast/ast_transformers/function_def_transformer.py",
+    "line": null,
+    "originalLine": 163,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3854882523,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "do we need this comment?",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3854882523",
+          "createdAt": "2026-08-25T16:06:00Z",
+          "originalCommit": {
+            "oid": "f337c81cb828da56b36768d4f92ca08f06a14d9c"
+          }
+        },
+        {
+          "databaseId": 3855060770,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent said:\n\nNo - removed it in 8493a72d6. `final_field_names(argument_type)` is self-documenting, and the design note (Final fields are baked constants, not runtime args) is already carried by the binding comment just below.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3855060770",
+          "createdAt": "2026-08-25T16:27:26Z",
+          "originalCommit": {
+            "oid": "f337c81cb828da56b36768d4f92ca08f06a14d9c"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOOz9Hec6cJeoD",
+    "isResolved": true,
+    "path": "python/quadrants/lang/_final_dataclass_fields.py",
+    "line": null,
+    "originalLine": 174,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 3854896635,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "do we need this docstring? we can see what the code does right?",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3854896635",
+          "createdAt": "2026-08-25T16:07:43Z",
+          "originalCommit": {
+            "oid": "f337c81cb828da56b36768d4f92ca08f06a14d9c"
+          }
+        },
+        {
+          "databaseId": 3855062620,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Agent said:\n\nMostly, yes - trimmed it in 8493a72d6 to just the non-obvious part. The body (`try get_type_hints ... except: None`) is self-evident, so I dropped that clause. But the *reason this helper exists* is not visible from the code: it resolves string annotations so we can catch an aliased `Final` (`from typing import Final as F; x: F[int]` is stored as the string `\"F[int]\"`, which our fast substring test for \"Final\" would miss). Kept that one sentence.",
+          "url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#discussion_r3855062620",
+          "createdAt": "2026-08-25T16:27:34Z",
+          "originalCommit": {
+            "oid": "f337c81cb828da56b36768d4f92ca08f06a14d9c"
+          }
+        }
+      ]
+    }
+  }
+]

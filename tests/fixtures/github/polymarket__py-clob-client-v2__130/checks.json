@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 151574541903,
+      "name": "Graphite / AI Reviews",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/Polymarket/py-clob-client-v2/runs/151574541903",
+      "completed_at": "2026-12-14T10:37:02Z",
+      "app": {
+        "slug": "graphite-app"
+      },
+      "output": {
+        "title": "AI Reviews",
+        "summary": "AI review ran and left 0 comments"
+      }
+    }
+  ]
+}

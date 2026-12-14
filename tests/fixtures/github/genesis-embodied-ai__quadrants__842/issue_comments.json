@@ -1,0 +1,178 @@
+[
+  {
+    "id": 5206006201,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Total: 5 file(s) changed, +160 -4 code lines.](https://github.com/Genesis-Embodied-AI/quadrants/actions/runs/31107942869)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5206006201",
+    "created_at": "2026-08-06T14:25:51Z",
+    "updated_at": "2026-08-06T14:25:51Z"
+  },
+  {
+    "id": 5206493469,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Total: 6 file(s) changed, +378 -16 code lines.](https://github.com/Genesis-Embodied-AI/quadrants/actions/runs/31110782170)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5206493469",
+    "created_at": "2026-08-06T14:59:49Z",
+    "updated_at": "2026-08-06T14:59:49Z"
+  },
+  {
+    "id": 5207069653,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Total: 6 file(s) changed, +378 -16 code lines.](https://github.com/Genesis-Embodied-AI/quadrants/actions/runs/31114358379)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5207069653",
+    "created_at": "2026-08-06T15:40:55Z",
+    "updated_at": "2026-08-06T15:40:55Z"
+  },
+  {
+    "id": 5207330380,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Diff coverage: 97% · 325 lines, 9 missing](https://github.com/Genesis-Embodied-AI/quadrants/runs/92675415336)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5207330380",
+    "created_at": "2026-08-06T16:13:08Z",
+    "updated_at": "2026-08-06T16:13:08Z"
+  },
+  {
+    "id": 5208356244,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Total: 6 file(s) changed, +378 -16 code lines.](https://github.com/Genesis-Embodied-AI/quadrants/actions/runs/31120294845)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5208356244",
+    "created_at": "2026-08-06T18:54:08Z",
+    "updated_at": "2026-08-06T18:54:08Z"
+  },
+  {
+    "id": 5208898665,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "### CI status note for reviewers\n\nThere are red checks on this PR, but **no genuine code failures**. Every check that produced a real verdict on the current SHA (`cd5746ff`) passed:\n\n`Check doc quality`, `Check feature factorization`, `Check non-ASCII characters`, `Check test coverage for changes`, `Linters`, `Check markup links`, `PR change report`, `clang-tidy`, `Windows 2025` (all 8 jobs), `Manylinux wheel build` (7 jobs), `Mac OS` (12 jobs).\n\nThree checks never rendered a verdict:\n\n| check | state |\n|---|---|\n| `Check line wrapping` | job cancelled on all 3 attempts - the agent never ran |\n| `Check deleted comments` | job cancelled on all 3 attempts |\n| `Linux` | queued for 80+ minutes |\n\nContributing causes, in order:\n\n1. **A GitHub Actions incident.** 8 jobs died with `Failed to resolve action download info. Error: Service Unavailable` - GitHub could not serve `actions/checkout@v4` to the runners. This fails inside \"Set up job\", before any repository code executes.\n2. **`cancel-in-progress: true`** on every affected workflow, keyed on workflow + branch. The four Cursor-agent checks begin with `sleep 1800`, so they sit idle for 30 minutes and are easily superseded.\n3. **My own re-runs**, which compounded (2) rather than clearing it.\n\nTwo genuine failures did occur earlier in the PR's history and are fixed in `cd5746ff`:\n\n- **Pyright**: `final_field_names` was typed `dc_type: type` but `_extract_arg` calls it with its loosely-typed `annotation` union. Widened to `Any` rather than adding a `typing.cast`, which would be a real function call on a per-launch path.\n- **Line wrapping + doc quality**: two docstring lines wrapped at 76c / 80c instead of 120c, and `qd.Tensor` was used before its first link. Both fixed; `Check doc quality` has since passed.\n\nVerified locally on `cd5746ff`: `pre-commit run -a` clean, `pyright` clean on all five touched files, `check_non_ascii.py` clean on the PR diff, every added Python line <= 120c, and 138 tests passing in `test_py_dataclass.py` (176 including `test_ad_dataclass.py` and `test_kernel_impl_dataclass.py`).\n\nHappy to re-trigger the three outstanding checks once CI is calmer.",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5208898665",
+    "created_at": "2026-08-06T20:25:58Z",
+    "updated_at": "2026-08-06T20:25:58Z"
+  },
+  {
+    "id": 5208939364,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "Agent wrote:\r\n\r\n### Correction: the builds already passed on this SHA\r\n\r\nFollowing up on my previous note. The `Mac OS` and `Manylinux wheel build` checks show red, but **both already passed on this exact SHA (`cd5746ff`)** on an earlier attempt. Per-attempt build-job outcomes:\r\n\r\n| workflow | attempt | pass | fail | cancelled |\r\n|---|---|---|---|---|\r\n| Mac OS | 1 | 2 | 0 | 2 |\r\n| Mac OS | **2** | **4** | **0** | **0** |\r\n| Mac OS | 3 | 0 | 0 | 4 |\r\n| Mac OS | 4 | 0 | 0 | 4 |\r\n| Manylinux wheel build | 1 | 1 | 4 | 3 |\r\n| Manylinux wheel build | **2** | **7** | **0** | **1** |\r\n| Manylinux wheel build | 3 | 0 | 0 | 8 |\r\n\r\nAttempt 2 is fully green for Mac OS (4/4) and has zero failures for Manylinux (7 pass, 1 cancelled). The only genuine build *failures* anywhere are the 4 on Manylinux attempt 1, which were the GitHub Actions incident (`Failed to resolve action download info. Error: Service Unavailable`).\r\n\r\nAttempts 3 and 4 are mine: I re-ran these workflows trying to clear stale red entries, and each re-run was cancelled while queued - overwriting a green attempt-2 result with cancellations. Since GitHub surfaces only the latest attempt in the checks list, that is why the PR displays red. My mistake, and I have stopped re-running.\r\n\r\n**Net: zero genuine code failures on this SHA across every workflow.** Every check that produced a verdict passed, and the builds are green on attempt 2. A reviewer wanting a clean board can re-run these two workflows once when runner capacity is healthy, or push any trivial commit to trigger one fresh full run.",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5208939364",
+    "created_at": "2026-08-06T20:33:09Z",
+    "updated_at": "2026-08-10T21:18:12Z"
+  },
+  {
+    "id": 5218018578,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Total: 6 file(s) changed, +378 -16 code lines.](https://github.com/Genesis-Embodied-AI/quadrants/actions/runs/31182871940)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5218018578",
+    "created_at": "2026-08-07T14:01:41Z",
+    "updated_at": "2026-08-07T14:01:41Z"
+  },
+  {
+    "id": 5218668886,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Diff coverage: 97% · 325 lines, 9 missing](https://github.com/Genesis-Embodied-AI/quadrants/runs/92906203699)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5218668886",
+    "created_at": "2026-08-07T15:02:28Z",
+    "updated_at": "2026-08-07T15:02:28Z"
+  },
+  {
+    "id": 5219600247,
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "body": "[Total: 6 file(s) changed, +378 -16 code lines.](https://github.com/Genesis-Embodied-AI/quadrants/actions/runs/31195460251)",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5219600247",
+    "created_at": "2026-08-07T16:33:09Z",
+    "updated_at": "2026-08-07T16:33:09Z"
+  },
+  {
+    "id": 5246156802,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "@codex review",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5246156802",
+    "created_at": "2026-08-10T21:18:25Z",
+    "updated_at": "2026-08-10T21:18:25Z"
+  },
+  {
+    "id": 5370440370,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex Review: Didn't find any major issues. Hooray!\n\n**Reviewed commit:** `f91f8f80ce`\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\nCodex has been enabled to automatically review pull requests in this repo. Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nWhen you [sign up for Codex through ChatGPT](https://openai.com/codex), Codex can also answer questions or update the PR, like \"@codex address that feedback\".\n            \n</details>",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5370440370",
+    "created_at": "2026-08-21T13:33:43Z",
+    "updated_at": "2026-08-21T13:33:43Z"
+  },
+  {
+    "id": 5399998050,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex Review: Didn't find any major issues. Can't wait for the next one!\n\n**Reviewed commit:** `db234de46f`\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\nCodex has been enabled to automatically review pull requests in this repo. Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nWhen you [sign up for Codex through ChatGPT](https://openai.com/codex), Codex can also answer questions or update the PR, like \"@codex address that feedback\".\n            \n</details>",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5399998050",
+    "created_at": "2026-08-24T19:06:13Z",
+    "updated_at": "2026-08-24T19:06:13Z"
+  },
+  {
+    "id": 5413166668,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex Review: Didn't find any major issues. :+1:\n\n**Reviewed commit:** `f337c81cb8`\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\nCodex has been enabled to automatically review pull requests in this repo. Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nWhen you [sign up for Codex through ChatGPT](https://openai.com/codex), Codex can also answer questions or update the PR, like \"@codex address that feedback\".\n            \n</details>",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5413166668",
+    "created_at": "2026-08-25T16:02:01Z",
+    "updated_at": "2026-08-25T16:02:01Z"
+  },
+  {
+    "id": 5414935809,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex Review: Didn't find any major issues. Nice work!\n\n**Reviewed commit:** `7af0065d93`\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\nCodex has been enabled to automatically review pull requests in this repo. Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nWhen you [sign up for Codex through ChatGPT](https://openai.com/codex), Codex can also answer questions or update the PR, like \"@codex address that feedback\".\n            \n</details>",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5414935809",
+    "created_at": "2026-08-25T18:31:08Z",
+    "updated_at": "2026-08-25T18:31:08Z"
+  },
+  {
+    "id": 5426076345,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "Codex Review: Didn't find any major issues. Keep them coming!\n\n**Reviewed commit:** `aa0bea3e5f`\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\nCodex has been enabled to automatically review pull requests in this repo. Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nWhen you [sign up for Codex through ChatGPT](https://openai.com/codex), Codex can also answer questions or update the PR, like \"@codex address that feedback\".\n            \n</details>",
+    "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/pull/842#issuecomment-5426076345",
+    "created_at": "2026-08-26T13:32:54Z",
+    "updated_at": "2026-08-26T13:32:54Z"
+  }
+]

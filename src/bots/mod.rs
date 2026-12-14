@@ -26,6 +26,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("cubic", include_str!("defaults/cubic.toml")),
     ("cursor", include_str!("defaults/cursor.toml")),
     ("gemini", include_str!("defaults/gemini.toml")),
+    ("graphite", include_str!("defaults/graphite.toml")),
     ("greptile", include_str!("defaults/greptile.toml")),
     ("qodo", include_str!("defaults/qodo.toml")),
     ("sourcery", include_str!("defaults/sourcery.toml")),

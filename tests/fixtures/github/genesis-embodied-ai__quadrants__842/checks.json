@@ -1,0 +1,19 @@
+{
+  "check_runs": [
+    {
+      "id": 98522384872,
+      "name": "Graphite / AI Reviews",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/Genesis-Embodied-AI/quadrants/runs/98522384872",
+      "completed_at": "2026-08-27T12:49:42Z",
+      "app": {
+        "slug": "graphite-app"
+      },
+      "output": {
+        "title": "AI Reviews",
+        "summary": "AI code review did not run because this PR is too large.\n\n*You can exclude large files from AI code review by [marking them as generated](https://graphite.dev/docs/diamond#excluding-files-from-diamond-reviews).*"
+      }
+    }
+  ]
+}

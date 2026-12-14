@@ -1,0 +1,36 @@
+# Graphite. Its AI reviews come as review threads; the app also posts what
+# the merge queue and automations do, which is no finding.
+logins = ["graphite-app[bot]"]
+
+# The review comments credit Graphite; merge queue and automation comments
+# do not show that the AI review is on.
+took_part = { body_regex = 'Spotted by \[Graphite\]|graphite__hidden' }
+
+[issue_comments]
+not_finding = { any = [
+  { body_regex = "(?m)^### Merge activity" },
+  { body_regex = "(?m)^### Graphite Automations" },
+] }
+
+# What a review came to: the check tells it for every review.
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Graphite / AI Reviews\n(?s:.*)AI review ran and left 0 comments' }
+state = "clean"
+
+[[outcome]]
+in = "checks"
+when = { body_regex = '^Graphite / AI Reviews\n(?s:.*)AI review ran and left [1-9]\d* comments?' }
+state = "findings"
+
+# Reviews that the organization's filters or the size of the pull request
+# rule out.
+[[outcome]]
+in = "checks"
+when = { body_regex = "^Graphite / AI Reviews\n(?s:.*)(?:does not match your org's AI review filters|AI code review did not run because this PR is too large)" }
+state = "declined"
+
+# Graphite reviews every push by itself and documents no way to ask for a
+# review on the pull request.
+[request]
+mode = "auto"
