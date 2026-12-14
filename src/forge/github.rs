@@ -904,19 +904,24 @@ impl Forge for GitHub {
         Ok(permission.is_some_and(|p| matches!(p.permission.as_str(), "admin" | "write")))
     }
 
-    async fn open_pulls_at(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Vec<OpenPull>> {
+    async fn open_pulls_at(
+        &self,
+        pr: &PrRef,
+        base: Option<&str>,
+        sha: &str,
+    ) -> Result<Vec<OpenPull>> {
         // `commits/{sha}/pulls` leaves out pull requests whose head is
-        // already on the default branch, so list those of the base instead.
-        let query = reqwest::Url::parse_with_params("x:", [("state", "open"), ("base", base)])?;
+        // already on the default branch, so list the open ones instead.
+        let filter = base.map(|base| ("base", base));
+        let query =
+            reqwest::Url::parse_with_params("x:", [("state", "open")].into_iter().chain(filter))?;
         let path = format!(
             "repos/{}/{}/pulls?{}",
             pr.owner(),
             pr.repo(),
             query.query().unwrap_or_default()
         );
-        let pulls: Vec<PullOfCommit> = self
-            .pages(&path, &format!("read the open pull requests to {base}"))
-            .await?;
+        let pulls: Vec<PullOfCommit> = self.pages(&path, "read the open pull requests").await?;
         Ok(pulls
             .into_iter()
             .filter(|p| p.state == "open" && p.head.sha == sha)

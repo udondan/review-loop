@@ -4,7 +4,9 @@ mod common;
 
 use common::{Setup, serve_editors, threads_page};
 use serde_json::{Value, json};
-use wiremock::matchers::{body_json, body_string_contains, method, path, query_param};
+use wiremock::matchers::{
+    body_json, body_string_contains, method, path, query_param, query_param_is_missing,
+};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const HEAD: &str = "abc123def";
@@ -137,7 +139,15 @@ async fn serve(pull: Pull) -> MockServer {
         .and(query_param("state", "open"))
         .and(query_param("base", "main"))
         .and(query_param("page", "1"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(pull.pulls))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&pull.pulls))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls"))
+        .and(query_param("state", "open"))
+        .and(query_param_is_missing("base"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&pull.pulls))
         .mount(&server)
         .await;
     for (login, permission) in pull.permissions {
@@ -405,6 +415,32 @@ async fn pending_while_another_pull_request_has_the_head() {
     .await;
     let setup = Setup::new(&server.uri());
     setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
+
+/// A context without the base is shared with the pull requests to other bases.
+#[tokio::test]
+async fn a_context_without_the_base_is_shared_by_every_base() {
+    let pull = |number: u64, base: &str| json!({ "number": number, "state": "open", "head": { "sha": HEAD }, "base": { "ref": base } });
+    let server = serve(Pull {
+        pulls: json!([pull(7, "main"), pull(10, "release")]),
+        ..Pull::default()
+    })
+    .await;
+    Mock::given(method("POST"))
+        .and(path(format!("/repos/octo/repo/statuses/{HEAD}")))
+        .and(body_json(
+            json!({ "context": "ready", "state": "pending", "target_url": null,
+            "description": "#10 to release has the same head; one status can't tell them apart" }),
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    setup
+        .run(&["gate", "octo/repo#7", "--context", "ready"])
+        .await
+        .unwrap();
 }
 
 /// A status that a later run wrote while this one was reading stays.

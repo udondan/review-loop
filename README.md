@@ -222,7 +222,8 @@ so run it again on every event that can change the result. It differs from
 - The context is `review-loop/ready (<base>)` (`--context`, where `{base}`
   is the base branch). A commit status belongs to the commit, not to the
   pull request, so while another open pull request to the same base has the
-  same head, the status stays `pending`.
+  same head, the status stays `pending`. Without `{base}` the context is the
+  same for every base, so any open pull request with the same head counts.
 - It writes nothing if the head already has the same status (`unchanged`),
   or if a later run wrote one while this run was reading (`stale`), so an
   overlapping older run never overwrites a newer result. The outcome is

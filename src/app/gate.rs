@@ -10,7 +10,7 @@ use super::Ctx;
 use super::ready::{self, Readiness};
 use super::status::Progress;
 use crate::bots::State;
-use crate::forge::{CheckState, CommitStatus, Forge};
+use crate::forge::{CheckState, CommitStatus, Forge, OpenPull};
 
 /// The context of the status by default; `{base}` is the base branch.
 pub const DEFAULT_CONTEXT: &str = "review-loop/ready ({base})";
@@ -104,15 +104,16 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
     )
     .await?;
     let sha = readiness.head.clone();
-    let twins: Vec<u64> = ctx
+    // A context without the base is shared by the pull requests to every base.
+    let per_base = options.context.contains("{base}");
+    let twins: Vec<OpenPull> = ctx
         .forge
-        .open_pulls_at(ctx.pr, &pull.base, &sha)
+        .open_pulls_at(ctx.pr, per_base.then_some(pull.base.as_str()), &sha)
         .await?
         .into_iter()
-        .filter(|p| p.number != ctx.pr.number() && p.base == pull.base)
-        .map(|p| p.number)
+        .filter(|p| p.number != ctx.pr.number() && (!per_base || p.base == pull.base))
         .collect();
-    let (state, description) = verdict(&readiness, &pull.base, &twins);
+    let (state, description) = verdict(&readiness, &twins);
     let status = CommitStatus {
         context: options.context.replace("{base}", &pull.base),
         state,
@@ -169,7 +170,7 @@ async fn trusted_labels<F: Forge>(ctx: &Ctx<'_, F>, labels: &[String]) -> Result
 }
 
 /// The state of the status and what it says.
-fn verdict(readiness: &Readiness, base: &str, twins: &[u64]) -> (CheckState, String) {
+fn verdict(readiness: &Readiness, twins: &[OpenPull]) -> (CheckState, String) {
     let declined: Vec<&str> = readiness
         .bots
         .iter()
@@ -178,7 +179,10 @@ fn verdict(readiness: &Readiness, base: &str, twins: &[u64]) -> (CheckState, Str
         .collect();
     // The status is the twin's as well, so it says nothing about either.
     if let Some(twin) = twins.first() {
-        let text = format!("#{twin} to {base} has the same head; one status can't tell them apart");
+        let text = format!(
+            "#{} to {} has the same head; one status can't tell them apart",
+            twin.number, twin.base
+        );
         return (CheckState::Pending, text);
     }
     if !declined.is_empty() {
