@@ -29,6 +29,11 @@ pub const REPO_FILE: &str = ".github/review-loop.toml";
 /// The keys the repository configuration may set.
 const REPO_KEYS: &[&str] = &["bots", "replies"];
 
+/// The keys the repository configuration of the base branch may set for
+/// `rlp gate`. Only people who can push to the base branch change it, so it
+/// may also decide which bots count and whether a pull request is ready.
+const BASE_KEYS: &[&str] = &["bots", "replies", "ready"];
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -130,27 +135,13 @@ pub enum UserFile<'a> {
 impl Config {
     /// Loads the configuration for a command that runs in `cwd`.
     pub fn load(user: UserFile<'_>, cwd: &Path) -> Result<Self> {
-        let mut table = builtin();
-        let (user_path, user) = match user {
-            UserFile::Default(path) => (path, path.map(|p| read(p, false)).transpose()?.flatten()),
-            UserFile::Explicit(path) => (Some(path), read(path, true)?),
-        };
-        if let Some(user) = user {
-            merge(&mut table, user);
-        }
+        let (user_path, mut table) = with_user(user)?;
         let root = repo_root(cwd);
         if let Some(root) = &root
             && let Some(repo) = read_in_repo(root, REPO_FILE)?
         {
             let path = root.join(REPO_FILE);
-            if let Some(key) = repo.keys().find(|k| !REPO_KEYS.contains(&k.as_str())) {
-                bail!(
-                    "{}: `{}` can't be set in a repository; only {} can",
-                    path.display(),
-                    key.escape_debug(),
-                    REPO_KEYS.join(" and ")
-                );
-            }
+            only_keys(&repo, REPO_KEYS, &path.display().to_string())?;
             if let Some((bot, key)) = trusted(&repo) {
                 bail!(
                     "{}: `bots.{}.{key}` can't be set in a repository: it decides what \
@@ -161,9 +152,7 @@ impl Config {
             }
             merge(&mut table, repo);
         }
-        let mut config: Self = Value::Table(table)
-            .try_into()
-            .context("invalid configuration")?;
+        let mut config = Self::parse(table)?;
         config.rule_files = rules::Files {
             user: user_path.map(|p| p.with_file_name(rules::USER_FILE)),
             repo: root,
@@ -171,6 +160,55 @@ impl Config {
         config.rules = config.rule_files.load()?;
         Ok(config)
     }
+
+    /// Loads the configuration for `rlp gate`: the repository configuration
+    /// comes from the base branch, `base` is its name and `text`, and it may
+    /// set every key of a bot and `ready`. The gate needs no rules.
+    pub fn load_for_gate(user: UserFile<'_>, base: Option<(&str, &str)>) -> Result<Self> {
+        let (_, mut table) = with_user(user)?;
+        if let Some((name, text)) = base {
+            let origin = format!("{REPO_FILE} of {name}");
+            let repo: Table = text
+                .parse()
+                .with_context(|| format!("can't parse {origin}"))?;
+            only_keys(&repo, BASE_KEYS, &origin)?;
+            merge(&mut table, repo);
+        }
+        Self::parse(table)
+    }
+
+    fn parse(table: Table) -> Result<Self> {
+        Value::Table(table)
+            .try_into()
+            .context("invalid configuration")
+    }
+}
+
+/// The built-in defaults with the user configuration, and its path.
+fn with_user(user: UserFile<'_>) -> Result<(Option<&Path>, Table)> {
+    let mut table = builtin();
+    let (path, user) = match user {
+        UserFile::Default(path) => (path, path.map(|p| read(p, false)).transpose()?.flatten()),
+        UserFile::Explicit(path) => (Some(path), read(path, true)?),
+    };
+    if let Some(user) = user {
+        merge(&mut table, user);
+    }
+    Ok((path, table))
+}
+
+/// Fails if the repository configuration from `origin` sets a key that is
+/// not one of `allowed`.
+fn only_keys(repo: &Table, allowed: &[&str], origin: &str) -> Result<()> {
+    if let Some(key) = repo.keys().find(|k| !allowed.contains(&k.as_str())) {
+        let (last, rest) = allowed.split_last().expect("allowed keys");
+        bail!(
+            "{origin}: `{}` can't be set in a repository; only {} and {last} can",
+            key.escape_debug(),
+            rest.join(", ")
+        );
+    }
+    Ok(())
 }
 
 /// The keys of a bot that only you can set: who the bot is, how its results
@@ -346,6 +384,32 @@ mod tests {
 
         let explicit = Config::load(UserFile::Explicit(&user), dir.path()).unwrap();
         assert_eq!(explicit.llm.template, LlmTemplate::ClaudeCli);
+    }
+
+    #[test]
+    fn the_base_branch_may_set_bots_and_ready() {
+        let text = "ready.waive_label = \"skip:{bot}\"\n\
+                    bots.codex.ids = [1]\n\
+                    bots.codex.ready.clean_streak = 2\n";
+        let config = Config::load_for_gate(UserFile::Default(None), Some(("main", text))).unwrap();
+        assert_eq!(config.ready.waive_label, "skip:{bot}");
+        assert_eq!(config.bots["codex"].ids, [1]);
+        assert_eq!(config.bots["codex"].ready.clean_streak, 2);
+        let plain = Config::load_for_gate(UserFile::Default(None), None).unwrap();
+        assert_eq!(plain.bots["codex"].ids, [199_175_422]);
+
+        let err =
+            Config::load_for_gate(UserFile::Default(None), Some(("main", "llm.model = \"m\"")))
+                .unwrap_err();
+        assert!(
+            format!("{err:#}").contains(
+                ".github/review-loop.toml of main: `llm` can't be set in a repository; \
+                 only bots, replies and ready can"
+            ),
+            "{err:#}"
+        );
+        let err = Config::load_for_gate(UserFile::Default(None), Some(("main", "["))).unwrap_err();
+        assert!(format!("{err:#}").contains("can't parse .github/review-loop.toml of main"));
     }
 
     #[test]

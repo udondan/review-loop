@@ -74,10 +74,9 @@ async fn serve(pull: Pull) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({ "head": { "sha": HEAD }, "labels": pull.labels })),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": pull.labels }),
+        ))
         .mount(&server)
         .await;
     Mock::given(method("GET"))

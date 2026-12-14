@@ -1,0 +1,515 @@
+//! `gate` against a fake GitHub.
+
+mod common;
+
+use common::{Setup, serve_editors, threads_page};
+use serde_json::{Value, json};
+use wiremock::matchers::{body_json, body_string_contains, method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const HEAD: &str = "abc123def";
+const CONTEXT: &str = "review-loop/ready (main)";
+
+fn url(id: u64) -> String {
+    format!("https://github.com/octo/repo/pull/7#c{id}")
+}
+
+fn clean(id: u64) -> Value {
+    json!({ "id": id, "user": { "login": "chatgpt-codex-connector[bot]" },
+            "body": "Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `abc123d`",
+            "html_url": url(id), "created_at": "2026-12-11T12:30:00Z" })
+}
+
+fn thread(id: u64) -> Value {
+    json!({ "id": format!("T{id}"), "isResolved": false, "path": "src/lib.rs",
+            "line": id, "originalLine": id, "comments": { "nodes": [{
+                "databaseId": id, "author": { "login": "sourcery-ai[bot]" }, "body": "finding",
+                "url": url(id), "createdAt": "2026-12-11T12:00:00Z",
+                "originalCommit": { "oid": HEAD },
+            }] } })
+}
+
+/// The pull request and what GitHub knows about it.
+struct Pull {
+    state: &'static str,
+    labels: Value,
+    comments: Value,
+    threads: Value,
+    /// The statuses of the head.
+    statuses: Value,
+    /// The pull requests whose head is the head.
+    pulls: Value,
+    /// The configuration of the base branch; `None` if there is none.
+    config: Option<&'static str>,
+    /// Who added which label, oldest first.
+    events: Value,
+    /// The permission of each login.
+    permissions: &'static [(&'static str, &'static str)],
+}
+
+impl Default for Pull {
+    fn default() -> Self {
+        Self {
+            state: "open",
+            labels: json!([]),
+            comments: json!([clean(12)]),
+            threads: json!([]),
+            statuses: json!([]),
+            pulls: json!([]),
+            config: None,
+            events: json!([]),
+            permissions: &[],
+        }
+    }
+}
+
+async fn serve(pull: Pull) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "head": { "sha": HEAD }, "base": { "ref": "main" },
+            "state": pull.state, "labels": pull.labels,
+        })))
+        .mount(&server)
+        .await;
+    let contents = Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/contents/.github/review-loop.toml"))
+        .and(query_param("ref", "main"));
+    match pull.config {
+        Some(text) => contents.respond_with(ResponseTemplate::new(200).set_body_string(text)),
+        None => contents.respond_with(ResponseTemplate::new(404)),
+    }
+    .mount(&server)
+    .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/repo/commits/{HEAD}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),
+        ))
+        .mount(&server)
+        .await;
+    serve_editors(&server, &[], &[]).await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(&pull.threads, None)))
+        .mount(&server)
+        .await;
+    let check_runs = format!("commits/{HEAD}/check-runs");
+    let status = format!("commits/{HEAD}/status");
+    let pulls = format!("commits/{HEAD}/pulls");
+    for (name, body) in [
+        ("issues/7/comments", pull.comments),
+        ("pulls/7/reviews", json!([])),
+        ("issues/7/events", pull.events),
+        (&check_runs, json!({ "check_runs": [] })),
+        (&status, json!({ "statuses": pull.statuses })),
+        (&pulls, pull.pulls),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/octo/repo/{name}")))
+            .and(query_param("page", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    for (login, permission) in pull.permissions {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/repos/octo/repo/collaborators/{login}/permission"
+            )))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "permission": permission })),
+            )
+            .mount(&server)
+            .await;
+    }
+    server
+}
+
+/// Expects the status `state` with `description` to be written once.
+async fn expect_status(server: &MockServer, state: &str, description: &str) {
+    Mock::given(method("POST"))
+        .and(path(format!("/repos/octo/repo/statuses/{HEAD}")))
+        .and(body_json(json!({ "state": state, "context": CONTEXT,
+                               "description": description, "target_url": null })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+/// Expects no status to be written.
+async fn expect_none(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path(format!("/repos/octo/repo/statuses/{HEAD}")))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(server)
+        .await;
+}
+
+/// A pull request every required bot is done with gets `success`.
+#[tokio::test]
+async fn success_when_ready() {
+    let server = serve(Pull::default()).await;
+    expect_status(&server, "success", "Every required bot is done").await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "HEAD {HEAD}\n\
+             BOT codex ready clean 1/1 {}\n\
+             READY\n\
+             GATE success written {CONTEXT} Every required bot is done\n",
+            url(12)
+        )
+    );
+}
+
+/// The gate leaves the checks out: it is one of them.
+#[tokio::test]
+async fn ignores_the_checks() {
+    let server = serve(Pull {
+        statuses: json!([{ "context": "lint", "state": "failure", "target_url": null }]),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(&server, "success", "Every required bot is done").await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+    assert!(
+        text.ends_with(
+            "GATE success written review-loop/ready (main) Every required bot is done\n"
+        ),
+        "{text}"
+    );
+}
+
+/// What the pull request waits for is the description of `pending`.
+#[tokio::test]
+async fn pending_says_what_it_waits_for() {
+    let server = serve(Pull {
+        threads: json!([thread(31)]),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(
+        &server,
+        "pending",
+        "Waiting for codex (1/2), gemini (0/1); 1 open thread",
+    )
+    .await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--bot",
+        "codex,gemini",
+        "--clean-streak",
+        "codex=2",
+    ];
+    setup.run(&args).await.unwrap();
+}
+
+/// Open threads alone keep it pending, and a status can link somewhere.
+#[tokio::test]
+async fn pending_while_threads_are_open() {
+    let server = serve(Pull {
+        threads: json!([thread(31), thread(32)]),
+        ..Pull::default()
+    })
+    .await;
+    Mock::given(method("POST"))
+        .and(path(format!("/repos/octo/repo/statuses/{HEAD}")))
+        .and(body_json(
+            json!({ "state": "pending", "context": "gate/main",
+                               "description": "2 open threads",
+                               "target_url": "https://ci.example/run/1" }),
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--context",
+        "gate/{base}",
+        "--target-url",
+        "https://ci.example/run/1",
+        "--bot",
+        "codex",
+    ];
+    setup.run(&args).await.unwrap();
+}
+
+/// No bot reviewed the pull request yet.
+#[tokio::test]
+async fn pending_without_a_bot() {
+    let server = serve(Pull {
+        comments: json!([]),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(&server, "pending", "No bot has reviewed it yet").await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
+
+/// A bot that declined to review the head fails the gate, unless it is
+/// waived. The configuration of the base branch may describe its results.
+#[tokio::test]
+async fn failure_when_a_bot_declined() {
+    let server = serve(Pull {
+        comments: json!([clean(12), { "id": 13, "user": { "login": "plain[bot]" },
+            "body": "skipped", "html_url": url(13), "created_at": "2026-12-11T12:31:00Z" }]),
+        config: Some(
+            "[bots.plain]\nlogins = [\"plain[bot]\"]\n\
+             outcome = [{ in = \"issue_comments\", when = { body_regex = \"skipped\" }, \
+             state = \"declined\" }]\n",
+        ),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(&server, "failure", "Declined to review: plain").await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
+
+/// A waive label counts only if someone with write access added it last.
+#[tokio::test]
+async fn waive_labels_need_write_access() {
+    let events = json!([
+        { "event": "labeled", "actor": { "login": "triager" }, "label": { "name": "rlp-waive:gemini" } },
+        { "event": "labeled", "actor": { "login": "triager" }, "label": { "name": "rlp-waive:codex" } },
+        { "event": "unlabeled", "actor": { "login": "triager" }, "label": { "name": "rlp-waive:codex" } },
+        { "event": "labeled", "actor": { "login": "dependabot[bot]" }, "label": { "name": "rlp-waive:codex" } },
+        { "event": "labeled", "actor": { "login": "owner" }, "label": { "name": "rlp-waive:sourcery" } },
+        { "event": "labeled", "actor": null, "label": { "name": "rlp-waive:copilot" } },
+        { "event": "assigned", "actor": { "login": "owner" } },
+    ]);
+    let server = serve(Pull {
+        labels: json!([{ "name": "bug" }, { "name": "rlp-waive:gemini" },
+                       { "name": "rlp-waive:codex" }, { "name": "rlp-waive:sourcery" },
+                       { "name": "rlp-waive:copilot" }, { "name": "rlp-waive:cursor" }]),
+        events,
+        permissions: &[
+            ("triager", "triage"),
+            ("owner", "admin"),
+            ("dependabot%5Bbot%5D", "write"),
+        ],
+        ..Pull::default()
+    })
+    .await;
+    expect_none(&server).await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--dry-run",
+        "--bot",
+        "codex,gemini,sourcery,copilot,cursor",
+    ];
+    let text = setup.run(&args).await.unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "HEAD {HEAD}\n\
+             BOT codex waived clean 1/1 {}\n\
+             BOT copilot waiting waiting 0/1 -\n\
+             BOT cursor waiting waiting 0/1 -\n\
+             BOT gemini waiting waiting 0/1 -\n\
+             BOT sourcery waived waiting 0/1 -\n\
+             NOT_READY\n\
+             GATE pending dry_run {CONTEXT} Waiting for copilot (0/1), cursor (0/1), gemini (0/1)\n",
+            url(12)
+        )
+    );
+}
+
+/// A label of someone who isn't a collaborator waives nothing.
+#[tokio::test]
+async fn waive_labels_of_strangers_dont_count() {
+    let server = serve(Pull {
+        labels: json!([{ "name": "rlp-waive:gemini" }]),
+        events: json!([{ "event": "labeled", "actor": { "login": "stranger" },
+                         "label": { "name": "rlp-waive:gemini" } }]),
+        ..Pull::default()
+    })
+    .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/collaborators/stranger/permission"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let args = ["gate", "octo/repo#7", "--dry-run", "--bot", "gemini"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(
+        text.contains("BOT gemini waiting waiting 0/1 -\n"),
+        "{text}"
+    );
+}
+
+/// Another open pull request to the same base with the same head shares
+/// the status, so it stays pending.
+#[tokio::test]
+async fn pending_while_another_pull_request_has_the_head() {
+    let pull = |number: u64, state: &str, head: &str, base: &str| json!({ "number": number, "state": state, "head": { "sha": head }, "base": { "ref": base } });
+    let server = serve(Pull {
+        pulls: json!([
+            pull(7, "open", HEAD, "main"),
+            pull(8, "closed", HEAD, "main"),
+            pull(9, "open", "other", "main"),
+            pull(10, "open", HEAD, "release"),
+            pull(11, "open", HEAD, "main"),
+        ]),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(
+        &server,
+        "pending",
+        "#11 to main has the same head; one status can't tell them apart",
+    )
+    .await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
+
+/// A status that a later run wrote while this one was reading stays.
+#[tokio::test]
+async fn leaves_a_newer_status() {
+    let server = serve(Pull {
+        statuses: json!([
+            { "context": "other", "state": "success", "target_url": null },
+            { "context": CONTEXT, "state": "pending", "description": "Waiting",
+              "target_url": null, "created_at": "2999-01-01T00:00:00Z" },
+        ]),
+        ..Pull::default()
+    })
+    .await;
+    expect_none(&server).await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+    assert!(
+        text.ends_with(&format!(
+            "GATE success stale {CONTEXT} Every required bot is done\n"
+        )),
+        "{text}"
+    );
+}
+
+/// The same status isn't written again; an older different one is.
+#[tokio::test]
+async fn writes_only_changes() {
+    let server = serve(Pull {
+        statuses: json!([{ "context": CONTEXT, "state": "success",
+                           "description": "Every required bot is done",
+                           "target_url": null, "created_at": "2026-12-11T13:00:00Z" }]),
+        ..Pull::default()
+    })
+    .await;
+    expect_none(&server).await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+    assert!(
+        text.ends_with("unchanged review-loop/ready (main) Every required bot is done\n"),
+        "{text}"
+    );
+
+    let server = serve(Pull {
+        statuses: json!([{ "context": CONTEXT, "state": "pending", "description": "Waiting",
+                           "target_url": null, "created_at": "2026-12-11T13:00:00Z" }]),
+        ..Pull::default()
+    })
+    .await;
+    expect_status(&server, "success", "Every required bot is done").await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
+
+/// A closed pull request gets no status.
+#[tokio::test]
+async fn nothing_for_a_closed_pull_request() {
+    let server = serve(Pull {
+        state: "closed",
+        ..Pull::default()
+    })
+    .await;
+    expect_none(&server).await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+    assert_eq!(text, format!("GATE - closed {HEAD}\n"));
+    let json = setup.run(&["--json", "gate", "octo/repo#7"]).await.unwrap();
+    let json: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        json,
+        json!({ "outcome": "closed", "sha": HEAD, "status": null, "readiness": null })
+    );
+}
+
+/// The JSON output has the status and the readiness.
+#[tokio::test]
+async fn prints_json() {
+    let server = serve(Pull::default()).await;
+    expect_none(&server).await;
+    let setup = Setup::new(&server.uri());
+    let text = setup
+        .run(&["--json", "gate", "octo/repo#7", "--dry-run"])
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(json["outcome"], "dry_run");
+    assert_eq!(json["sha"], HEAD);
+    assert_eq!(
+        json["status"],
+        json!({ "context": CONTEXT, "state": "success",
+                "description": "Every required bot is done", "target_url": null })
+    );
+    assert_eq!(json["readiness"]["ready"], true);
+}
+
+/// The configuration of the base branch may set `ready`, but nothing about
+/// what rlp runs; the checkout's configuration doesn't count.
+#[tokio::test]
+async fn reads_the_configuration_of_the_base_branch() {
+    let server = serve(Pull {
+        config: Some("ready.waive_label = \"skip-{bot}\"\n"),
+        labels: json!([{ "name": "skip-gemini" }]),
+        events: json!([{ "event": "labeled", "actor": { "login": "owner" },
+                         "label": { "name": "skip-gemini" } }]),
+        permissions: &[("owner", "write")],
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    // A checkout would refuse `ready`; the gate never reads it.
+    std::fs::create_dir_all(setup.dir.path().join(".git")).unwrap();
+    std::fs::create_dir_all(setup.dir.path().join(".github")).unwrap();
+    std::fs::write(
+        setup.dir.path().join(".github/review-loop.toml"),
+        "llm.template = \"command\"\n",
+    )
+    .unwrap();
+    let args = ["gate", "octo/repo#7", "--dry-run", "--bot", "gemini"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(text.contains("BOT gemini waived waiting 0/1 -\n"), "{text}");
+
+    let server = serve(Pull {
+        config: Some("forge.github.api_url = \"https://evil.example\"\n"),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let err = setup.run(&["gate", "octo/repo#7"]).await.unwrap_err();
+    assert_eq!(
+        format!("{err:#}"),
+        ".github/review-loop.toml of main: `forge` can't be set in a repository; \
+         only bots, replies and ready can"
+    );
+}

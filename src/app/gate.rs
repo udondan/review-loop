@@ -1,0 +1,221 @@
+//! The readiness of a pull request as a commit status of its head, for a
+//! required status check. Each run is short: it writes what it sees and
+//! never waits.
+
+use anyhow::Result;
+use jiff::Timestamp;
+use serde::Serialize;
+
+use super::Ctx;
+use super::ready::{self, Readiness};
+use super::status::Progress;
+use crate::bots::State;
+use crate::forge::{CheckState, CommitStatus, Forge};
+
+/// The context of the status by default; `{base}` is the base branch.
+pub const DEFAULT_CONTEXT: &str = "review-loop/ready ({base})";
+
+/// The longest description GitHub keeps.
+const MAX_DESCRIPTION: usize = 140;
+
+/// What `gate` does, beyond the configuration.
+#[derive(Debug)]
+pub struct Options<'a> {
+    /// The bots, streaks and waivers, as for `ready`.
+    pub ready: ready::Options<'a>,
+    /// The context of the status; `{base}` is the base branch.
+    pub context: &'a str,
+    /// The link of the status.
+    pub target_url: Option<&'a str>,
+    /// Whether to only say what the status would be.
+    pub dry_run: bool,
+}
+
+/// What a run of the gate came to.
+#[derive(Debug, Serialize)]
+pub struct Gate {
+    pub outcome: Outcome,
+    /// The commit the status is about.
+    pub sha: String,
+    /// The status; `None` for a closed pull request.
+    pub status: Option<CommitStatus>,
+    pub readiness: Option<Readiness>,
+}
+
+/// What happened to the status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Written,
+    /// The commit already has this status.
+    Unchanged,
+    /// A later run wrote the status while this one was reading.
+    Stale,
+    DryRun,
+    /// The pull request is closed; nothing to gate.
+    Closed,
+}
+
+impl Outcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::Unchanged => "unchanged",
+            Self::Stale => "stale",
+            Self::DryRun => "dry_run",
+            Self::Closed => "closed",
+        }
+    }
+}
+
+/// Sets the status of the head of the pull request to its readiness.
+pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Gate> {
+    let started = Timestamp::now();
+    let pull = ctx.forge.pull(ctx.pr).await?;
+    if !pull.open {
+        return Ok(Gate {
+            outcome: Outcome::Closed,
+            sha: pull.head,
+            status: None,
+            readiness: None,
+        });
+    }
+    let labels = trusted_labels(ctx, &pull.labels).await?;
+    let readiness = ready::ready(
+        ctx,
+        &ready::Options {
+            trusted_labels: Some(&labels),
+            // Branch protection requires the checks; the gate is one of them.
+            ignore_checks: true,
+            ..options.ready
+        },
+    )
+    .await?;
+    let sha = readiness.head.clone();
+    let twins: Vec<u64> = ctx
+        .forge
+        .open_pulls_at(ctx.pr, &sha)
+        .await?
+        .into_iter()
+        .filter(|p| p.number != ctx.pr.number() && p.base == pull.base)
+        .map(|p| p.number)
+        .collect();
+    let (state, description) = verdict(&readiness, &pull.base, &twins);
+    let status = CommitStatus {
+        context: options.context.replace("{base}", &pull.base),
+        state,
+        description: shorten(&description),
+        target_url: options.target_url.map(str::to_owned),
+    };
+    let outcome = if options.dry_run {
+        Outcome::DryRun
+    } else {
+        let latest = ctx
+            .forge
+            .statuses(ctx.pr, &sha)
+            .await?
+            .into_iter()
+            .filter(|(s, _)| s.context == status.context)
+            .max_by_key(|(_, at)| *at);
+        match latest {
+            Some((_, at)) if at > started => Outcome::Stale,
+            Some((latest, _)) if latest == status => Outcome::Unchanged,
+            _ => {
+                ctx.forge.set_status(ctx.pr, &sha, &status).await?;
+                Outcome::Written
+            }
+        }
+    };
+    Ok(Gate {
+        outcome,
+        sha,
+        status: Some(status),
+        readiness: Some(readiness),
+    })
+}
+
+/// The waive labels of the pull request that someone with write access
+/// added last. Anyone who can triage could add the others.
+async fn trusted_labels<F: Forge>(ctx: &Ctx<'_, F>, labels: &[String]) -> Result<Vec<String>> {
+    let mut trusted = Vec::new();
+    for label in labels {
+        let waives = ctx.config.bots.keys().any(|bot| {
+            ctx.config
+                .ready
+                .waived_by_label(std::slice::from_ref(label), bot)
+        });
+        if !waives {
+            continue;
+        }
+        if let Some(login) = ctx.forge.label_added_by(ctx.pr, label).await?
+            && ctx.forge.may_write(ctx.pr, &login).await?
+        {
+            trusted.push(label.clone());
+        }
+    }
+    Ok(trusted)
+}
+
+/// The state of the status and what it says.
+fn verdict(readiness: &Readiness, base: &str, twins: &[u64]) -> (CheckState, String) {
+    let declined: Vec<&str> = readiness
+        .bots
+        .iter()
+        .filter(|b| !b.waived && b.state == Progress::Done(State::Declined))
+        .map(|b| b.bot.as_str())
+        .collect();
+    if !declined.is_empty() {
+        let text = format!("Declined to review: {}", declined.join(", "));
+        return (CheckState::Failure, text);
+    }
+    if let Some(twin) = twins.first() {
+        let text = format!("#{twin} to {base} has the same head; one status can't tell them apart");
+        return (CheckState::Pending, text);
+    }
+    if readiness.ready {
+        return (CheckState::Success, "Every required bot is done".to_owned());
+    }
+    if readiness.bots.is_empty() {
+        return (CheckState::Pending, "No bot has reviewed it yet".to_owned());
+    }
+    let mut parts: Vec<String> = Vec::new();
+    let waiting: Vec<String> = readiness
+        .bots
+        .iter()
+        .filter(|b| !b.ready)
+        .map(|b| format!("{} ({}/{})", b.bot, b.passes, b.needed))
+        .collect();
+    if !waiting.is_empty() {
+        parts.push(format!("Waiting for {}", waiting.join(", ")));
+    }
+    match readiness.open_threads.len() {
+        0 => {}
+        1 => parts.push("1 open thread".to_owned()),
+        n => parts.push(format!("{n} open threads")),
+    }
+    (CheckState::Pending, parts.join("; "))
+}
+
+/// `text`, cut to what GitHub keeps.
+fn shorten(text: &str) -> String {
+    if text.chars().count() <= MAX_DESCRIPTION {
+        return text.to_owned();
+    }
+    let mut short: String = text.chars().take(MAX_DESCRIPTION - 1).collect();
+    short.push('…');
+    short
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_descriptions_are_cut() {
+        assert_eq!(shorten("short"), "short");
+        let long = "x".repeat(200);
+        let short = shorten(&long);
+        assert_eq!(short.chars().count(), MAX_DESCRIPTION);
+        assert!(short.ends_with('…'));
+    }
+}

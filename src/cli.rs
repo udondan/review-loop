@@ -17,9 +17,9 @@ use crate::app::request::Asked;
 use crate::app::status::{OpenThread, Status};
 use crate::app::watch::{End, Event};
 use crate::app::{self, Checked, Ctx, FindingId};
-use crate::config::{Config, UserFile};
-use crate::forge::Check;
+use crate::config::{Config, REPO_FILE, UserFile};
 use crate::forge::github::GitHub;
+use crate::forge::{Check, Forge};
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
@@ -131,6 +131,12 @@ pub enum Command {
     /// reviews if wanted and print a line for each change. Exits with 1 if it
     /// does not get ready.
     Watch(WatchArgs),
+    /// Set a commit status of the head of a pull request to its readiness,
+    /// for a required status check: success when it is ready, failure when
+    /// a bot declined to review it, pending otherwise. Reads the repository
+    /// configuration from the base branch and ignores the checks. Waive
+    /// labels count only if someone with write access added them.
+    Gate(GateArgs),
     /// Manage rules: kinds of findings that are answered the same way on
     /// every pull request. `check` and `watch` answer the findings a rule
     /// covers with its reply.
@@ -173,6 +179,32 @@ pub struct ReadyArgs {
     /// review the pull request.
     #[arg(long, value_delimiter = ',')]
     pub waive: Vec<String>,
+}
+
+/// The arguments of `gate`.
+#[derive(Debug, Args)]
+pub struct GateArgs {
+    /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+    pub pr: PrRef,
+    /// The required bots, by name. Default: every bot that took part,
+    /// unless its configuration says otherwise.
+    #[arg(long, value_delimiter = ',')]
+    pub bot: Vec<String>,
+    /// How many reviews of the head a bot needs, as bot=n. Repeatable.
+    #[arg(long, value_parser = streak)]
+    pub clean_streak: Vec<(String, u32)>,
+    /// The bots not to wait for, by name.
+    #[arg(long, value_delimiter = ',')]
+    pub waive: Vec<String>,
+    /// The context of the status; `{base}` is the base branch.
+    #[arg(long, default_value = app::gate::DEFAULT_CONTEXT)]
+    pub context: String,
+    /// The link of the status, for example to the workflow run.
+    #[arg(long)]
+    pub target_url: Option<String>,
+    /// Only print what the status would be; write nothing.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// The arguments of `watch`.
@@ -299,9 +331,18 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
     let Some(command) = &cli.command else {
         return write_text(&Cli::command().render_help().to_string(), out);
     };
-    let config = load_config(cli.config.as_deref(), env)?;
+    let config = if matches!(command, Command::Gate(_)) {
+        // Its repository configuration comes from the base branch.
+        Config::load_for_gate(user_file(cli.config.as_deref(), env), None)?
+    } else {
+        load_config(cli.config.as_deref(), env)?
+    };
     let store = open_store(&config)?;
     let (pr, entries) = match command {
+        Command::Gate(args) => {
+            gate(args, cli, env, (&config, &store), out).await?;
+            (&args.pr, None)
+        }
         Command::Mcp => return crate::mcp::serve(cli.config.clone(), env.clone()).await,
         Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
         Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
@@ -384,11 +425,62 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
 /// The configuration: the file `file`, or the user configuration, and the
 /// rules of the repository `env.cwd` is in.
 pub(crate) fn load_config(file: Option<&std::path::Path>, env: &Env) -> Result<Config> {
-    let user = match file {
+    Config::load(user_file(file, env), &env.cwd)
+}
+
+/// The user configuration: the file `file`, or the default one.
+fn user_file<'a>(file: Option<&'a std::path::Path>, env: &'a Env) -> UserFile<'a> {
+    match file {
         Some(path) => UserFile::Explicit(path),
         None => UserFile::Default(env.user_config.as_deref()),
+    }
+}
+
+/// Sets the status of the gate. The configuration of the repository comes
+/// from its base branch, never from the pull request or the checkout.
+async fn gate(
+    args: &GateArgs,
+    cli: &Cli,
+    env: &Env,
+    (user_config, store): (&Config, &Store),
+    out: &mut dyn Write,
+) -> Result<()> {
+    let forge = github(env, user_config).await?;
+    let base = forge.pull(&args.pr).await?.base;
+    let text = forge.file_at(&args.pr, REPO_FILE, &base).await?;
+    let user = user_file(cli.config.as_deref(), env);
+    let config = Config::load_for_gate(user, text.as_deref().map(|t| (base.as_str(), t)))?;
+    let options = app::gate::Options {
+        ready: app::ready::Options {
+            bots: &args.bot,
+            clean_streak: &args.clean_streak,
+            waive: &args.waive,
+            ..Default::default()
+        },
+        context: &args.context,
+        target_url: args.target_url.as_deref(),
+        dry_run: args.dry_run,
     };
-    Config::load(user, &env.cwd)
+    let gate = app::gate::gate(&ctx(&forge, store, &config, &args.pr), &options).await?;
+    if cli.json {
+        writeln!(out, "{}", serde_json::to_string(&gate)?)?;
+        return Ok(());
+    }
+    if let Some(readiness) = &gate.readiness {
+        print_readiness(readiness, false, out)?;
+    }
+    let line = match &gate.status {
+        Some(status) => format!(
+            "GATE {} {} {} {}",
+            status.state.as_str(),
+            gate.outcome.as_str(),
+            status.context,
+            status.description
+        ),
+        None => format!("GATE - {} {}", gate.outcome.as_str(), gate.sha),
+    };
+    writeln!(out, "{}", one_line(&line))?;
+    Ok(())
 }
 
 /// The store of the configuration.
@@ -421,6 +513,7 @@ async fn ready(
         bots: &args.bot,
         clean_streak: &args.clean_streak,
         waive: &args.waive,
+        ..Default::default()
     };
     let readiness = app::ready::ready(ctx, &options).await?;
     print_readiness(&readiness, json, out)?;
@@ -446,6 +539,7 @@ async fn watch(
             bots: &args.bot,
             clean_streak: &args.clean_streak,
             waive: &args.waive,
+            ..Default::default()
         },
         interval: Duration::from_secs(args.interval.unwrap_or(config.watch.interval_secs)),
         timeout: args.timeout.map(Duration::from_secs),

@@ -670,5 +670,6 @@ fn ready_options<'a>(
         bots: &query.bots,
         clean_streak: streak,
         waive: &query.waive,
+        ..Default::default()
     }
 }

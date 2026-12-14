@@ -34,7 +34,7 @@ bots.big = { logins = ["big[bot]"], request = { mode = "comment", comment = "@bi
 /// Serves a pull request; each kind of request is expected `asks` times.
 async fn serve(asks: u64) -> MockServer {
     let server = MockServer::start().await;
-    let pull = json!({ "head": { "sha": HEAD }, "labels": [{ "name": "Review" }],
+    let pull = json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": [{ "name": "Review" }],
                        "requested_reviewers": [{ "login": "rev" }, { "login": "Copilot" }] });
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
