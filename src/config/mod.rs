@@ -235,7 +235,8 @@ impl Config {
         {
             let path = root.join(REPO_FILE);
             only_keys(&repo, BASE_KEYS, &path.display().to_string())?;
-            merge(&mut table, for_gate_only(repo));
+            let repo = for_gate_only(repo, &table);
+            merge(&mut table, repo);
         }
         let mut config = Self::parse(table)?;
         config.rule_files = rules::Files {
@@ -310,10 +311,16 @@ const TRUSTED_BOT_KEYS: [&str; 7] = [
 
 /// The repository configuration without what only `rlp gate` reads from
 /// the base branch: `ready` and the [`TRUSTED_BOT_KEYS`] of each bot. Your
-/// own configuration decides them.
-fn for_gate_only(mut config: Table) -> Table {
+/// own configuration decides them, so a bot it doesn't know drops out.
+fn for_gate_only(mut config: Table, own: &Table) -> Table {
     config.remove("ready");
     if let Some(Value::Table(bots)) = config.get_mut("bots") {
+        let known = |name: &str| {
+            own.get("bots")
+                .and_then(Value::as_table)
+                .is_some_and(|own| own.contains_key(name))
+        };
+        bots.retain(|name, _| known(name));
         for (_, bot) in bots.iter_mut() {
             if let Value::Table(bot) = bot {
                 for key in TRUSTED_BOT_KEYS {
@@ -535,7 +542,7 @@ mod tests {
         let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("`a\\u{1b}b`"), "{err:#}");
         // Bots that are no tables are refused as invalid, not as requests.
-        for text in ["bots = 1", "bots.x = 1"] {
+        for text in ["bots = 1", "bots.codex = 1"] {
             write(dir.path(), REPO_FILE, text);
             let err = Config::load(UserFile::Default(None), dir.path()).unwrap_err();
             assert!(
@@ -552,7 +559,8 @@ mod tests {
         write(
             dir.path(),
             REPO_FILE,
-            "ready.waive_label = \"skip:{bot}\"\n\
+            "replies.rejected = \"No: {reason}\"\n\
+             ready.waive_label = \"skip:{bot}\"\n\
              ready.waive_authors = [\"renovate[bot]\"]\n\
              [bots.codex]\n\
              enabled = false\n\
@@ -562,7 +570,9 @@ mod tests {
              took_part = { body_regex = \"x\" }\n\
              ready = { clean_streak = 3 }\n\
              request = { mode = \"label\", label = \"automerge\" }\n\
-             split = []\n",
+             split = []\n\
+             [bots.mine]\n\
+             logins = [\"mine[bot]\"]\n",
         );
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
         let builtin = Config::load_for_gate(UserFile::Default(None), None).unwrap();
@@ -574,8 +584,19 @@ mod tests {
         assert_eq!(codex.logins, default.logins);
         assert_eq!(codex.ready.clean_streak, default.ready.clean_streak);
         assert_eq!(codex.request, default.request);
+        assert_eq!(
+            format!("{:?}", codex.outcome),
+            format!("{:?}", default.outcome)
+        );
+        assert_eq!(
+            format!("{:?}", codex.took_part),
+            format!("{:?}", default.took_part)
+        );
+        // Only the gate learns of a bot from the repository.
+        assert!(!config.bots.contains_key("mine"));
         // What the gate doesn't decide still counts.
         assert!(codex.split.is_empty());
+        assert_eq!(config.replies.rejected, "No: {reason}");
     }
 
     #[test]
