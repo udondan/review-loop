@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.1](https://github.com/udondan/review-loop/compare/v0.1.0...v0.1.1) (2026-12-14)
+
+
+### Features
+
+* a merge conflict keeps a pull request from being ready ([#35](https://github.com/udondan/review-loop/issues/35)) ([4e013b6](https://github.com/udondan/review-loop/commit/4e013b66e2acc906bc6fd9d2c3ab5c810acd2eda))
+* built-in adapter for Graphite ([#29](https://github.com/udondan/review-loop/issues/29)) ([1c1de31](https://github.com/udondan/review-loop/commit/1c1de315dcfbe32f3f179319883d450e2fe99030))
+* count results of rebased commits whose changes are the same ([#37](https://github.com/udondan/review-loop/issues/37)) ([50fc794](https://github.com/udondan/review-loop/commit/50fc794c3cffb7e11515bb1373ba79e50995203a))
+* GitHub Action for the merge gate ([#34](https://github.com/udondan/review-loop/issues/34)) ([0f77079](https://github.com/udondan/review-loop/commit/0f77079b672de08d73da10e505434a32d9e982fb))
+* identify bots by account ID and ignore comments that others edited ([#32](https://github.com/udondan/review-loop/issues/32)) ([7113d0b](https://github.com/udondan/review-loop/commit/7113d0b958e8d9d40c7910df4a6b03bbe9c5496f))
+* rlp gate, the readiness of a pull request as a commit status ([#33](https://github.com/udondan/review-loop/issues/33)) ([fd0ba30](https://github.com/udondan/review-loop/commit/fd0ba30f99ff77fdf0464063126b8fba6d1fb90c))
+* rlp merge, merges a pull request only if it is ready ([#36](https://github.com/udondan/review-loop/issues/36)) ([e6f4a58](https://github.com/udondan/review-loop/commit/e6f4a5841647b0bb2ae8146fbc214d48d78f497f))
+* serve the commands as MCP server ([#19](https://github.com/udondan/review-loop/issues/19)) ([#25](https://github.com/udondan/review-loop/issues/25)) ([b5bbe00](https://github.com/udondan/review-loop/commit/b5bbe00d9c39e8f1b96d95d5796162fe2810b786))
+
+
+### Bug Fixes
+
+* a closed pull request is never ready ([#40](https://github.com/udondan/review-loop/issues/40)) ([7899e20](https://github.com/udondan/review-loop/commit/7899e20a8a388ca9cf5bce8c0adfc0772eb13e9f))
+* a finding that raises a further problem is no repeat ([#39](https://github.com/udondan/review-loop/issues/39)) ([9f46683](https://github.com/udondan/review-loop/commit/9f46683fc610098fd4a26586c5a0f94dc794e83c))
+* answer a finding once when watch and reject meet on it ([#38](https://github.com/udondan/review-loop/issues/38)) ([0bc6fc0](https://github.com/udondan/review-loop/commit/0bc6fc0fb918127a4f73a90a0d6a9f00ea229dff))
+* read the Sourcery check of linked issues and its review budget ([#23](https://github.com/udondan/review-loop/issues/23)) ([45d40d6](https://github.com/udondan/review-loop/commit/45d40d6b7ee790f811f340c36b39eaa24fa69512))
+
 ## 0.1.0 (2026-12-12)
 
 
