@@ -10,6 +10,12 @@ set -euo pipefail
 repo=$GITHUB_REPOSITORY
 event=${GITHUB_EVENT_PATH:-/dev/null}
 
+# The input names exactly one pull request, with or without a leading #.
+if [[ -n ${PULL_REQUEST:-} && ! $PULL_REQUEST =~ ^#?[0-9]+$ ]]; then
+	echo "::error::The input pull-request must be the number of one pull request."
+	exit 1
+fi
+
 open_pulls() {
 	gh api --paginate "repos/$repo/pulls?state=open" --jq ".[] | $1"
 }

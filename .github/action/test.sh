@@ -72,6 +72,9 @@ check "arguments" '{"pull_request":{"number":7}}' \
 WANT=fail check "failure" '{}' "rlp gate octo/repo#13" PULL_REQUEST=13
 WANT=fail check "not a number" '{}' "" PULL_REQUEST='7; rm -rf /'
 WANT=fail check "an option" '{}' "" PULL_REQUEST=-n
+WANT=fail check "only a #" '{}' "" PULL_REQUEST='#'
+WANT=fail check "two numbers" '{}' "" PULL_REQUEST="7
+8"
 
 # A failed gate fails the run.
 printf '{}' >"$dir/event.json"
