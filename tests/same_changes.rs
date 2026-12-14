@@ -254,7 +254,11 @@ async fn needs_the_changes_of_the_head() {
             .await
             .unwrap();
         let status: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(status["bots"][0]["state"], "waiting", "{text}");
+        // Claude's check on the earlier head doesn't count: only Codex is listed.
+        let bots = status["bots"].as_array().unwrap();
+        assert_eq!(bots.len(), 1, "{text}");
+        assert_eq!(bots[0]["bot"], "codex", "{text}");
+        assert_eq!(bots[0]["state"], "waiting", "{text}");
     }
 }
 
