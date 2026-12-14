@@ -41,7 +41,17 @@ jobs:
 
           # Auto-merge waits for the branch to be up to date with main, and
           # Release Please leaves it behind when new commits don't change the
-          # release notes.
-          gh pr update-branch "$pr" --repo "$GITHUB_REPOSITORY"
+          # release notes. Release Please may push to the branch at the same
+          # moment, which fails the update with "head sha didn't match", so it
+          # tries again after a short wait.
+          for attempt in 1 2 3; do
+            if gh pr update-branch "$pr" --repo "$GITHUB_REPOSITORY"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 15
+          done
           gh pr merge "$pr" --auto --squash --delete-branch --repo "$GITHUB_REPOSITORY"
           echo "Auto-merge enabled on #$pr"
