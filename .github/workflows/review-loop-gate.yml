@@ -44,5 +44,8 @@ jobs:
     steps:
       - uses: udondan/review-loop@v0
         with:
+          # Every pull request waits for Codex. The release pull request and
+          # those of Renovate get the label rlp-waive:codex.
+          bot: codex
           pull-request: ${{ inputs.pull-request }}
           all-open: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.pull-request) }}

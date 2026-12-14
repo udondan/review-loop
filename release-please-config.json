@@ -8,7 +8,7 @@
   "prerelease": false,
   "include-component-in-tag": false,
   "pull-request-title-pattern": "chore: release ${version}",
-  "extra-label": "rlp-waive:codex,rlp-waive:sourcery",
+  "extra-label": "rlp-waive:codex",
   "changelog-sections": [
     { "type": "feat", "section": "Features" },
     { "type": "feature", "section": "Features" },
