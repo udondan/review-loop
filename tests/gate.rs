@@ -466,13 +466,14 @@ async fn leaves_a_newer_status() {
     );
 }
 
-/// The same status isn't written again; an older different one is.
+/// The same status isn't written again, even with another link; an older
+/// different one is.
 #[tokio::test]
 async fn writes_only_changes() {
     let server = serve(Pull {
         statuses: json!([{ "context": CONTEXT, "state": "success",
                            "description": "Every required bot is done",
-                           "target_url": null, "created_at": "2026-12-11T13:00:00Z" }]),
+                           "target_url": "https://example.com/runs/1", "created_at": "2026-12-11T13:00:00Z" }]),
         ..Pull::default()
     })
     .await;

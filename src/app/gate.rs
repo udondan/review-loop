@@ -132,7 +132,13 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
             .max_by_key(|(_, at)| *at);
         match latest {
             Some((_, at)) if at > started => Outcome::Stale,
-            Some((latest, _)) if latest == status => Outcome::Unchanged,
+            // The link differs from run to run; comparing it would write a status
+            // on every run and soon reach GitHub's limit of statuses per commit.
+            Some((latest, _))
+                if latest.state == status.state && latest.description == status.description =>
+            {
+                Outcome::Unchanged
+            }
             _ => {
                 ctx.forge.set_status(ctx.pr, &sha, &status).await?;
                 Outcome::Written
