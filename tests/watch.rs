@@ -211,6 +211,13 @@ async fn reports_a_conflict_once() {
         format!("HEAD {HEAD}\n{BOTS_DONE}CONFLICT\nTIMEOUT\n"),
         "{text}"
     );
+    // It polled more than once, and still reported the conflict once.
+    let requests = server.received_requests().await.unwrap();
+    let polls = requests
+        .iter()
+        .filter(|r| r.url.path() == "/repos/octo/repo/pulls/7")
+        .count();
+    assert!(polls > 1, "{polls}");
 }
 
 #[tokio::test]

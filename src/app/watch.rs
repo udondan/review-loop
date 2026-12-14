@@ -187,9 +187,7 @@ async fn run<F: Forge, L: LlmBackend>(
         if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
-        if expired() {
-            break;
-        }
+        // Past the deadline, the wait is nothing and the loop ends below.
         let wait = deadline.map_or(options.interval, |d| {
             options
                 .interval
