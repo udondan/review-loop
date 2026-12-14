@@ -41,10 +41,42 @@ pub fn threads_page(nodes: &Value, next: Option<&str>) -> Value {
     } } } } })
 }
 
+/// Who changed the comments on the conversation and the reviews, as the
+/// GraphQL API answers: `edited` lists the IDs that someone other than their
+/// author changed last.
+pub async fn serve_editors(server: &MockServer, comments: &[u64], reviews: &[u64]) {
+    for (connection, edited) in [("comments", comments), ("reviews", reviews)] {
+        let nodes: Vec<Value> = edited
+            .iter()
+            .map(|id| {
+                json!({
+                    "databaseId": id,
+                    "author": { "login": "a-bot", "databaseId": 1 },
+                    "editor": { "login": "someone", "databaseId": 2 },
+                })
+            })
+            .collect();
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .and(body_string_contains("query Editors"))
+            .and(body_string_contains("editor { ...actor }"))
+            .and(body_string_contains(format!("{connection}(first")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+                "repository": { "pullRequest": { connection: {
+                    "pageInfo": { "hasNextPage": false, "endCursor": null },
+                    "nodes": nodes,
+                } } }
+            } })))
+            .mount(server)
+            .await;
+    }
+}
+
 /// Serves the review threads, reviews, conversation comments and checks of a
 /// recorded pull request, with `head` as its head.
 pub async fn serve_fixture(server: &MockServer, pr: &str) {
     let (owner, repo, number) = parts(pr);
+    serve_editors(server, &[], &[]).await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("reviewThreads"))

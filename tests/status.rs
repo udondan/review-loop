@@ -3,7 +3,7 @@
 mod common;
 
 use assert_cmd::Command;
-use common::{Setup, threads_page};
+use common::{Setup, serve_editors, threads_page};
 use serde_json::{Value, json};
 use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -86,6 +86,7 @@ async fn mount(
         ))
         .mount(server)
         .await;
+    serve_editors(server, &[], &[]).await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("reviewThreads"))
@@ -498,6 +499,26 @@ async fn fails_if_the_checks_fail() {
 #[tokio::test]
 async fn an_edited_comment_counts_from_its_last_change() {
     let sha = "0123456789012345678901234567890123456789";
+    assert_eq!(
+        status_with_edits(sha, &[]).await,
+        format!("HEAD {sha}\nBOT coderabbit clean {}\n", url(10))
+    );
+}
+
+/// A result that someone else changed last says nothing about the bot, and
+/// the bot has nothing else for the head.
+#[tokio::test]
+async fn a_comment_someone_else_changed_is_no_result() {
+    let sha = "0123456789012345678901234567890123456789";
+    assert_eq!(
+        status_with_edits(sha, &[10, 11]).await,
+        format!("HEAD {sha}\n")
+    );
+}
+
+/// The status of a pull request with a clean result of coderabbit that it
+/// changed later, and a later quota; someone else changed `edited` last.
+async fn status_with_edits(sha: &str, edited: &[u64]) -> String {
     let server = MockServer::start().await;
     for (name, body) in [
         ("pulls/7", json!({ "head": { "sha": sha } })),
@@ -528,19 +549,17 @@ async fn an_edited_comment_counts_from_its_last_change() {
             .mount(&server)
             .await;
     }
+    serve_editors(&server, edited, &[]).await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
         .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(&json!([]), None)))
         .mount(&server)
         .await;
-    let text = Setup::new(&server.uri())
+    Setup::new(&server.uri())
         .run(&["status", "octo/repo#7"])
         .await
-        .unwrap();
-    assert_eq!(
-        text,
-        format!("HEAD {sha}\nBOT coderabbit clean {}\n", url(10))
-    );
+        .unwrap()
 }
 
 /// An app that also comments for other reasons only takes part with a

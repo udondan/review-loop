@@ -17,6 +17,11 @@ pub struct Comment {
     pub id: u64,
     /// The login of the author; `None` for a deleted account.
     pub author: Option<String>,
+    /// The numeric ID of the author's account, where the service tells it.
+    pub author_id: Option<u64>,
+    /// Whether someone other than the author changed its text last. Such a
+    /// comment no longer says what the author wrote.
+    pub edited_by_other: bool,
     pub body: String,
     pub url: String,
     pub created_at: Timestamp,

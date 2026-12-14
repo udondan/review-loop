@@ -4,8 +4,8 @@
 logins = [
   "qodo-code-review[bot]",
   "qodo-free-for-open-source-projects[bot]",
-  "qodo-merge-pro[bot]",
 ]
+ids = [151058649, 189517486]
 
 [issue_comments]
 not_finding = { any = [

@@ -1,5 +1,6 @@
 # Gemini Code Assist. Summaries and quota messages are no findings.
 logins = ["gemini-code-assist[bot]"]
+ids = [176961590]
 
 [issue_comments]
 not_finding = { any = [

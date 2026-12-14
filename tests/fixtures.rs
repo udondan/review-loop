@@ -10,8 +10,8 @@ use std::path::Path;
 use common::serve_fixture;
 use review_loop::bots::{Bots, CommentKind, Place, ReportedIn};
 use review_loop::config::{Config, UserFile};
-use review_loop::forge::Forge;
 use review_loop::forge::github::GitHub;
+use review_loop::forge::{Comment, Forge};
 use review_loop::pr_ref::PrRef;
 use serde::Deserialize;
 use wiremock::MockServer;
@@ -55,21 +55,21 @@ async fn adapters_read_real_comments() {
         let comments = github.issue_comments(&pr).await.unwrap();
 
         let mut seen = BTreeSet::new();
-        let mut identify = |login: Option<&str>| {
-            let bot = login.and_then(|l| bots.identify(l));
+        let mut identify = |comment: &Comment| {
+            let bot = bots.author(comment);
             if let Some((name, _)) = bot {
                 seen.insert(name.to_owned());
             }
             bot
         };
         for thread in &threads {
-            identify(thread.comments[0].author.as_deref());
+            identify(&thread.comments[0]);
         }
         let mut findings = Vec::new();
         let mut parts = BTreeMap::new();
         let mut results = BTreeMap::new();
         for comment in &comments {
-            if let Some((_, spec)) = identify(comment.author.as_deref()) {
+            if let Some((_, spec)) = identify(comment) {
                 if spec.classify_issue_comment(&comment.body) == CommentKind::Finding {
                     findings.push(comment.id);
                 }
@@ -83,7 +83,7 @@ async fn adapters_read_real_comments() {
             }
         }
         for review in &github.reviews(&pr).await.unwrap() {
-            if let Some((_, spec)) = identify(review.author.as_deref()) {
+            if let Some((_, spec)) = identify(review) {
                 let found = spec.parts(Place::Reviews, &review.body);
                 if !found.is_empty() {
                     parts.insert(review.id.to_string(), found.len());
@@ -95,7 +95,7 @@ async fn adapters_read_real_comments() {
         }
         for check in github.checks(&pr, "head").await.unwrap() {
             let report = check.report.unwrap();
-            if let Some((_, spec)) = identify(report.author.as_deref())
+            if let Some((_, spec)) = identify(&report)
                 && let Some(verdict) = spec.verdict(ReportedIn::Checks, &report.body)
             {
                 results.insert(report.id.to_string(), verdict.state.as_str().to_owned());

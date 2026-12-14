@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::threads_page;
+use common::{serve_editors, threads_page};
 use review_loop::forge::github::GitHub;
 use review_loop::forge::{Check, CheckState, Comment, Forge, Pull};
 use review_loop::pr_ref::PrRef;
@@ -89,6 +89,7 @@ async fn reads_every_page_of_comments() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([comment(101)])))
         .mount(&server)
         .await;
+    serve_editors(&server, &[], &[]).await;
     let comments = github.issue_comments(&pr()).await.unwrap();
     assert_eq!(comments.len(), 101);
     assert_eq!(comments[100].id, 101);
@@ -248,6 +249,8 @@ async fn reads_the_checks_of_a_commit() {
         Some(Comment {
             id: 9,
             author: Some("lab[bot]".into()),
+            author_id: None,
+            edited_by_other: false,
             body: "Review\nDone\nNo issues\nfound".into(),
             url: String::new(),
             created_at: at,
@@ -342,6 +345,140 @@ async fn reports_errors() {
         err(github.review_threads(&pr()).await),
         "octo/repo#7 not found"
     );
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/reviews"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("query Editors"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "data": { "repository": null } })),
+        )
+        .mount(&server)
+        .await;
+    assert_eq!(err(github.reviews(&pr()).await), "octo/repo#7 not found");
+}
+
+/// What a query selects to learn who changed a comment last: GitHub only
+/// answers what is asked for.
+const EDITOR: &str = "editor { ...actor }";
+
+/// A page of comments or reviews (`connection`) with their authors and
+/// editors.
+fn edited_page(connection: &str, nodes: &Value, next: Option<&str>) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({ "data": { "repository": {
+        "pullRequest": { connection: {
+            "pageInfo": { "hasNextPage": next.is_some(), "endCursor": next },
+            "nodes": nodes,
+        } }
+    } } }))
+}
+
+#[tokio::test]
+async fn reads_who_changed_comments_and_reviews_last() {
+    let (server, github) = setup().await;
+    let bot = json!({ "login": "a-bot", "databaseId": 1 });
+    let other = json!({ "login": "a-bot", "databaseId": 2 });
+    let first = json!([
+        // Changed by another account with the same login.
+        { "databaseId": 1, "author": bot, "editor": other },
+        // Changed by its author.
+        { "databaseId": 2, "author": bot, "editor": { "login": "renamed", "databaseId": 1 } },
+        // Of a deleted account.
+        { "databaseId": 3, "author": null, "editor": bot },
+        { "databaseId": 4, "author": bot, "editor": null },
+        // Without IDs, the login decides.
+        { "databaseId": 5, "author": { "login": "x[bot]" }, "editor": { "login": "X" } },
+        { "databaseId": 6, "author": { "login": "x[bot]" }, "editor": { "login": "y" } },
+        // Without an ID, it can't be named.
+        { "databaseId": null, "author": bot, "editor": other },
+    ]);
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
+        .and(body_string_contains("query Editors"))
+        .and(body_string_contains("comments(first"))
+        .and(body_partial_json(json!({ "variables": { "after": null } })))
+        .respond_with(edited_page("comments", &first, Some("c1")))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
+        .and(body_string_contains("comments(first"))
+        .and(body_partial_json(json!({ "variables": { "after": "c1" } })))
+        .respond_with(edited_page(
+            "comments",
+            &json!([{ "databaseId": 7, "author": bot, "editor": other }]),
+            None,
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
+        .and(body_string_contains("reviews(first"))
+        .respond_with(edited_page(
+            "reviews",
+            &json!([{ "databaseId": 8, "author": bot, "editor": other }]),
+            None,
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json((1..=7).map(comment).collect::<Vec<_>>()),
+        )
+        .mount(&server)
+        .await;
+    let review = |id: u64| {
+        json!({
+            "id": id, "user": { "login": "a-bot[bot]" }, "body": "b", "state": "COMMENTED",
+            "html_url": format!("https://github.com/octo/repo/pull/7#pullrequestreview-{id}"),
+            "submitted_at": "2026-12-11T12:00:00Z", "commit_id": "abc",
+        })
+    };
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/reviews"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([review(8), review(9)])))
+        .mount(&server)
+        .await;
+    let edited = |comments: Vec<Comment>| {
+        comments
+            .into_iter()
+            .filter(|c| c.edited_by_other)
+            .map(|c| c.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        edited(github.issue_comments(&pr()).await.unwrap()),
+        [1, 3, 6, 7]
+    );
+    assert_eq!(edited(github.reviews(&pr()).await.unwrap()), [8]);
+}
+
+#[tokio::test]
+async fn reads_the_authors_and_editors_of_thread_comments() {
+    let (server, github) = setup().await;
+    let mut edited = thread(1);
+    edited["comments"]["nodes"][0]["author"] = json!({ "login": "a-bot", "databaseId": 1 });
+    edited["comments"]["nodes"][0]["editor"] = json!({ "login": "someone", "databaseId": 2 });
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains(EDITOR))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(threads_page(&json!([edited]), None)),
+        )
+        .mount(&server)
+        .await;
+    let threads = github.review_threads(&pr()).await.unwrap();
+    let comment = &threads[0].comments[0];
+    assert!(comment.edited_by_other);
+    // Only github.com tells IDs that the adapters know.
+    assert_eq!(comment.author_id, None);
 }
 
 #[tokio::test]

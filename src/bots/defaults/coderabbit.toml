@@ -1,6 +1,7 @@
 # CodeRabbit. Walkthrough, skipped reviews and rate limits are no findings.
 # Comments with review comments that didn't fit the review summary are.
 logins = ["coderabbitai[bot]"]
+ids = [136622811]
 
 [issue_comments]
 not_finding = { any = [

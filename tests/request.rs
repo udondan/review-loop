@@ -5,7 +5,7 @@ mod common;
 use std::fs::OpenOptions;
 use std::io::Write;
 
-use common::{Setup, threads_page};
+use common::{Setup, serve_editors, threads_page};
 use serde_json::{Value, json};
 use wiremock::matchers::{body_json, body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -48,6 +48,7 @@ async fn serve(asks: u64) -> MockServer {
         ))
         .mount(&server)
         .await;
+    serve_editors(&server, &[], &[]).await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("reviewThreads"))

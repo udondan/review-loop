@@ -110,7 +110,7 @@ impl Finding {
 
 /// The findings in `comment` by the split rules of its bot, as `place`.
 pub(super) fn parts(bots: Bots<'_>, comment: &Comment, place: Place) -> Vec<Finding> {
-    let Some((_, spec)) = comment.author.as_deref().and_then(|a| bots.identify(a)) else {
+    let Some((_, spec)) = bots.author(comment) else {
         return Vec::new();
     };
     spec.parts(place, &comment.body)

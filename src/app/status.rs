@@ -130,7 +130,7 @@ struct Seen<'a> {
 impl<'a> Seen<'a> {
     /// The bot that wrote `comment`, with its name.
     fn bot(&self, comment: &Comment) -> Option<(&'a str, &'a BotSpec)> {
-        self.bots.identify(comment.author.as_deref()?)
+        self.bots.author(comment)
     }
 
     /// The track of a bot that took part.
@@ -243,11 +243,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
         if !thread.resolved {
             open_threads.push(OpenThread {
                 id: first.id,
-                bot: first
-                    .author
-                    .as_deref()
-                    .and_then(|a| seen.bots.identify(a))
-                    .map(|(name, _)| name.to_owned()),
+                bot: seen.bots.author(first).map(|(name, _)| name.to_owned()),
                 author: first.author.clone(),
                 path: thread.path.clone(),
                 line: thread.line,

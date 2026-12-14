@@ -4,7 +4,7 @@ mod common;
 
 use std::fs;
 
-use common::{Setup, fixture, serve_fixture, threads_page};
+use common::{Setup, fixture, serve_editors, serve_fixture, threads_page};
 use review_loop::store::Kind;
 use serde_json::{Value, json};
 use wiremock::matchers::{body_partial_json, body_string_contains, method, path};
@@ -23,6 +23,7 @@ fn comment(id: u64, login: &str, body: &str) -> Value {
 /// Thread 1 is open, thread 2 resolved, and comment 3 is on the
 /// conversation.
 async fn serve(server: &MockServer) {
+    serve_editors(server, &[], &[]).await;
     let threads = json!([
         { "id": "T1", "isResolved": false, "path": "src/lib.rs", "line": 4, "originalLine": 3,
           "comments": { "nodes": [
@@ -248,8 +249,10 @@ async fn records_without_writing() {
         .unwrap()
         .into_iter()
         .filter(|r| {
+            // Reads go to GraphQL as queries; every other POST writes.
             r.method.as_str() == "POST"
-                && !String::from_utf8_lossy(&r.body).contains("reviewThreads")
+                && (r.url.path() != "/graphql"
+                    || String::from_utf8_lossy(&r.body).contains("mutation"))
         })
         .count();
     assert_eq!(writes, 0);

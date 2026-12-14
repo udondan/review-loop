@@ -1,5 +1,6 @@
 # Greptile. The summary comment is no finding.
 logins = ["greptile-apps[bot]"]
+ids = [165735046]
 
 [issue_comments]
 not_finding = { any = [

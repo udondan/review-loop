@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Setup, threads_page};
+use common::{Setup, serve_editors, threads_page};
 use review_loop::cli::NotReady;
 use review_loop::pr_ref::PrRef;
 use review_loop::store::{Entry, Kind, Source, VERSION};
@@ -81,6 +81,7 @@ async fn serve(server: &MockServer, pull: Pull) {
         ))
         .mount(server)
         .await;
+    serve_editors(server, &[], &[]).await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("reviewThreads"))

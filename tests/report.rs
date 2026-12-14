@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Setup, threads_page};
+use common::{Setup, serve_editors, threads_page};
 use review_loop::pr_ref::PrRef;
 use review_loop::store::{Entry, Kind, Source, VERSION};
 use serde_json::{Value, json};
@@ -44,6 +44,7 @@ fn entry(id: &str, kind: Kind, same_as: Option<&str>, rule: Option<&str>) -> Ent
 
 async fn serve(pull: Value) -> MockServer {
     let server = MockServer::start().await;
+    serve_editors(&server, &[], &[]).await;
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(pull))

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use common::{Setup, threads_page};
+use common::{Setup, serve_editors, threads_page};
 use review_loop::matcher::{
     Candidate, CommandBackend, FindingText, LlmBackend, MatchRequest, MatchResponse,
 };
@@ -86,6 +86,7 @@ fn entry(id: &str, kind: Kind, finding: &str, reason: &str, same_as: Option<&str
 /// as 100) and 20.2 (new); the review 21 holds none.
 async fn start(llm: &str) -> (MockServer, Setup) {
     let server = MockServer::start().await;
+    serve_editors(&server, &[], &[]).await;
     let setup = Setup::new(&server.uri());
     let config = setup.dir.path().join("config.toml");
     let text = fs::read_to_string(&config).unwrap();

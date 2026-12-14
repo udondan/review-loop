@@ -278,7 +278,7 @@ key by key:
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
    set `bots` and `replies`, and of a bot neither `enabled`, `logins`,
-   `outcome`, `took_part`, `ready` nor `request`. So a repository can't
+   `ids`, `outcome`, `took_part`, `ready` nor `request`. So a repository can't
    choose the command that prints your token, what `request` writes, or when
    `ready` counts a bot as done.
 
@@ -338,6 +338,10 @@ enabled = false
 
 [bots.my-reviewer]
 logins = ["my-reviewer[bot]"]
+# On github.com: the numeric account IDs (`gh api users/my-reviewer%5Bbot%5D
+# --jq .id`). With them, a person whose login looks like the bot's doesn't
+# count as the bot. Elsewhere, and without them, the login decides.
+ids = [123456789]
 # Only for an app that also comments for other reasons: the comments and
 # reviews that show that it reviews the pull request. Default: all.
 took_part = { body_regex = "<!-- my-review -->" }
@@ -364,6 +368,7 @@ item = '(?m)^- `(?P<path>[^`:]+):(?P<line>\d+)` (?P<text>.+)$'
 # text with the name, the title and the summary on one line each. A result
 # with `fallback = true` only counts while the bot has no other `clean` or
 # `findings` for the head.
+# A comment or review that someone else changed last is not the bot's.
 [[bots.my-reviewer.outcome]]
 in = "issue_comments"
 when = { body_regex = "No issues found" }

@@ -170,7 +170,7 @@ pub(super) async fn to_check<F: Forge>(
         }
         return Ok(findings);
     }
-    let bot = |c: &Comment| c.author.as_deref().and_then(|a| bots.identify(a));
+    let bot = |c: &Comment| bots.author(c);
     let mut findings: Vec<Finding> = threads
         .into_iter()
         .filter(|t| !t.resolved && t.comments.first().is_some_and(|c| bot(c).is_some()))
