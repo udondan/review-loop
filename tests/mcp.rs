@@ -282,6 +282,7 @@ async fn reads_a_pull_request() {
     )
     .await;
     assert_eq!(merge["outcome"], "not_ready", "{merge}");
+    assert_eq!(merge["readiness"]["open_threads"][0]["id"], 1, "{merge}");
     let merge = success(&client, "rlp_merge", json!({ "pr": PR, "dry_run": true })).await;
     assert_eq!(merge["outcome"], "not_ready", "{merge}");
     let message = failure(&client, "rlp_merge", json!({ "pr": PR, "method": "x" })).await;
