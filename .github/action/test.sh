@@ -21,21 +21,22 @@ jq -r "$filter" <<<'[{"number":4,"head":{"sha":"aaa"}},{"number":5,"head":{"sha"
 EOF
 chmod +x "$dir/bin/rlp" "$dir/bin/gh"
 export PATH="$dir/bin:$PATH" GITHUB_REPOSITORY=octo/repo
+unset GITHUB_EVENT_NAME
 
 failures=0
 # check <name> <event JSON> <expected output> [VAR=value...]
 check() {
-  local name=$1 event=$2 expected=$3
-  shift 3
-  printf '%s' "$event" >"$dir/event.json"
-  local actual
-  actual=$(env GITHUB_EVENT_PATH="$dir/event.json" "$@" bash "$here/gate.sh" 2>&1 | grep -v '^::' || true)
-  if [[ $actual != "$expected" ]]; then
-    printf 'FAIL %s\nexpected:\n%s\nactual:\n%s\n' "$name" "$expected" "$actual"
-    failures=$((failures + 1))
-  else
-    echo "ok   $name"
-  fi
+	local name=$1 event=$2 expected=$3
+	shift 3
+	printf '%s' "$event" >"$dir/event.json"
+	local actual
+	actual=$(env GITHUB_EVENT_PATH="$dir/event.json" "$@" bash "$here/gate.sh" 2>&1 | grep -v '^::' || true)
+	if [[ $actual != "$expected" ]]; then
+		printf 'FAIL %s\nexpected:\n%s\nactual:\n%s\n' "$name" "$expected" "$actual"
+		failures=$((failures + 1))
+	else
+		echo "ok   $name"
+	fi
 }
 
 repo='{"url":"https://api.github.com/repos/octo/repo"}'
@@ -44,32 +45,32 @@ other='{"url":"https://api.github.com/repos/someone/repo"}'
 check "pull request" '{"pull_request":{"number":7}}' "rlp gate octo/repo#7"
 check "comment on a pull request" '{"issue":{"number":8,"pull_request":{}}}' "rlp gate octo/repo#8"
 check "comment on an issue" '{"issue":{"number":9}}' \
-  "No pull request to check for this event."
+	"No pull request to check for this event."
 check "check run" "{\"check_run\":{\"head_sha\":\"aaa\",\"pull_requests\":[{\"number\":3,\"base\":{\"repo\":$repo}},{\"number\":2,\"base\":{\"repo\":$other}}]}}" \
-  "rlp gate octo/repo#3"
+	"rlp gate octo/repo#3"
 check "check run of a fork" '{"check_run":{"head_sha":"bbb","pull_requests":[]}}' \
-  "rlp gate octo/repo#5
+	"rlp gate octo/repo#5
 rlp gate octo/repo#6"
 check "workflow run of a fork" '{"workflow_run":{"head_sha":"aaa","pull_requests":[]}}' \
-  "rlp gate octo/repo#4"
+	"rlp gate octo/repo#4"
 check "schedule" '{}' "rlp gate octo/repo#4
 rlp gate octo/repo#5
 rlp gate octo/repo#6" ALL_OPEN=true
 check "input" '{"pull_request":{"number":7}}' "rlp gate octo/repo#12" PULL_REQUEST='#12'
 check "arguments" '{"pull_request":{"number":7}}' \
-  "rlp gate octo/repo#7 --bot codex,sourcery --waive cubic --clean-streak codex=2 --clean-streak sourcery=1 --context ready --target-url https://example.com --dry-run" \
-  BOT=codex,sourcery WAIVE=cubic CLEAN_STREAK='codex=2, sourcery=1' CONTEXT=ready \
-  TARGET_URL=https://example.com DRY_RUN=true
+	"rlp gate octo/repo#7 --bot codex,sourcery --waive cubic --clean-streak codex=2 --clean-streak sourcery=1 --context ready --target-url https://example.com --dry-run" \
+	BOT=codex,sourcery WAIVE=cubic CLEAN_STREAK='codex=2, sourcery=1' CONTEXT=ready \
+	TARGET_URL=https://example.com DRY_RUN=true
 check "failure" '{}' "rlp gate octo/repo#13" PULL_REQUEST=13
 check "not a number" '{}' "" PULL_REQUEST='7; rm -rf /'
 
 # A failed gate fails the run.
 printf '{}' >"$dir/event.json"
 if GITHUB_EVENT_PATH="$dir/event.json" PULL_REQUEST=13 bash "$here/gate.sh" >/dev/null 2>&1; then
-  echo "FAIL a failed gate fails the run"
-  failures=$((failures + 1))
+	echo "FAIL a failed gate fails the run"
+	failures=$((failures + 1))
 else
-  echo "ok   a failed gate fails the run"
+	echo "ok   a failed gate fails the run"
 fi
 
 exit "$failures"

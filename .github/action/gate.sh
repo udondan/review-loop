@@ -11,34 +11,34 @@ repo=$GITHUB_REPOSITORY
 event=${GITHUB_EVENT_PATH:-/dev/null}
 
 open_pulls() {
-  gh api --paginate "repos/$repo/pulls?state=open" --jq ".[] | $1"
+	gh api --paginate "repos/$repo/pulls?state=open" --jq ".[] | $1"
 }
 
 numbers() {
-  if [[ -n ${PULL_REQUEST:-} ]]; then
-    echo "${PULL_REQUEST#\#}"
-    return
-  fi
-  if [[ ${ALL_OPEN:-false} == true ]]; then
-    open_pulls .number
-    return
-  fi
-  local named
-  named=$(jq -r --arg repo "$repo" '
+	if [[ -n ${PULL_REQUEST:-} ]]; then
+		echo "${PULL_REQUEST#\#}"
+		return
+	fi
+	if [[ ${ALL_OPEN:-false} == true ]]; then
+		open_pulls .number
+		return
+	fi
+	local named
+	named=$(jq -r --arg repo "$repo" '
     (.pull_request.number // empty),
     (if .issue.pull_request then .issue.number else empty end),
     ((.check_run // .check_suite // .workflow_run // {}).pull_requests // []
       | .[] | select(.base.repo.url | endswith("/repos/" + $repo)) | .number)
   ' "$event")
-  if [[ -n $named ]]; then
-    echo "$named"
-    return
-  fi
-  local sha
-  sha=$(jq -r '(.check_run // .check_suite // .workflow_run // {}).head_sha // empty' "$event")
-  if [[ -n $sha ]]; then
-    open_pulls "select(.head.sha == \"$sha\") | .number"
-  fi
+	if [[ -n $named ]]; then
+		echo "$named"
+		return
+	fi
+	local sha
+	sha=$(jq -r '(.check_run // .check_suite // .workflow_run // {}).head_sha // empty' "$event")
+	if [[ -n $sha ]]; then
+		open_pulls "select(.head.sha == \"$sha\") | .number"
+	fi
 }
 
 args=()
@@ -46,7 +46,7 @@ args=()
 [[ -n ${WAIVE:-} ]] && args+=(--waive "$WAIVE")
 streaks=${CLEAN_STREAK:-}
 for streak in ${streaks//,/ }; do
-  args+=(--clean-streak "$streak")
+	args+=(--clean-streak "$streak")
 done
 [[ -n ${CONTEXT:-} ]] && args+=(--context "$CONTEXT")
 [[ -n ${TARGET_URL:-} ]] && args+=(--target-url "$TARGET_URL")
@@ -56,21 +56,21 @@ done
 # the bash 3.2 of macOS.
 pulls=$(numbers | sort -nu)
 if [[ -z $pulls ]]; then
-  echo "No pull request to check for this ${GITHUB_EVENT_NAME:-event}."
-  exit 0
+	echo "No pull request to check for this ${GITHUB_EVENT_NAME:-event}."
+	exit 0
 fi
 failed=0
 for number in $pulls; do
-  if [[ ! $number =~ ^[0-9]+$ ]]; then
-    echo "::error::'$number' is not the number of a pull request."
-    failed=1
-    continue
-  fi
-  echo "::group::$repo#$number"
-  if ! rlp gate "$repo#$number" ${args[@]+"${args[@]}"}; then
-    echo "::error::The gate of #$number failed."
-    failed=1
-  fi
-  echo "::endgroup::"
+	if [[ ! $number =~ ^[0-9]+$ ]]; then
+		echo "::error::'$number' is not the number of a pull request."
+		failed=1
+		continue
+	fi
+	echo "::group::$repo#$number"
+	if ! rlp gate "$repo#$number" ${args[@]+"${args[@]}"}; then
+		echo "::error::The gate of #$number failed."
+		failed=1
+	fi
+	echo "::endgroup::"
 done
 exit "$failed"

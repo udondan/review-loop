@@ -14,31 +14,31 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 fingerprint=7B25F508D9CE8CD038695AC2F111A9BDD62F384A
 
 releases() {
-  gh api --paginate "repos/$ACTION_REPOSITORY/releases" \
-    --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+	gh api --paginate "repos/$ACTION_REPOSITORY/releases" \
+		--jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
 }
 
 version=${VERSION:-}
 if [[ -z $version ]]; then
-  version=$(releases | head -n 1)
+	version=$(releases | head -n 1)
 elif [[ $version =~ ^v[0-9]+$ ]]; then
-  version=$(releases | grep -E "^$version\.[0-9]+\.[0-9]+$" | head -n 1 || true)
+	version=$(releases | grep -E "^$version\.[0-9]+\.[0-9]+$" | head -n 1 || true)
 fi
 if [[ ! $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "::error::No release of $ACTION_REPOSITORY matches '${VERSION:-latest}'."
-  exit 1
+	echo "::error::No release of $ACTION_REPOSITORY matches '${VERSION:-latest}'."
+	exit 1
 fi
 
 case "${RUNNER_OS:-$(uname -s)}-${RUNNER_ARCH:-$(uname -m)}" in
-  Linux-X64 | Linux-x86_64) target=x86_64-unknown-linux-musl ;;
-  Linux-ARM64 | Linux-aarch64) target=aarch64-unknown-linux-musl ;;
-  macOS-X64 | Darwin-x86_64) target=x86_64-apple-darwin ;;
-  macOS-ARM64 | Darwin-arm64) target=aarch64-apple-darwin ;;
-  Windows-X64) target=x86_64-pc-windows-msvc ;;
-  *)
-    echo "::error::There is no rlp binary for ${RUNNER_OS:-}-${RUNNER_ARCH:-}."
-    exit 1
-    ;;
+Linux-X64 | Linux-x86_64) target=x86_64-unknown-linux-musl ;;
+Linux-ARM64 | Linux-aarch64) target=aarch64-unknown-linux-musl ;;
+macOS-X64 | Darwin-x86_64) target=x86_64-apple-darwin ;;
+macOS-ARM64 | Darwin-arm64) target=aarch64-apple-darwin ;;
+Windows-X64) target=x86_64-pc-windows-msvc ;;
+*)
+	echo "::error::There is no rlp binary for ${RUNNER_OS:-}-${RUNNER_ARCH:-}."
+	exit 1
+	;;
 esac
 extension=tar.gz
 [[ $target == *windows* ]] && extension=zip
@@ -48,41 +48,42 @@ dir=$(mktemp -d)
 cd "$dir"
 url="https://github.com/$ACTION_REPOSITORY/releases/download/$version"
 for file in "$archive" SHA256SUMS.txt SHA256SUMS.txt.asc; do
-  curl --fail --location --silent --show-error --retry 3 --output "$file" "$url/$file"
+	curl --fail --location --silent --show-error --retry 3 --output "$file" "$url/$file"
 done
 
 # Only the release key is in this keyring, and the signature must come from
 # its primary key or one of its subkeys.
 export GNUPGHOME="$dir/gnupg"
-mkdir -m 700 "$GNUPGHOME"
+mkdir "$GNUPGHOME"
+chmod 700 "$GNUPGHOME" 2>/dev/null || true # not on Windows
 gpg --batch --quiet --import "$here/signing-key.asc"
 status=$(gpg --batch --status-fd 1 --verify SHA256SUMS.txt.asc SHA256SUMS.txt 2>/dev/null || true)
 if ! grep -Eq "^\[GNUPG:\] VALIDSIG .* $fingerprint\$" <<<"$status"; then
-  echo "::error::The signature of SHA256SUMS.txt of $version is not valid."
-  exit 1
+	echo "::error::The signature of SHA256SUMS.txt of $version is not valid."
+	exit 1
 fi
 
 expected=$(awk -v name="$archive" '$2 == name { print $1 }' SHA256SUMS.txt)
 if command -v sha256sum >/dev/null; then
-  actual=$(sha256sum "$archive")
+	actual=$(sha256sum "$archive")
 else
-  actual=$(shasum -a 256 "$archive")
+	actual=$(shasum -a 256 "$archive")
 fi
 if [[ -z $expected || ${actual%% *} != "$expected" ]]; then
-  echo "::error::The checksum of $archive does not match SHA256SUMS.txt of $version."
-  exit 1
+	echo "::error::The checksum of $archive does not match SHA256SUMS.txt of $version."
+	exit 1
 fi
 
 mkdir bin
 if [[ $extension == zip ]]; then
-  7z x -bd -obin "$archive" rlp.exe >/dev/null
+	7z x -bd -obin "$archive" rlp.exe >/dev/null
 else
-  tar -xzf "$archive" -C bin rlp
+	tar -xzf "$archive" -C bin rlp
 fi
 "$dir/bin/rlp" --version
 bin=$dir/bin
 # GITHUB_PATH takes Windows paths on Windows.
 if command -v cygpath >/dev/null; then
-  bin=$(cygpath --windows "$bin")
+	bin=$(cygpath --windows "$bin")
 fi
 echo "$bin" >>"${GITHUB_PATH:-/dev/null}"
