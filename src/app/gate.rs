@@ -223,6 +223,9 @@ fn verdict(readiness: &Readiness, number: u64, twins: &[OpenPull]) -> (CheckStat
         1 => parts.push("1 open thread".to_owned()),
         n => parts.push(format!("{n} open threads")),
     }
+    if readiness.conflict {
+        parts.push("Merge conflict".to_owned());
+    }
     (CheckState::Pending, parts.join("; "))
 }
 

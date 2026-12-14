@@ -450,6 +450,8 @@ struct PullRequest {
     #[serde(default)]
     merged: bool,
     merge_commit_sha: Option<String>,
+    /// Null while GitHub has not computed it yet.
+    mergeable: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -658,6 +660,7 @@ impl Forge for GitHub {
                 .map(|r| r.login)
                 .collect(),
             open: pull.state.as_deref() != Some("closed"),
+            conflict: pull.mergeable == Some(false),
             url: pull.html_url,
             merged: pull.merge_commit_sha.filter(|_| pull.merged),
         })

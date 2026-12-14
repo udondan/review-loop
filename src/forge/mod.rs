@@ -55,6 +55,9 @@ pub struct Pull {
     pub reviewers: Vec<String>,
     /// Whether it is open: not closed or merged.
     pub open: bool,
+    /// Whether it conflicts with its base. False while the forge has not
+    /// computed it yet.
+    pub conflict: bool,
     /// Its web page.
     pub url: Option<String>,
     /// The commit it was merged with, if it was merged.

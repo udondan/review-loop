@@ -160,10 +160,12 @@ label on the pull request.
 `ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting|waived <state>
 <passes>/<needed> <url>` for every required bot, the `OPEN` lines of
 `status`, `CHECK <state> <name> <url>` for every check run or commit status
-of the head that is `pending` or a `failure`, and finally `READY` or
-`NOT_READY`. A pull request is ready when every required bot has at least
-`needed` results of `clean` or `findings` for the head and no open thread,
-no review thread is open and every check passed. The required bots are the
+of the head that is `pending` or a `failure`, `CONFLICT` if the pull request
+conflicts with its base branch, and finally `READY` or `NOT_READY`. A pull
+request is ready when every required bot has at least `needed` results of
+`clean` or `findings` for the head and no open thread, no review thread is
+open, every check passed and it has no conflict. While GitHub has not
+computed yet whether it conflicts, `ready` counts it as without conflict. The required bots are the
 ones given with `--bot`, or else every bot that took part, whose results
 `rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
 changes that. Without a required bot, a pull request is never ready.
@@ -184,7 +186,8 @@ finding of a bot, `REPEAT` and `RULE` (or, with `--dry-run`, `WOULD_REPEAT`
 and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or
 `WOULD_REQUEST` like `request`, the `BOT` and `CHECK` lines of `ready` when
 they change (a check that passes again shows as `success`), `THREAD`, like
-`OPEN`, for a review thread a person opened, `WARNING` when the language
+`OPEN`, for a review thread a person opened, `CONFLICT` when the pull
+request comes to conflict with its base branch, `WARNING` when the language
 model failed, and `ERROR` when a poll failed. It ends with `READY` (exit code
 0), `DECLINED <bot> <url>` when a required bot that is not waived declined
 the head, `CLOSED` when the pull request was closed or merged, or `TIMEOUT`
@@ -205,7 +208,7 @@ each.
 `gate` sets a commit status of the head, so that branch protection can
 require it: `success` when the pull request is ready, `failure` when a
 required bot that is not waived declined the head, and `pending` otherwise,
-with what it waits for as the description. It prints the lines of `ready`,
+with what it waits for, or `Merge conflict`, as the description. It prints the lines of `ready`,
 then `GATE <state> <outcome> <context> <description>`, and exits with 0
 whether the pull request is ready or not. Each run is short and never waits,
 so run it again on every event that can change the result. It differs from

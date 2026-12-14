@@ -412,7 +412,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Tells whether a pull request is ready to merge: every required bot is done with the head commit, no review thread is open and every check passed. Only reads. Returns ready, and per bot, open thread and failed check what it waits for.",
+        description = "Tells whether a pull request is ready to merge: every required bot is done with the head commit, no review thread is open, every check passed and it has no conflict with its base branch. Only reads. Returns ready, conflict, and per bot, open thread and failed check what it waits for.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn rlp_ready(&self, Parameters(query): Parameters<ReadyQuery>) -> CallToolResult {
@@ -425,7 +425,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads and checks. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
+        description = "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads, checks and a conflict with the base branch. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

@@ -713,6 +713,9 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
     for check in &readiness.checks {
         writeln!(out, "{}", check_line(check))?;
     }
+    if readiness.conflict {
+        writeln!(out, "CONFLICT")?;
+    }
     let verdict = if readiness.ready {
         "READY"
     } else {
@@ -771,6 +774,7 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
         Event::Declined { bot, url } => {
             one_line(&format!("DECLINED {bot} {}", url.as_deref().unwrap_or("-")))
         }
+        Event::Conflict => "CONFLICT".to_owned(),
         Event::Ready => "READY".to_owned(),
         Event::Closed => "CLOSED".to_owned(),
         Event::Timeout => "TIMEOUT".to_owned(),
