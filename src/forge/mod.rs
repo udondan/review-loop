@@ -175,6 +175,19 @@ pub trait Forge {
     /// The latest check runs and commit statuses of the commit `sha`; fails
     /// with `Forbidden` if the token may not read them.
     fn checks(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<Check>>>;
+    /// What the commit `sha` changes compared with its merge base with the
+    /// branch `base`, in a form where shifted line numbers make no
+    /// difference: two commits with equal changes give the same text.
+    /// `None` if that can't be told, for example because the changes are
+    /// too large or the commit is gone.
+    fn changes(
+        &self,
+        pr: &PrRef,
+        base: &str,
+        sha: &str,
+    ) -> impl Future<Output = Result<Option<String>>>;
+    /// The earlier heads of the pull request that force pushes replaced.
+    fn earlier_heads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<String>>>;
     /// Every review thread of the pull request.
     fn review_threads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Thread>>>;
     /// Every comment on the conversation of the pull request.

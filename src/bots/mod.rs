@@ -83,6 +83,12 @@ pub struct Ready {
     /// What a review the bot declined for the head means.
     #[serde(default)]
     pub on_declined: OnDeclined,
+    /// Whether a result for an earlier commit of the pull request counts for
+    /// the head when both change the same, each compared with its merge
+    /// base with the base branch, apart from shifted line numbers; for
+    /// example after a rebase without conflicts.
+    #[serde(default = "enabled")]
+    pub same_changes: bool,
 }
 
 impl Default for Ready {
@@ -91,6 +97,7 @@ impl Default for Ready {
             required: None,
             clean_streak: one(),
             on_declined: OnDeclined::default(),
+            same_changes: true,
         }
     }
 }

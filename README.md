@@ -188,6 +188,19 @@ the pull request (`ready.waive_label`) waive a bot: the pull request no
 longer waits for it, and `report` lists the waivers of labels. A bot with
 `ready.on_declined = "skip"` is not required once it declined the head.
 
+A rebase onto the base branch gives the pull request a new head, but often
+the same changes. A result of a bot for an earlier commit of the pull
+request counts for the head if both change the same, each compared with its
+merge base with the base branch, apart from shifted line numbers: `ready`
+does not wait for the bot again, and `request` does not ask it. This covers
+results that name their commit and the checks of heads that a force push
+replaced. If the changes differ, for example after a conflict was resolved,
+or if GitHub can't compare them in full, the bot has to review the head
+again. With `--json`, `commit` names the earlier commit whose result counts.
+A bot does not see how the unchanged changes work with the new commits of
+the base branch, so keep the tests as required checks.
+`ready.same_changes = false` turns this off for a bot.
+
 `watch` polls the pull request every `--interval` seconds (default
 `watch.interval_secs`, 60) and prints a line for each change: `HEAD <sha>`
 at the start and after a push, `FINDING <id> <path:line> <url>` for a new
@@ -562,11 +575,14 @@ comment = "@my-reviewer review"
 # When `ready` waits for the bot. required: true or false; default: see
 # above. clean_streak: how many results for the head it needs (default 1).
 # on_declined: block (default) keeps the pull request from being ready when
-# the bot declined the head; skip leaves the bot out then.
+# the bot declined the head; skip leaves the bot out then. same_changes: a
+# result for an earlier commit that changes the same counts for the head
+# (default true).
 [bots.my-reviewer.ready]
 required = true
 clean_streak = 1
 on_declined = "block"
+same_changes = true
 ```
 
 The built-in bots are defined in
