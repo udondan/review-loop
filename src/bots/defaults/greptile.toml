@@ -21,6 +21,11 @@ in = "checks"
 when = { body_regex = '^Greptile Review\n(?s:.*)\b[1-9]\d* comments? added' }
 state = "findings"
 
+# The check run while a review is under way.
+[[working]]
+in = "checks"
+when = { body_regex = '^Greptile Review\n(?s:.*)\bGreptile Review is in progress' }
+
 # How `rlp request` asks for a review.
 [request]
 mode = "comment"

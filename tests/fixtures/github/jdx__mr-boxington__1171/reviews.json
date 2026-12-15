@@ -1,0 +1,98 @@
+[
+  {
+    "id": 6333942753,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51719180\",\"correlationId\":\"8aa39e8d-5fe9-43b4-88d6-fac5e20e42aa\",\"headSha\":\"6f719e47a061207f81076c6bbc9a9d45e3c3c289\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "6f719e47a061207f81076c6bbc9a9d45e3c3c289",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6333942753",
+    "submitted_at": "2026-12-14T15:42:42Z"
+  },
+  {
+    "id": 6334771819,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51735134\",\"correlationId\":\"d53fd0d2-fad8-4149-b425-a861f039dc8b\",\"headSha\":\"bec2274be839fe1537e11b375ba4e8e60ee146bc\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "bec2274be839fe1537e11b375ba4e8e60ee146bc",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6334771819",
+    "submitted_at": "2026-12-14T16:25:56Z"
+  },
+  {
+    "id": 6335519977,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51750565\",\"correlationId\":\"cb19572a-c23a-4444-975b-fa2db4d3c13d\",\"headSha\":\"fc1c93cba881800c341eb671696e7ea0edd41bf2\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "fc1c93cba881800c341eb671696e7ea0edd41bf2",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6335519977",
+    "submitted_at": "2026-12-14T17:05:49Z"
+  },
+  {
+    "id": 6335725935,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51754597\",\"correlationId\":\"fc66f6db-5146-4a0d-96c4-7302de50136c\",\"headSha\":\"e1979448b4dd01dc568fa68b94076047cc41ab5e\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "e1979448b4dd01dc568fa68b94076047cc41ab5e",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6335725935",
+    "submitted_at": "2026-12-14T17:16:34Z"
+  },
+  {
+    "id": 6335779053,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51755557\",\"correlationId\":\"0009f6f7-726b-4972-b7e5-9aaa7da60d43\",\"headSha\":\"a9244d78f408348de8e0ca397f8b0ee11b85ae8f\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "a9244d78f408348de8e0ca397f8b0ee11b85ae8f",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6335779053",
+    "submitted_at": "2026-12-14T17:19:24Z"
+  },
+  {
+    "id": 6336568634,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51773108\",\"correlationId\":\"3ada9469-953b-45fa-86fa-c2f9cc2b100b\",\"headSha\":\"f88886cc657814ab56bf63864687b97f7afed162\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "f88886cc657814ab56bf63864687b97f7afed162",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6336568634",
+    "submitted_at": "2026-12-14T18:03:04Z"
+  },
+  {
+    "id": 6340325840,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51871967\",\"correlationId\":\"493ed5cc-b88f-49ac-93d6-37531e1aab7c\",\"headSha\":\"b969445c2f383203b29025e0009155edcc61b38a\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "b969445c2f383203b29025e0009155edcc61b38a",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6340325840",
+    "submitted_at": "2026-12-14T21:56:06Z"
+  },
+  {
+    "id": 6340392355,
+    "user": {
+      "login": "greptile-apps[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- greptile-auto-approve {\"codeReviewId\":\"51873707\",\"correlationId\":\"0d88d66a-ed30-40cb-b75c-07ff5d5d3b85\",\"headSha\":\"c8f4c5ccce163848a79ca0fe70e07547af46a0db\"} -->",
+    "state": "DISMISSED",
+    "commit_id": "c8f4c5ccce163848a79ca0fe70e07547af46a0db",
+    "html_url": "https://github.com/jdx/mr-boxington/pull/1171#pullrequestreview-6340392355",
+    "submitted_at": "2026-12-14T22:00:51Z"
+  }
+]
