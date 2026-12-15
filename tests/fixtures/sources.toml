@@ -37,7 +37,7 @@ results = { "148063635915" = "declined", "6238538142" = "findings" }
 pr = "edwardtfn/NSPanel-Easy#933"
 bots = ["coderabbit"]
 purpose = "review skipped"
-results = { "148063635915" = "declined", "6238495324" = "clean" }
+results = { "147444848299" = "declined", "6238495324" = "clean" }
 
 [[pr]]
 pr = "udondan/cdk-athena#92"
@@ -149,7 +149,7 @@ results = { "150561793261" = "clean", "7647613652" = "clean" }
 pr = "stablyai/orca#65260"
 bots = ["coderabbit"]
 purpose = "a review with findings and its check"
-results = { "150561793261" = "clean", "6311769992" = "findings", "7647620307" = "clean" }
+results = { "150562176728" = "clean", "6311769992" = "findings", "7647620307" = "clean" }
 
 [[pr]]
 pr = "aegra/aegra#814"
@@ -185,13 +185,13 @@ results = { "150559405216" = "findings", "6308322973" = "quota" }
 pr = "ReviewStage/vespin#12868"
 bots = ["qodo"]
 purpose = "a review without findings"
-results = { "150543975888" = "declined", "7426155857" = "clean" }
+results = { "150543975888" = "declined", "7426108472" = "quota", "7426155857" = "clean" }
 
 [[pr]]
 pr = "EffortlessMetrics/perl-lsp-swarm#19725"
 bots = ["cubic"]
 purpose = "checks: a clean review"
-results = { "150495961282" = "clean", "150495976620" = "quota", "7644577054" = "quota" }
+results = { "150495961282" = "clean", "150495976620" = "quota", "7644577054" = "quota", "7644578342" = "quota" }
 
 [[pr]]
 pr = "ShubhamTiwari909/zentauri-ui#216"
@@ -209,13 +209,13 @@ results = { "6214208523" = "findings", "6268664003" = "findings", "6308901469" =
 pr = "edwardtfn/NSPanel-Easy#906"
 bots = ["sourcery"]
 purpose = "the check of linked issues, and a used up review budget"
-results = { "148063635915" = "declined", "6177367197" = "findings", "6183603349" = "findings", "6186804186" = "findings", "7390186657" = "quota" }
+results = { "6177367197" = "findings", "6183603349" = "findings", "6186804186" = "findings", "7390186657" = "quota" }
 
 [[pr]]
 pr = "combsmith/.github#1378"
 bots = ["graphite"]
 purpose = "threads over several rounds"
-results = { "129498451978" = "quota", "129498716404" = "findings", "5646564410" = "findings", "5656429976" = "findings", "5674174293" = "findings", "5674214991" = "findings", "5674354430" = "findings", "5686465883" = "findings", "5686512324" = "findings", "5686631737" = "findings", "5703892125" = "findings", "6537806895" = "quota", "6545914970" = "quota", "6560001513" = "quota", "6563774379" = "quota", "6571078437" = "quota", "6585546003" = "quota", "6591445622" = "quota", "6785372209" = "quota" }
+results = { "129498451978" = "quota", "129498716404" = "findings", "5646564410" = "findings", "5656429976" = "findings", "5674174293" = "findings", "5674214991" = "findings", "5674354430" = "findings", "5686465883" = "findings", "5686512324" = "findings", "5686631737" = "findings", "5703892125" = "findings", "6406366766" = "quota", "6537806895" = "quota", "6545914970" = "quota", "6560001513" = "quota", "6563774379" = "quota", "6571078437" = "quota", "6585546003" = "quota", "6591445622" = "quota", "6785372209" = "quota" }
 
 [[pr]]
 pr = "Genesis-Embodied-AI/quadrants#842"
@@ -234,6 +234,12 @@ pr = "udondan/anton#225"
 bots = ["sourcery"]
 purpose = "a review skipped because the trial has too few reviewed lines left"
 results = { "6346171831" = "findings", "6346181066" = "findings", "6346220972" = "findings", "7726867550" = "quota" }
+
+[[pr]]
+pr = "udondan/review-loop#49"
+bots = ["coderabbit", "codex", "sourcery"]
+purpose = "the summary comment and the check when the review limit is reached"
+results = { "152379686231" = "quota", "7727305731" = "quota", "7727309150" = "quota", "7727353503" = "clean", "7728575352" = "quota" }
 
 [[pr]]
 pr = "udondan/review-loop#52"
