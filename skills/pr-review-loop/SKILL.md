@@ -46,6 +46,7 @@ after each change; call it again until `end` is `ready`, `declined` or
    | `THREAD <id> …` | A person opened a review thread. Ask the user how to handle it, or fix or reject it like a finding; resolve it in the end, since an open thread keeps the pull request from being ready. |
    | `CHECK failure <name> <url>` | Read the log of the check and fix the cause. |
    | `CONFLICT` | The pull request conflicts with its base branch, and GitHub may run no checks until that is gone. Update the branch from its base, resolve the conflict and push. |
+   | `BEHIND` | The base branch wants pull requests up to date before merging, and this one is behind it. Update the branch from its base and push; do it right away, so the bots review the new head while you wait. |
    | `REPEAT …`, `RULE …` | Nothing: `rlp` answered and resolved the finding. |
    | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED` | Nothing; they show progress. |
    | `WARNING …`, `ERROR …` | Note it; `rlp` goes on. Look into it if it keeps coming. |
@@ -102,7 +103,8 @@ the reason with `--reason`.
 - `rlp ready owner/repo#123 --bot codex,sourcery` tells without merging. It
   prints `READY` and exits with 0 only if the pull request is open, every
   required bot is done with the head, no review thread is open, every check
-  passed and there is no conflict with the base branch.
+  passed, there is no conflict with the base branch and it is not behind a
+  base branch that wants it up to date.
 - `rlp report owner/repo#123` lists every finding and how it was handled.
   Its `OPEN` lines are findings of bots that nobody answered yet, such as a
   finding in a comment on the conversation, which doesn't keep the pull

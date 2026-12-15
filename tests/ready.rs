@@ -260,6 +260,7 @@ async fn follows_the_configuration() {
             "open_threads": [],
             "checks": [],
             "conflict": false,
+            "behind": false,
             "closed": false,
         })
     );
@@ -451,4 +452,85 @@ async fn waits_for_the_active_bots() {
         format!("{err:#}"),
         "ready.bots of the user configuration: unknown bot codex"
     );
+}
+
+/// Serves the rules and the protection of the base branch, `main`, and how
+/// far the head is behind it.
+async fn serve_base(server: &MockServer, rules: ResponseTemplate, protection: ResponseTemplate) {
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/rules/branches/main"))
+        .respond_with(rules)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/repos/octo/repo/branches/main/protection/required_status_checks",
+        ))
+        .respond_with(protection)
+        .mount(server)
+        .await;
+}
+
+fn strict_rules() -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!([
+        { "type": "deletion" },
+        { "type": "required_status_checks",
+          "parameters": { "strict_required_status_checks_policy": true } },
+    ]))
+}
+
+fn forbidden() -> ResponseTemplate {
+    ResponseTemplate::new(403).set_body_json(json!({ "message": "Must have admin rights" }))
+}
+
+async fn serve_distance(server: &MockServer, behind_by: u64) {
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/repo/compare/main...{HEAD}")))
+        .and(query_param("per_page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "behind_by": behind_by })))
+        .mount(server)
+        .await;
+}
+
+/// A base that wants branches up to date blocks a pull request behind it.
+#[tokio::test]
+async fn not_ready_when_behind_its_base() {
+    let server = serve(Pull::default()).await;
+    serve_base(&server, strict_rules(), forbidden()).await;
+    serve_distance(&server, 2).await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(text.ends_with("BEHIND\nNOT_READY\n"), "{text}");
+}
+
+/// The protection of the base can want it too; a head up to date is ready.
+#[tokio::test]
+async fn ready_when_up_to_date_with_its_base() {
+    let server = serve(Pull::default()).await;
+    let rules = ResponseTemplate::new(200).set_body_json(json!([{ "type": "deletion" }]));
+    let protection = ResponseTemplate::new(200).set_body_json(json!({ "strict": true }));
+    serve_base(&server, rules, protection).await;
+    serve_distance(&server, 0).await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    assert!(text.ends_with("\nREADY\n"), "{text}");
+}
+
+/// Where the token may not read the rules, nothing is behind; where
+/// GitHub fails, so does `ready`.
+#[tokio::test]
+async fn behind_only_where_the_rules_can_be_read() {
+    let server = serve(Pull::default()).await;
+    serve_base(&server, forbidden(), forbidden()).await;
+    serve_distance(&server, 2).await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    assert!(text.ends_with("\nREADY\n"), "{text}");
+
+    let server = serve(Pull::default()).await;
+    serve_base(&server, ResponseTemplate::new(500), forbidden()).await;
+    let setup = Setup::new(&server.uri());
+    let err = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
+    assert!(err.to_string().contains("rules of main"), "{err}");
 }

@@ -132,7 +132,8 @@ pub enum Command {
     },
     /// Check whether a pull request is ready to merge: it is open, every
     /// required bot is done with its head, no review thread is open, every
-    /// check passed and it has no conflict. Exits with 1 if it is not.
+    /// check passed, it has no conflict and it is not behind a base branch
+    /// that wants it up to date. Exits with 1 if it is not.
     Ready(ReadyArgs),
     /// Merge a pull request if it is ready, and only the head that was
     /// found ready. Prints the lines of `ready`, then `MERGED`, `WOULD_MERGE`
@@ -735,11 +736,13 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
     for check in &readiness.checks {
         writeln!(out, "{}", check_line(check))?;
     }
-    if readiness.conflict {
-        writeln!(out, "CONFLICT")?;
-    }
-    if readiness.closed {
-        writeln!(out, "CLOSED")?;
+    let flags = [
+        (readiness.conflict, "CONFLICT"),
+        (readiness.behind, "BEHIND"),
+        (readiness.closed, "CLOSED"),
+    ];
+    for (_, word) in flags.iter().filter(|(set, _)| *set) {
+        writeln!(out, "{word}")?;
     }
     let verdict = if readiness.ready {
         "READY"
@@ -800,6 +803,7 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
             one_line(&format!("DECLINED {bot} {}", url.as_deref().unwrap_or("-")))
         }
         Event::Conflict => "CONFLICT".to_owned(),
+        Event::Behind => "BEHIND".to_owned(),
         Event::Ready => "READY".to_owned(),
         Event::Closed => "CLOSED".to_owned(),
         Event::Timeout => "TIMEOUT".to_owned(),

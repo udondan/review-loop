@@ -197,6 +197,17 @@ async fn trusted_labels<F: Forge>(ctx: &Ctx<'_, F>, labels: &[String]) -> Result
     Ok(trusted)
 }
 
+/// What blocks the merge on the side of the base branch, if anything.
+fn blocked(readiness: &Readiness) -> Option<&'static str> {
+    if readiness.conflict {
+        Some("Merge conflict")
+    } else if readiness.behind {
+        Some("Behind its base branch")
+    } else {
+        None
+    }
+}
+
 /// The state of the status and what it says.
 fn verdict(readiness: &Readiness, number: u64, twins: &[OpenPull]) -> (CheckState, String) {
     let declined: Vec<&str> = readiness
@@ -224,9 +235,10 @@ fn verdict(readiness: &Readiness, number: u64, twins: &[OpenPull]) -> (CheckStat
         let text = format!("Declined to review: {}", declined.join(", "));
         return (CheckState::Failure, text);
     }
-    // A conflict blocks the merge whatever else is still open.
-    if readiness.conflict {
-        return (CheckState::Pending, "Merge conflict".to_owned());
+    // A conflict or a base it lags behind blocks the merge whatever else is
+    // still open.
+    if let Some(text) = blocked(readiness) {
+        return (CheckState::Pending, text.to_owned());
     }
     if readiness.ready {
         return (CheckState::Success, "Every required bot is done".to_owned());

@@ -85,6 +85,9 @@ pub enum Event {
     },
     /// The pull request came to conflict with its base branch.
     Conflict,
+    /// The base branch moved on, and wants the pull request to be up to
+    /// date before a merge.
+    Behind,
     Ready,
     Closed,
     Timeout,
@@ -122,6 +125,8 @@ pub struct Seen {
     threads: BTreeSet<u64>,
     /// Whether the pull request conflicts with its base.
     conflict: bool,
+    /// Whether it must be brought up to date with its base.
+    behind: bool,
     /// The checks that did not pass, by name and link: several can have
     /// the same name.
     checks: BTreeMap<(String, Option<String>), Check>,
@@ -266,6 +271,10 @@ async fn poll<F: Forge, L: LlmBackend>(
         emit(&Event::Conflict)?;
     }
     seen.conflict = readiness.conflict;
+    if readiness.behind && !seen.behind {
+        emit(&Event::Behind)?;
+    }
+    seen.behind = readiness.behind;
     if !declined.is_empty() {
         for event in &declined {
             emit(event)?;

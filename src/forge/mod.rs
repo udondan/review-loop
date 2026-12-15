@@ -256,6 +256,11 @@ pub trait Forge {
         sha: &str,
         status: &CommitStatus,
     ) -> impl Future<Output = Result<()>>;
+    /// Whether the commit `sha` lacks commits of the branch `base` that must
+    /// be merged in first: the rules or protection of `base` want branches
+    /// to be up to date before a merge. False where the token may not read
+    /// them.
+    fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> impl Future<Output = Result<bool>>;
     /// The merge methods the repository of the pull request allows, in the
     /// order of [`MergeMethod::ALL`].
     fn merge_methods(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<MergeMethod>>>;

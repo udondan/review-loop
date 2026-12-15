@@ -467,7 +467,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Tells whether a pull request is ready to merge: it is open, every required bot is done with the head commit, no review thread is open, every check passed and it has no conflict with its base branch. Only reads. Returns ready, conflict, closed, and per bot, open thread and failed check what it waits for.",
+        description = "Tells whether a pull request is ready to merge: it is open, every required bot is done with the head commit, no review thread is open, every check passed, it has no conflict with its base branch and is not behind a base that wants it up to date. Only reads. Returns ready, conflict, behind, closed, and per bot, open thread and failed check what it waits for.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn rlp_ready(&self, Parameters(query): Parameters<ReadyQuery>) -> CallToolResult {
@@ -510,7 +510,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads, checks and a conflict with the base branch. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
+        description = "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads, checks, a conflict with the base branch and falling behind it. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
