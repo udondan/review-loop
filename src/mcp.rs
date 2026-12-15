@@ -597,14 +597,18 @@ impl Server {
                 Some(BotsScope::Global) => Scope::Global,
                 None => app::bots::default_scope(&config),
             });
+            let mut changes = Vec::new();
             if query.reset {
-                app::bots::change(&config, Change::Reset, scope)?;
+                changes.push(Change::Reset);
             }
             if !query.on.is_empty() {
-                app::bots::change(&config, Change::On(&query.on), scope)?;
+                changes.push(Change::On(&query.on));
             }
             if !query.off.is_empty() {
-                app::bots::change(&config, Change::Off(&query.off), scope)?;
+                changes.push(Change::Off(&query.off));
+            }
+            if !changes.is_empty() {
+                app::bots::change(&config, &changes, scope)?;
             }
             app::bots::list(&config, pr.as_ref())
         })

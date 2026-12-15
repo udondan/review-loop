@@ -454,6 +454,16 @@ async fn switches_the_bots() {
     let list = success(&client, "rlp_bots", json!({ "reset": true })).await;
     assert_eq!(list["source"], "user", "{list}");
     assert_eq!(active(&list), ["codex"], "{list}");
+    // A rejected request changes nothing.
+    let message = failure(
+        &client,
+        "rlp_bots",
+        json!({ "reset": true, "on": ["nobody"], "scope": "global" }),
+    )
+    .await;
+    assert_eq!(message, "unknown bot nobody");
+    let list = success(&client, "rlp_bots", json!({})).await;
+    assert_eq!(active(&list), ["codex"], "{list}");
 
     let message = failure(&client, "rlp_bots", json!({ "pr": "nonsense" })).await;
     assert!(message.contains("nonsense"), "{message}");

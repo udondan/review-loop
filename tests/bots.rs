@@ -37,7 +37,10 @@ fn checkout(setup: &Setup, remote: &str) -> PathBuf {
     fs::create_dir(&git).unwrap();
     fs::write(
         git.join("config"),
-        format!("[core]\n\tbare = false\n[remote \"origin\"]\n\turl = {remote}\n"),
+        format!(
+            "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = {remote}\n\
+             [submodule \"child\"]\n\turl = https://github.com/octo/other.git\n"
+        ),
     )
     .unwrap();
     git.join("review-loop.toml")
@@ -136,7 +139,7 @@ async fn switches_the_bots_of_the_checkout() {
     );
     let text = setup.run(&["bots", "octo/repo#7"]).await.unwrap();
     assert!(text.starts_with("SOURCE local "), "{text}");
-    // It does not count for another repository.
+    // It does not count for another repository, not even for a submodule.
     let text = setup.run(&["bots", "octo/other#7"]).await.unwrap();
     assert!(text.starts_with("SOURCE user "), "{text}");
     setup.run(&["bots", "reset", "--local"]).await.unwrap();
@@ -175,4 +178,35 @@ async fn rejects_bad_changes() {
             .await
             .is_err()
     );
+}
+
+/// A saved name of a bot that was disabled since fails the list like
+/// `ready`, and `bots off` still removes it. A bot that reviews every push by
+/// itself can't be asked.
+#[tokio::test]
+async fn handles_a_disabled_and_an_automatic_bot() {
+    let setup = setup();
+    setup.configure("bots.solo = { logins = [\"solo[bot]\"], request = { mode = \"auto\" } }\n");
+    setup
+        .run(&["bots", "on", "codex", "sourcery"])
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_str(&setup.run(&["--json", "bots"]).await.unwrap()).unwrap();
+    let solo = json["bots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|bot| bot["bot"] == "solo")
+        .unwrap();
+    assert_eq!(solo["can_request"], false, "{json}");
+    let file = user_file(&setup);
+    let config = fs::read_to_string(&file).unwrap();
+    fs::write(&file, format!("bots.sourcery.enabled = false\n{config}")).unwrap();
+    assert_eq!(
+        err(&setup, &["bots"]).await,
+        "ready.bots of the user configuration: unknown bot sourcery"
+    );
+    let text = setup.run(&["bots", "off", "sourcery"]).await.unwrap();
+    assert!(text.contains("\nON codex\n"), "{text}");
+    assert!(!text.contains("sourcery"), "{text}");
 }

@@ -81,7 +81,7 @@ pub fn execute(args: &BotsArgs, config: &Config, json: bool, out: &mut dyn Write
         Some(BotsCommand::Reset { to }) => Some((Change::Reset, to)),
     };
     if let Some((change, to)) = change {
-        bots::change(config, change, to.scope())?;
+        bots::change(config, &[change], to.scope())?;
     }
     print(&bots::list(config, args.pr.as_ref())?, json, out)
 }

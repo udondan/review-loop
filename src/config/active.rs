@@ -170,10 +170,18 @@ fn has_remote(dir: &Path, pr: &PrRef) -> bool {
     let Ok(text) = fs::read_to_string(dir.join("config")) else {
         return false;
     };
+    // Only the `url` of a `[remote "..."]` section names a remote; a
+    // submodule has one too.
+    let mut in_remote = false;
     text.lines()
         .filter_map(|line| {
+            let line = line.trim();
+            if line.starts_with('[') {
+                in_remote = line.starts_with("[remote ");
+                return None;
+            }
             let (key, value) = line.split_once('=')?;
-            (key.trim() == "url").then(|| value.trim())
+            (in_remote && key.trim() == "url").then(|| value.trim())
         })
         .filter_map(repository)
         .any(|(owner, repo)| {
