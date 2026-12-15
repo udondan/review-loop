@@ -48,6 +48,7 @@ pub struct Config {
     pub llm: LlmConfig,
     pub replies: Replies,
     pub watch: WatchConfig,
+    pub request: RequestConfig,
     pub ready: ReadyConfig,
     pub merge: MergeConfig,
     pub bots: BTreeMap<String, BotSpec>,
@@ -91,6 +92,15 @@ pub struct WatchConfig {
     pub interval_secs: u64,
     /// Whether to ask the bots for a review of each head.
     pub request: bool,
+}
+
+/// How the bots are asked for a review.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequestConfig {
+    /// The seconds after which a bot that was asked with a comment and has
+    /// no result for the head yet is asked again. 0: never again.
+    pub retry_secs: u64,
 }
 
 /// How `rlp merge` works.

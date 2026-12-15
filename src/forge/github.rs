@@ -256,6 +256,15 @@ impl GitHub {
 }
 
 /// Sends `request`.
+/// `result`, or `None` if the token may not read it.
+fn readable<T>(result: Result<T>) -> Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(err) if err.is::<Forbidden>() => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
 async fn reach(request: RequestBuilder, what: &str) -> Result<Response> {
     request
         .send()
@@ -468,6 +477,33 @@ struct ForcePush {
 #[derive(Deserialize)]
 struct Comparison {
     files: Vec<ComparedFile>,
+}
+
+/// How far a commit is behind a branch.
+#[derive(Deserialize)]
+struct Distance {
+    behind_by: u64,
+}
+
+/// A rule of a branch, from a ruleset.
+#[derive(Deserialize)]
+struct BranchRule {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    parameters: Option<RuleParameters>,
+}
+
+#[derive(Deserialize)]
+struct RuleParameters {
+    #[serde(default)]
+    strict_required_status_checks_policy: bool,
+}
+
+/// The required checks of a branch protection.
+#[derive(Deserialize)]
+struct RequiredChecks {
+    strict: bool,
 }
 
 #[derive(Deserialize)]
@@ -855,6 +891,38 @@ impl Forge for GitHub {
             .expect("not poisoned")
             .insert(key, changes.clone());
         Ok(changes)
+    }
+
+    async fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> Result<bool> {
+        let repo = format!("repos/{}/{}", pr.owner(), pr.repo());
+        let what = format!("read the rules of {base}");
+        let strict_rule = |rules: Vec<BranchRule>| {
+            rules.iter().any(|r| {
+                r.kind == "required_status_checks"
+                    && r.parameters
+                        .as_ref()
+                        .is_some_and(|p| p.strict_required_status_checks_policy)
+            })
+        };
+        // A branch has far fewer rules than fit on a page.
+        let path = format!("{repo}/rules/branches/{base}?per_page=100");
+        let rules = self.get_optional::<Vec<BranchRule>>(&path, &what).await;
+        let mut strict = readable(rules)?.flatten().is_some_and(strict_rule);
+        if !strict {
+            // Reading the protection of a branch needs admin rights.
+            let what = format!("read the protection of {base}");
+            let path = format!("{repo}/branches/{base}/protection/required_status_checks");
+            let checks = self.get_optional::<RequiredChecks>(&path, &what).await;
+            strict = readable(checks)?.flatten().is_some_and(|c| c.strict);
+        }
+        if !strict {
+            return Ok(false);
+        }
+        let what = format!("compare {sha} with {base}");
+        // Only how far: the commits it lists are left out.
+        let path = format!("{repo}/compare/{base}...{sha}?per_page=1");
+        let distance = self.get_optional::<Distance>(&path, &what).await?;
+        Ok(distance.is_some_and(|d| d.behind_by > 0))
     }
 
     async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {

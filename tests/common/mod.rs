@@ -11,7 +11,9 @@ use review_loop::cli::{self, Cli, Env};
 use review_loop::store::Store;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use wiremock::matchers::{body_partial_json, body_string_contains, method, path, query_param};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, method, path, path_regex, query_param,
+};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 pub fn fixture_dir(pr: &str) -> PathBuf {
@@ -173,4 +175,23 @@ impl Setup {
         let config = fs::read_to_string(&file).unwrap();
         fs::write(file, config + text).unwrap();
     }
+}
+
+/// Serves a base `main` that wants branches up to date, and a head two
+/// commits behind it.
+pub async fn serve_behind(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/rules/branches/main"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            { "type": "required_status_checks",
+              "parameters": { "strict_required_status_checks_policy": true } },
+        ])))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(r"^/repos/octo/repo/compare/main\.\.\.[^/]+$"))
+        .and(query_param("per_page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "behind_by": 2 })))
+        .mount(server)
+        .await;
 }
