@@ -10,24 +10,40 @@ const EVERY_MS = 60_000
 
 const view = atom(
   { plugin: 'review-loop', key: 'view' } as const,
-  { pr: null, list: null, error: null } as View,
-  { shape: 'view-1' },
+  { pr: null, named: null, list: null, error: null, failed: null } as View,
+  { shape: 'view-2' },
 )
 
-// A pull request as rlp takes it: owner/repo#123, github:owner/repo#123 or
-// its URL. Each is turned into owner/repo#123.
-const REF = /(?:github:)?([\w.-]+\/[\w.-]+)#(\d+)/
-const URL = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/
+// A pull request as rlp takes it: its URL, owner/repo#123 or
+// github:owner/repo#123. Each is turned into owner/repo#123.
+const PR =
+  /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)|(?:github:)?([\w.-]+\/[\w.-]+)#(\d+)/
 
 export function prOf(text: string): string | null {
-  const found = text.match(URL) ?? text.match(REF)
+  const found = text.match(PR)
+  if (!found) return null
 
-  return found ? `${found[1]}#${found[2]}` : null
+  return found[1] ? `${found[1]}#${found[2]}` : `${found[3]}#${found[4]}`
 }
 
-// Whether a shell command runs rlp: as a word at the start or after a pipe,
+// A call of rlp in a shell command: as a word at the start or after a pipe,
 // `&&`, `;` or a path.
-const RLP = /(?:^|[\s;&|(/])rlp\s/
+const RLP = /(?:^|[\s;&|(/])rlp\s/g
+
+// The pull request the last call of rlp in a shell command names, leaving
+// out quoted text such as a reason: null if it names none, undefined if it
+// runs no rlp.
+export function commandPr(command: string): string | null | undefined {
+  const calls = [...command.matchAll(RLP)]
+  const last = calls.at(-1)
+  if (last === undefined) return undefined
+  const call = command
+    .slice(last.index + last[0].indexOf('rlp'))
+    .split(/&&|\|\||[;|\n]/)[0]
+    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '')
+
+  return prOf(call)
+}
 
 async function rlp($: EngineInterface, argv: string[]) {
   return $.process.run(['rlp', ...argv], { timeoutMs: 60_000 })
@@ -39,8 +55,14 @@ function failure(stderr: string, fallback: string): string {
   return line ? line : fallback
 }
 
+// Each refresh has a number; only the latest one saves what it read, so a
+// slow one can't bring back an older pull request.
+let latest = 0
+
 async function refresh($: EngineInterface): Promise<void> {
-  let { pr } = await read($, view)
+  const mine = ++latest
+  const { named } = await read($, view)
+  let pr = named
   if (pr === null) {
     const found = await $.process
       .run(['gh', 'pr', 'view', '--json', 'url', '--jq', '.url'])
@@ -54,31 +76,39 @@ async function refresh($: EngineInterface): Promise<void> {
     stdout: '',
     stderr: String(error),
   }))
+  if (mine !== latest) return
   if (ran.exitCode === 0) {
     const list = JSON.parse(ran.stdout) as BotList
-    await update($, view, () => ({ pr, list, error: null }))
+    await update($, view, old => ({ ...old, pr, list, error: null }))
   } else {
     const error = failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
-    await update($, view, old => ({ pr, list: old.list, error }))
+    await update($, view, old => ({ ...old, pr, error }))
   }
 }
 
-async function toggle($: EngineInterface, bot: Bot): Promise<void> {
-  const verb = bot.active === 'on' ? 'off' : 'on'
-  const ran = await rlp($, ['bots', verb, bot.bot])
+// Runs a switch; its failure stays shown until a switch succeeds.
+async function write($: EngineInterface, argv: string[], done: string): Promise<void> {
+  const ran = await rlp($, ['bots', ...argv])
   if (ran.exitCode === 0) {
-    $.ui.toast(`${bot.bot} ${verb}`)
+    $.ui.toast(done)
+    await update($, view, old => ({ ...old, failed: null }))
   } else {
-    const error = failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
-    await update($, view, old => ({ ...old, error }))
+    const failed = failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
+    await update($, view, old => ({ ...old, failed }))
   }
   await refresh($)
+}
+
+// The choice of this checkout only counts for its own repository, so a bot
+// of another pull request is switched in the user configuration.
+async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void> {
+  const verb = bot.active === 'on' ? 'off' : 'on'
+  const scope = list.source === 'local' ? '--local' : '--global'
+  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`)
 }
 
 async function reset($: EngineInterface): Promise<void> {
-  const ran = await rlp($, ['bots', 'reset', '--local'])
-  if (ran.exitCode === 0) $.ui.toast('local bot choice removed')
-  await refresh($)
+  await write($, ['reset', '--local'], 'local bot choice removed')
 }
 
 // One line per bot: whether it is on, its state, how many of its reviews
@@ -130,16 +160,15 @@ export const register: Register = on => {
   // changed what the pane shows.
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
-    let text: string | null = null
-    if (e.tool === 'Bash' && RLP.test(e.command)) {
-      text = e.command
+    let named: string | null | undefined
+    if (e.tool === 'Bash') {
+      named = commandPr(e.command)
     } else if (e.tool.startsWith('mcp__') && /rlp_/.test(e.tool)) {
       const pr = (e as { pr?: unknown }).pr
-      text = typeof pr === 'string' ? pr : null
+      named = typeof pr === 'string' ? prOf(pr) : null
     }
-    if (text !== null) {
-      const pr = prOf(text)
-      if (pr !== null) await update($, view, old => ({ ...old, pr }))
+    if (named !== undefined) {
+      if (named !== null) await update($, view, old => ({ ...old, named }))
       await refresh($)
     }
 
@@ -148,7 +177,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    const { pr, list, error } = await read($, view)
+    const { pr, list, error, failed } = await read($, view)
 
     return (
       <Box flexDirection="column">
@@ -159,13 +188,14 @@ export const register: Register = on => {
             key={bot.bot}
             label={row(bot)}
             dimColor={bot.active === 'off'}
-            onPress={() => toggle($, bot)}
+            onPress={() => toggle($, bot, list)}
           />
         ))}
         {list?.source === 'local' && (
           <Button key="reset" label="Forget the local choice" onPress={() => reset($)} />
         )}
         {list?.warning !== undefined && <Text dimColor>{list.warning}</Text>}
+        {failed !== null && <Text dimColor>{failed}</Text>}
         {error !== null && <Text dimColor>{error}</Text>}
       </Box>
     )

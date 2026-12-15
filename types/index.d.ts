@@ -28,11 +28,16 @@ export type BotList = {
   warning?: string
 }
 
-/** What the pane shows: the pull request, the last list and the last error. */
+/**
+ * What the pane shows: the pull request, the one the last call of rlp named,
+ * the last list, why it could not be read, and why the last switch failed.
+ */
 export type View = {
   pr: string | null
+  named: string | null
   list: BotList | null
   error: string | null
+  failed: string | null
 }
 
 declare module 'claude-code' {
