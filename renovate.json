@@ -1,6 +1,5 @@
 {
   "extends": ["github>udondan/renovate-config"],
-  "addLabels": ["rlp-waive:codex"],
   "customManagers": [
     {
       "customType": "regex",

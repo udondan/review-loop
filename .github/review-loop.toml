@@ -1,0 +1,6 @@
+# Read by the review-loop gate from the base branch.
+
+[ready]
+# Pull requests of Renovate and the release pull request wait for no bot.
+waive_authors = ["renovate[bot]"]
+waive_branches = ["release-please--branches--main--components--review-loop"]
