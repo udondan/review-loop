@@ -577,7 +577,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Lists the enabled bots and whether each is active: on (asked and waited for), off, or auto when none is chosen (counts if it takes part). With on, off or reset it first changes which bots are active, in the file of the checkout or in your configuration. Without pr it reads the checkout.",
+        description = "Lists the enabled bots and whether each is active: on (asked and waited for), off, or auto when none is chosen (counts if it takes part). With pr it also reads how each bot that is active or took part reviewed it: its state for the head, its reviews by result (one per reviewed commit, pending while it owes the head one) and its findings (total, open). With on, off or reset it first changes which bots are active, in the file of the checkout or in your configuration. Without pr it reads the checkout.",
         // Switching a bot off lets ready and merge pass without it, so a
         // client asks before it lets the tool change anything.
         annotations(
@@ -589,7 +589,7 @@ impl Server {
     async fn rlp_bots(&self, Parameters(query): Parameters<BotsQuery>) -> CallToolResult {
         respond(async {
             let pr = query.pr.as_deref().map(parse_pr).transpose()?;
-            let config = load_config(self.config.as_deref(), &self.env)?;
+            let (config, store) = self.setup()?;
             // One file for every change: a reset may remove the local file,
             // which would turn the default for the next change.
             let scope = Some(match query.scope {
@@ -610,7 +610,12 @@ impl Server {
             if !changes.is_empty() {
                 app::bots::change(&config, &changes, scope)?;
             }
-            app::bots::list(&config, pr.as_ref())
+            let mut list = app::bots::list(&config, pr.as_ref())?;
+            if let Some(pr) = &pr {
+                let forge = github(&self.env, &config).await?;
+                app::bots::review(&ctx(&forge, &store, &config, pr), &mut list).await?;
+            }
+            Ok(list)
         })
         .await
     }

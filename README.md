@@ -342,6 +342,20 @@ rlp bots reset --local
 The files are read again on every poll, so a running `rlp watch` follows a
 change. With `--json`, `rlp bots` prints one JSON object.
 
+With a pull request, `rlp bots` also shows how each bot that is active or
+took part reviewed it:
+
+```text
+ON codex clean passed 3/4 pending 0 findings 13 open 2
+ON greptile waiting passed 2/2 pending 1 findings 4 open 0
+```
+
+That is its state for the head, the reviews that came to `clean` or
+`findings` out of all reviews with a result (one per reviewed commit, the
+others ran into a quota, an error or declined), whether it still owes the
+head a review, and its findings: all of them and those neither fixed nor
+rejected. The JSON has each review result on its own.
+
 ## Merge gate as a GitHub Action
 
 The action runs `rlp gate` in GitHub Actions, so branch protection can

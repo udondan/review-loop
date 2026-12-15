@@ -5,7 +5,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Lists the enabled bots and whether each is active: on (asked and waited for), off, or auto when none is chosen (counts if it takes part). With on, off or reset it first changes which bots are active, in the file of the checkout or in your configuration. Without pr it reads the checkout.",
+    "description": "Lists the enabled bots and whether each is active: on (asked and waited for), off, or auto when none is chosen (counts if it takes part). With pr it also reads how each bot that is active or took part reviewed it: its state for the head, its reviews by result (one per reviewed commit, pending while it owes the head one) and its findings (total, open). With on, off or reset it first changes which bots are active, in the file of the checkout or in your configuration. Without pr it reads the checkout.",
     "inputSchema": {
       "$defs": {
         "BotsScope": {

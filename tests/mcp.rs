@@ -107,6 +107,14 @@ async fn serve(server: &MockServer, state: &str, threads: &Value) {
         .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(threads, None)))
         .mount(server)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("checkSuites"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "commits": { "nodes": [] } } }
+        } })))
+        .mount(server)
+        .await;
     let codex = json!({ "id": 12, "user": { "login": "chatgpt-codex-connector[bot]" },
         "body": "Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `abc123d`",
         "html_url": "https://github.com/octo/repo/pull/7#c12",
@@ -425,6 +433,15 @@ async fn switches_the_bots() {
 
     let list = success(&client, "rlp_bots", json!({ "pr": PR })).await;
     assert_eq!(list["source"], "default", "{list}");
+    // With a pull request, how each bot reviewed it.
+    let codex = &list["bots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|bot| bot["bot"] == "codex")
+        .unwrap()["review"];
+    assert_eq!(codex["state"], "clean", "{list}");
+    assert_eq!(codex["rounds"]["clean"], 1, "{list}");
     let list = success(
         &client,
         "rlp_bots",

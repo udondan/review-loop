@@ -5,9 +5,11 @@ use std::io::Write;
 use anyhow::Result;
 use clap::{Args, Subcommand};
 
+use super::Env;
 use crate::app::bots::{self, BotList, Change, Scope};
 use crate::config::Config;
 use crate::pr_ref::PrRef;
+use crate::store::Store;
 
 /// The arguments of `bots`.
 #[derive(Debug, Args)]
@@ -17,7 +19,8 @@ pub struct BotsArgs {
     pub command: Option<BotsCommand>,
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     /// The local file counts only if a remote of the checkout is its
-    /// repository. Default: the checkout.
+    /// repository. With it, each bot that is active or took part also shows
+    /// how it reviewed the pull request. Default: the checkout.
     pub pr: Option<PrRef>,
 }
 
@@ -72,8 +75,15 @@ impl Target {
     }
 }
 
-/// Runs `args` and prints the bots and whether each is active.
-pub fn execute(args: &BotsArgs, config: &Config, json: bool, out: &mut dyn Write) -> Result<()> {
+/// Runs `args` and prints the bots and whether each is active, and, with a
+/// pull request, how each reviewed it.
+pub async fn execute(
+    args: &BotsArgs,
+    env: &Env,
+    (config, store): (&Config, &Store),
+    json: bool,
+    out: &mut (dyn Write + Send),
+) -> Result<()> {
     let change = match &args.command {
         None => None,
         Some(BotsCommand::On { bots, to }) => Some((Change::On(bots), to)),
@@ -83,10 +93,15 @@ pub fn execute(args: &BotsArgs, config: &Config, json: bool, out: &mut dyn Write
     if let Some((change, to)) = change {
         bots::change(config, &[change], to.scope())?;
     }
-    print(&bots::list(config, args.pr.as_ref())?, json, out)
+    let mut list = bots::list(config, args.pr.as_ref())?;
+    if let Some(pr) = &args.pr {
+        let forge = super::github(env, config).await?;
+        bots::review(&super::ctx(&forge, store, config, pr), &mut list).await?;
+    }
+    print(&list, json, out)
 }
 
-fn print(list: &BotList, json: bool, out: &mut dyn Write) -> Result<()> {
+fn print(list: &BotList, json: bool, out: &mut (dyn Write + Send)) -> Result<()> {
     if json {
         writeln!(out, "{}", serde_json::to_string(list)?)?;
         return Ok(());
@@ -96,7 +111,19 @@ fn print(list: &BotList, json: bool, out: &mut dyn Write) -> Result<()> {
         None => writeln!(out, "SOURCE {}", list.source.as_str())?,
     }
     for bot in &list.bots {
-        writeln!(out, "{} {}", bot.active.as_str(), bot.bot)?;
+        let review = bot.review.as_ref().map_or_else(String::new, |review| {
+            let rounds = &review.rounds;
+            format!(
+                " {} passed {}/{} pending {} findings {} open {}",
+                review.state.as_str(),
+                rounds.passed(),
+                rounds.done(),
+                rounds.pending,
+                review.findings.total,
+                review.findings.open
+            )
+        });
+        writeln!(out, "{} {}{review}", bot.active.as_str(), bot.bot)?;
     }
     Ok(())
 }

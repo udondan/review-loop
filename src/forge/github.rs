@@ -66,6 +66,22 @@ fragment actor on Actor { login ... on Bot { databaseId } ... on User { database
 
 /// The commits that force pushes to the head branch of a pull request
 /// replaced.
+const COMMIT_CHECKS_QUERY: &str = "
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      commits(last: 100) {
+        nodes { commit { oid checkSuites(first: 20) { nodes {
+          app { slug }
+          checkRuns(first: 20) { nodes {
+            databaseId name status conclusion url completedAt title summary
+          } }
+        } } } }
+      }
+    }
+  }
+}";
+
 const FORCE_PUSHES_QUERY: &str = "
 query($owner: String!, $repo: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
@@ -456,6 +472,98 @@ struct EditedNode {
 #[derive(Deserialize)]
 struct Oid {
     oid: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitChecksData {
+    repository: Option<CommitChecksRepository>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitChecksRepository {
+    pull_request: Option<CommitChecksPull>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitChecksPull {
+    commits: Connection<PullCommit>,
+}
+
+#[derive(Deserialize)]
+struct PullCommit {
+    commit: CommitSuites,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitSuites {
+    oid: String,
+    check_suites: Connection<CheckSuite>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CheckSuite {
+    app: Option<App>,
+    check_runs: Connection<SuiteRun>,
+}
+
+/// A check run as the GraphQL API names its fields.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SuiteRun {
+    #[serde(default)]
+    database_id: u64,
+    name: String,
+    status: String,
+    conclusion: Option<String>,
+    url: Option<String>,
+    completed_at: Option<Timestamp>,
+    title: Option<String>,
+    summary: Option<String>,
+}
+
+impl CommitSuites {
+    /// The checks of the commit.
+    fn into_checks(self) -> Vec<Check> {
+        let oid = self.oid;
+        self.check_suites
+            .nodes
+            .into_iter()
+            .flat_map(|suite| {
+                let CheckSuite { app, check_runs } = suite;
+                check_runs
+                    .nodes
+                    .into_iter()
+                    .map(move |run| run.into_run(app.as_ref()))
+            })
+            .map(|run| run.into_check(&oid))
+            .collect()
+    }
+}
+
+impl SuiteRun {
+    /// The run as the REST API has it, by the app `app` of its suite.
+    fn into_run(self, app: Option<&App>) -> CheckRun {
+        CheckRun {
+            id: self.database_id,
+            name: self.name,
+            status: self.status.to_lowercase(),
+            conclusion: self.conclusion.map(|c| c.to_lowercase()),
+            html_url: self.url,
+            completed_at: self.completed_at,
+            app: app.map(|a| App {
+                slug: a.slug.clone(),
+            }),
+            output: CheckOutput {
+                title: self.title,
+                summary: self.summary,
+            },
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -935,6 +1043,23 @@ impl Forge for GitHub {
         let path = format!("{repo}/compare/{branch}...{sha}?per_page=1");
         let distance = self.get_optional::<Distance>(&path, &what).await?;
         Ok(distance.is_some_and(|d| d.behind_by > 0))
+    }
+
+    async fn commit_checks(&self, pr: &PrRef) -> Result<Vec<Check>> {
+        let what = format!("read the checks of the commits of {pr}");
+        let variables = json!({
+            "owner": pr.owner(),
+            "repo": pr.repo(),
+            "number": pr.number(),
+        });
+        let data: CommitChecksData = self.graphql(COMMIT_CHECKS_QUERY, variables, &what).await?;
+        // Reading the pull request before already failed if it is gone.
+        let commits = data.repository.and_then(|r| r.pull_request);
+        Ok(commits
+            .into_iter()
+            .flat_map(|pull| pull.commits.nodes)
+            .flat_map(|PullCommit { commit }| commit.into_checks())
+            .collect())
     }
 
     async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {
