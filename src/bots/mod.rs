@@ -269,6 +269,10 @@ mod tests {
         let renamed = bots.identify("codex-renamed", Some(199_175_422));
         assert_eq!(renamed.map(|(n, _)| n), Some("codex"));
         // An adapter without IDs goes by the login.
+        assert_eq!(
+            specs["sourcery"].classify_issue_comment(SOURCERY_OUT_OF_LINES),
+            CommentKind::NotFinding
+        );
         let bare: BotSpec = toml::from_str(r#"logins = ["x[bot]"]"#).unwrap();
         assert!(bare.is_account("x", Some(1)));
         assert!(!bare.is_account("y", None));
@@ -309,6 +313,9 @@ mod tests {
         );
     }
 
+    const SOURCERY_OUT_OF_LINES: &str = "Sorry @octo, Sourcery didn't review this pull request. \
+        It needs 614 reviewed lines and this account has 303 left of the 40,000 included in its trial.";
+
     #[test]
     fn classifies_issue_comments() {
         let specs = specs();
@@ -320,6 +327,10 @@ mod tests {
         assert_eq!(
             codex.classify_issue_comment("The parser drops the last line."),
             CommentKind::Finding
+        );
+        assert_eq!(
+            specs["sourcery"].classify_issue_comment(SOURCERY_OUT_OF_LINES),
+            CommentKind::NotFinding
         );
         let bare: BotSpec = toml::from_str(r#"logins = ["x[bot]"]"#).unwrap();
         assert!(bare.enabled);
