@@ -54,22 +54,43 @@ enum Of {
     Comment(u64),
 }
 
-/// The result that counts for a review: the latest, except that a fallback
-/// never beats a `clean` or `findings` result that is no fallback.
+/// A result of a review.
 #[derive(Clone, Copy)]
 struct Result {
     state: State,
-    fallback: bool,
     at: Timestamp,
 }
 
-impl Result {
-    fn beats(&self, other: &Self) -> bool {
-        let real = if self.fallback { other } else { self };
-        if self.fallback != other.fallback && matches!(real.state, State::Clean | State::Findings) {
-            return !self.fallback;
+/// The results of one review: the latest, except that a fallback only counts
+/// if no result that is none came to `clean` or `findings`.
+#[derive(Default)]
+struct Review {
+    latest: Option<Result>,
+    fallback: Option<Result>,
+    passed: bool,
+}
+
+impl Review {
+    fn add(&mut self, new: Result, fallback: bool) {
+        let slot = if fallback {
+            &mut self.fallback
+        } else {
+            self.passed |= matches!(new.state, State::Clean | State::Findings);
+            &mut self.latest
+        };
+        if slot.is_none_or(|old| new.at >= old.at) {
+            *slot = Some(new);
         }
-        self.at >= other.at
+    }
+
+    /// What the review came to; it has at least one result.
+    fn state(self) -> State {
+        let latest = match (self.latest, self.fallback) {
+            (Some(latest), Some(fallback)) if !self.passed && fallback.at >= latest.at => fallback,
+            (Some(latest), _) => latest,
+            (None, fallback) => fallback.expect("a review has a result"),
+        };
+        latest.state
     }
 }
 
@@ -92,7 +113,7 @@ pub fn rounds(
     let checks = snapshot.checks.iter().flatten();
     let checks = checks.chain(&snapshot.earlier_checks).chain(earlier);
     let checks = checks.filter_map(|c| Some((ReportedIn::Checks, c.report.as_ref()?)));
-    let mut reviewed: BTreeMap<(&str, Of), Result> = BTreeMap::new();
+    let mut reviewed: BTreeMap<(&str, Of), Review> = BTreeMap::new();
     for (place, comment) in comments.chain(reviews).chain(checks) {
         let Some((name, spec)) = bots.author(comment) else {
             continue;
@@ -102,7 +123,6 @@ pub fn rounds(
         };
         let new = Result {
             state: verdict.state,
-            fallback: verdict.fallback,
             at: at(comment, verdict.commit.is_some()),
         };
         let of = match verdict.commit.or_else(|| comment.commit.clone()) {
@@ -111,16 +131,15 @@ pub fn rounds(
         };
         reviewed
             .entry((name, of))
-            .and_modify(|old| {
-                if new.beats(old) {
-                    *old = new;
-                }
-            })
-            .or_insert(new);
+            .or_default()
+            .add(new, verdict.fallback);
     }
     let mut rounds: BTreeMap<String, Rounds> = BTreeMap::new();
-    for ((name, _), result) in reviewed {
-        rounds.entry(name.to_owned()).or_default().add(result.state);
+    for ((name, _), review) in reviewed {
+        rounds
+            .entry(name.to_owned())
+            .or_default()
+            .add(review.state());
     }
     rounds
 }
@@ -154,22 +173,31 @@ mod tests {
         assert_eq!((rounds.passed(), rounds.done()), (2, 5));
     }
 
-    fn result(state: State, fallback: bool, second: i64) -> Result {
+    fn result(state: State, second: i64) -> Result {
         Result {
             state,
-            fallback,
             at: Timestamp::from_second(second).unwrap(),
         }
     }
 
+    fn settle(results: &[(State, bool, i64)]) -> State {
+        let mut review = Review::default();
+        for &(state, fallback, second) in results {
+            review.add(result(state, second), fallback);
+        }
+        review.state()
+    }
+
     #[test]
-    fn a_fallback_never_beats_a_review_but_a_later_one_beats_a_failure() {
-        let review = result(State::Findings, false, 1);
-        let fallback = result(State::Clean, true, 2);
-        assert!(!fallback.beats(&review));
-        assert!(review.beats(&fallback));
-        let failure = result(State::Error, false, 1);
-        assert!(fallback.beats(&failure));
-        assert!(!failure.beats(&fallback));
+    fn a_fallback_counts_only_without_a_review() {
+        use State::{Clean, Error, Findings, Quota};
+        assert_eq!(settle(&[(Clean, true, 2), (Findings, false, 1)]), Findings);
+        assert_eq!(settle(&[(Error, false, 1), (Clean, true, 2)]), Clean);
+        assert_eq!(settle(&[(Clean, true, 1), (Error, false, 2)]), Error);
+        assert_eq!(settle(&[(Clean, true, 1)]), Clean);
+        assert_eq!(
+            settle(&[(Quota, false, 2), (Findings, false, 1), (Clean, true, 3)]),
+            Quota
+        );
     }
 }
