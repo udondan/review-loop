@@ -48,6 +48,13 @@ inputs:
   dry-run:
     description: Only print the status; write nothing.
     default: "false"
+  request:
+    description: >-
+      Ask the required bots that are not done with the head for a review, as
+      rlp request does, after the status is set. The token then also needs to
+      write issues and pull requests. Some bots ignore requests by bots; give
+      them a token of a user.
+    default: "false"
 
 runs:
   using: composite
@@ -81,5 +88,6 @@ runs:
         CONTEXT: ${{ inputs.context }}
         TARGET_URL: ${{ inputs.target-url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
         DRY_RUN: ${{ inputs.dry-run }}
+        REQUEST: ${{ inputs.request }}
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/.github/action/gate.sh"

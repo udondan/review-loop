@@ -6,8 +6,11 @@ use anyhow::{Result, bail};
 use jiff::Timestamp;
 use serde::Serialize;
 
+use std::collections::BTreeSet;
+
 use super::Ctx;
 use super::ready::{self, Readiness};
+use super::request::{self, Asked};
 use super::status::Progress;
 use crate::bots::State;
 use crate::forge::{CheckState, CommitStatus, Forge, OpenPull};
@@ -29,6 +32,9 @@ pub struct Options<'a> {
     pub target_url: Option<&'a str>,
     /// Whether to only say what the status would be.
     pub dry_run: bool,
+    /// Whether to ask the required bots that are not done with the head for
+    /// a review, as `request` does.
+    pub request: bool,
     /// The base branch the configuration came from, if it did: the gate
     /// fails if the pull request has another one by now.
     pub base: Option<&'a str>,
@@ -43,6 +49,9 @@ pub struct Gate {
     /// The status; `None` for a closed pull request.
     pub status: Option<CommitStatus>,
     pub readiness: Option<Readiness>,
+    /// The bots asked for a review, with `request`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub requested: Vec<Asked>,
 }
 
 /// What happened to the status.
@@ -81,6 +90,7 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
             sha: pull.head,
             status: None,
             readiness: None,
+            requested: Vec::new(),
         });
     }
     if let Some(base) = options.base
@@ -145,11 +155,23 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
             }
         }
     };
+    let waiting: Vec<String> = readiness
+        .bots
+        .iter()
+        .filter(|b| !b.ready && !b.waived)
+        .map(|b| b.bot.clone())
+        .collect();
+    let requested = if options.request && !waiting.is_empty() {
+        request::request_except(ctx, &waiting, &BTreeSet::new(), options.dry_run).await?
+    } else {
+        Vec::new()
+    };
     Ok(Gate {
         outcome,
         sha,
         status: Some(status),
         readiness: Some(readiness),
+        requested,
     })
 }
 

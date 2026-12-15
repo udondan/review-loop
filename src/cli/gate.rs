@@ -5,7 +5,7 @@ use std::io::Write;
 use anyhow::Result;
 use clap::Args;
 
-use super::{Cli, Env, ctx, github, one_line, print_readiness, streak, user_file};
+use super::{Cli, Env, ctx, github, one_line, print_asked, print_readiness, streak, user_file};
 use crate::app;
 use crate::config::{Config, REPO_FILE};
 use crate::forge::Forge;
@@ -36,6 +36,10 @@ pub struct GateArgs {
     /// Only print what the status would be; write nothing.
     #[arg(long)]
     pub dry_run: bool,
+    /// Ask the required bots that are not done with the head for a review,
+    /// as `request` does.
+    #[arg(long)]
+    pub request: bool,
 }
 
 /// Sets the status of the gate. The configuration of the repository comes
@@ -62,6 +66,7 @@ pub(super) async fn gate(
         context: &args.context,
         target_url: args.target_url.as_deref(),
         dry_run: args.dry_run,
+        request: args.request,
         base: Some(&base),
     };
     let gate = app::gate::gate(&ctx(&forge, store, &config, &args.pr), &options).await?;
@@ -82,6 +87,7 @@ pub(super) async fn gate(
         ),
         None => format!("GATE - {} {}", gate.outcome.as_str(), gate.sha),
     };
+    print_asked(&gate.requested, false, out)?;
     writeln!(out, "{}", one_line(&line))?;
     Ok(())
 }

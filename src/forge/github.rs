@@ -998,7 +998,11 @@ impl Forge for GitHub {
         Ok(())
     }
 
-    async fn post_comment(&self, pr: &PrRef, body: &str) -> Result<()> {
+    async fn post_comment(&self, pr: &PrRef, body: &str) -> Result<u64> {
+        #[derive(Deserialize)]
+        struct Posted {
+            id: u64,
+        }
         let path = format!(
             "repos/{}/{}/issues/{}/comments",
             pr.owner(),
@@ -1006,9 +1010,21 @@ impl Forge for GitHub {
             pr.number()
         );
         let what = format!("comment on {pr}");
-        let _: Value = self
+        let posted: Posted = self
             .rest(Method::POST, &path, Some(json!({ "body": body })), &what)
             .await?;
+        Ok(posted.id)
+    }
+
+    async fn delete_comment(&self, pr: &PrRef, id: u64) -> Result<()> {
+        let url = format!(
+            "{}/repos/{}/{}/issues/comments/{id}",
+            self.api_url,
+            pr.owner(),
+            pr.repo()
+        );
+        let what = format!("delete comment {id} on {pr}");
+        self.send(self.request(Method::DELETE, &url), &what).await?;
         Ok(())
     }
 

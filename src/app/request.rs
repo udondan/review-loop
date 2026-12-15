@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::Ctx;
 use super::status::{Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
-use crate::forge::Forge;
+use crate::forge::{Comment, Forge};
 
 /// What `request` did for a bot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -120,8 +120,11 @@ async fn ask<F: Forge>(
             Err(reason) => (Asking::Skipped, reason.to_owned()),
             Ok(ask) if dry_run => (Asking::WouldRequest, ask.describe()),
             Ok(ask) => {
-                ask.send(ctx).await?;
-                (Asking::Requested, ask.describe())
+                if ask.send(ctx, snapshot).await? {
+                    (Asking::Requested, ask.describe())
+                } else {
+                    (Asking::Skipped, "requested".to_owned())
+                }
             }
         };
         asked.push(Asked {
@@ -153,9 +156,7 @@ impl Ask<'_> {
     /// Whether the bot was asked like this since the head was committed.
     fn done(self, spec: &BotSpec, snapshot: &Snapshot) -> bool {
         match self {
-            Self::Comment(comment) => snapshot.comments.iter().any(|c| {
-                c.created_at >= snapshot.since && c.body.trim().eq_ignore_ascii_case(comment.trim())
-            }),
+            Self::Comment(comment) => snapshot.comments.iter().any(|c| asks(c, comment, snapshot)),
             Self::Reviewer(reviewer) => snapshot.pull.reviewers.iter().any(|r| {
                 strip_bot_suffix(r).eq_ignore_ascii_case(strip_bot_suffix(reviewer))
                         // It may be listed with another of its logins.
@@ -169,13 +170,36 @@ impl Ask<'_> {
         }
     }
 
-    async fn send<F: Forge>(self, ctx: &Ctx<'_, F>) -> Result<()> {
+    /// Asks the bot; `false` if another run asked it at the same time and
+    /// came first.
+    async fn send<F: Forge>(self, ctx: &Ctx<'_, F>, snapshot: &Snapshot) -> Result<bool> {
         match self {
-            Self::Comment(comment) => ctx.forge.post_comment(ctx.pr, comment).await,
-            Self::Reviewer(reviewer) => ctx.forge.request_reviewer(ctx.pr, reviewer).await,
-            Self::Label(label) => ctx.forge.add_label(ctx.pr, label).await,
+            Self::Comment(comment) => {
+                let id = ctx.forge.post_comment(ctx.pr, comment).await?;
+                // Of the runs that ask at the same time, the first comment stays.
+                let first = ctx
+                    .forge
+                    .issue_comments(ctx.pr)
+                    .await?
+                    .iter()
+                    .filter(|c| asks(c, comment, snapshot))
+                    .map(|c| c.id)
+                    .min();
+                if first.is_some_and(|first| first < id) {
+                    ctx.forge.delete_comment(ctx.pr, id).await?;
+                    return Ok(false);
+                }
+            }
+            Self::Reviewer(reviewer) => ctx.forge.request_reviewer(ctx.pr, reviewer).await?,
+            Self::Label(label) => ctx.forge.add_label(ctx.pr, label).await?,
         }
+        Ok(true)
     }
+}
+
+/// Whether `c` asks a bot with `comment` for a review of the head.
+fn asks(c: &Comment, comment: &str, snapshot: &Snapshot) -> bool {
+    c.created_at >= snapshot.since && c.body.trim().eq_ignore_ascii_case(comment.trim())
 }
 
 /// How to ask a bot, or why it is not asked.

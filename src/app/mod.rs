@@ -151,11 +151,11 @@ async fn post_reply<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, reply: &str) 
         }
         Finding::Comment(comment) => {
             let body = ctx.config.replies.comment(&comment.url, reply);
-            ctx.forge.post_comment(ctx.pr, &body).await
+            ctx.forge.post_comment(ctx.pr, &body).await.map(drop)
         }
         Finding::Part { comment, part, .. } => {
             let body = ctx.config.replies.part(&comment.url, &part.text, reply);
-            ctx.forge.post_comment(ctx.pr, &body).await
+            ctx.forge.post_comment(ctx.pr, &body).await.map(drop)
         }
     }
 }
