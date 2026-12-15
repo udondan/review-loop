@@ -97,6 +97,7 @@ pub async fn execute(
     if let Some(pr) = &args.pr {
         let forge = super::github(env, config).await?;
         bots::review(&super::ctx(&forge, store, config, pr), &mut list).await?;
+        super::warn(list.warning.as_deref());
     }
     print(&list, json, out)
 }

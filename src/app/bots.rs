@@ -25,6 +25,9 @@ pub struct BotList {
     pub file: Option<PathBuf>,
     /// Every enabled bot, by name.
     pub bots: Vec<BotEntry>,
+    /// Why the reviews may be incomplete, if they are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// A bot and whether it is active.
@@ -64,7 +67,7 @@ pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(&ctx.config.bots, &snapshot);
     // Only a token that may read the checks of the head reads those of the
-    // other commits; the status already warns of it.
+    // other commits; the warning of the status says so.
     let earlier = if snapshot.checks.is_ok() {
         ctx.forge.commit_checks(ctx.pr).await?
     } else {
@@ -76,7 +79,7 @@ pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()
         let name = entry.bot.as_str();
         let state = match status.bots.iter().find(|b| b.bot == name) {
             Some(bot) => bot.state,
-            None if entry.active == Activity::On => Progress::Waiting,
+            None if entry.active == Activity::On || rounds.contains_key(name) => Progress::Waiting,
             None => continue,
         };
         let mut rounds = rounds.remove(name).unwrap_or_default();
@@ -100,6 +103,7 @@ pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()
             },
         });
     }
+    list.warning = status.warning;
     Ok(())
 }
 
@@ -182,6 +186,7 @@ pub fn list(config: &Config, pr: Option<&PrRef>) -> Result<BotList> {
         source: active.source,
         file,
         bots,
+        warning: None,
     })
 }
 

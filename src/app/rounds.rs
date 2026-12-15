@@ -54,8 +54,8 @@ enum Of {
     Comment(u64),
 }
 
-/// The result that counts for a review: one that is no fallback wins, else
-/// the latest.
+/// The result that counts for a review: the latest, except that a fallback
+/// never beats a `clean` or `findings` result that is no fallback.
 #[derive(Clone, Copy)]
 struct Result {
     state: State,
@@ -65,8 +65,11 @@ struct Result {
 
 impl Result {
     fn beats(&self, other: &Self) -> bool {
-        (other.fallback && !self.fallback)
-            || (self.fallback == other.fallback && self.at >= other.at)
+        let real = if self.fallback { other } else { self };
+        if self.fallback != other.fallback && matches!(real.state, State::Clean | State::Findings) {
+            return !self.fallback;
+        }
+        self.at >= other.at
     }
 }
 
@@ -86,7 +89,8 @@ pub fn rounds(
         .iter()
         .map(|c| (ReportedIn::IssueComments, c));
     let reviews = snapshot.reviews.iter().map(|c| (ReportedIn::Reviews, c));
-    let checks = snapshot.checks.iter().flatten().chain(earlier);
+    let checks = snapshot.checks.iter().flatten();
+    let checks = checks.chain(&snapshot.earlier_checks).chain(earlier);
     let checks = checks.filter_map(|c| Some((ReportedIn::Checks, c.report.as_ref()?)));
     let mut reviewed: BTreeMap<(&str, Of), Result> = BTreeMap::new();
     for (place, comment) in comments.chain(reviews).chain(checks) {
@@ -148,5 +152,24 @@ mod tests {
             rounds.add(state);
         }
         assert_eq!((rounds.passed(), rounds.done()), (2, 5));
+    }
+
+    fn result(state: State, fallback: bool, second: i64) -> Result {
+        Result {
+            state,
+            fallback,
+            at: Timestamp::from_second(second).unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_fallback_never_beats_a_review_but_a_later_one_beats_a_failure() {
+        let review = result(State::Findings, false, 1);
+        let fallback = result(State::Clean, true, 2);
+        assert!(!fallback.beats(&review));
+        assert!(review.beats(&fallback));
+        let failure = result(State::Error, false, 1);
+        assert!(fallback.beats(&failure));
+        assert!(!failure.beats(&fallback));
     }
 }
