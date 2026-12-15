@@ -57,6 +57,7 @@ done
 [[ -n ${CONTEXT:-} ]] && args+=(--context "$CONTEXT")
 [[ -n ${TARGET_URL:-} ]] && args+=(--target-url "$TARGET_URL")
 [[ ${DRY_RUN:-false} == true ]] && args+=(--dry-run)
+[[ ${REQUEST:-false} == true ]] && args+=(--request)
 
 # Without mapfile and with the guarded expansion below, it also runs with
 # the bash 3.2 of macOS.

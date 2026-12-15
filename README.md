@@ -110,7 +110,7 @@ rlp report owner/repo#123
 
 # Set the commit status "review-loop/ready (<base>)" of the head to whether
 # the pull request is ready, for a required status check. --dry-run only
-# prints it.
+# prints it. --request then asks the bots it waits for, like request.
 rlp gate owner/repo#123 --target-url https://example.com/run/1
 ```
 
@@ -268,9 +268,18 @@ so run it again on every event that can change the result. It differs from
   `written` otherwise, `dry_run` with `--dry-run`, and `closed` for a closed
   pull request, which gets no status.
 
+With `--request`, the gate then asks each required bot that is neither done
+with the head nor waived for a review, like `rlp request`, and prints its
+`REQUESTED`, `SKIPPED` or `WOULD_REQUEST` lines before the `GATE` line. How
+a bot is asked comes from the configuration of the base branch. A bot that
+was asked for the head already is skipped, and of two runs that ask by
+comment at the same time, the later one deletes its comment, so a bot is
+asked once.
+
 The token needs the permission to write commit statuses, besides reading the
 pull request, its comments, reviews, labels and checks, and the contents of
-the repository for the configuration of the base branch.
+the repository for the configuration of the base branch. With `--request` it
+also writes comments, labels and review requests.
 [The GitHub Action](https://github.com/udondan/review-loop#merge-gate-as-a-github-action) runs it for you.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
@@ -368,6 +377,11 @@ Inputs of the action, all optional:
 - `bot`, `waive`, `clean-streak`, `context`, `target-url` and `dry-run`:
   like the options of `rlp gate`, lists comma-separated. `target-url`
   defaults to the workflow run.
+- `request: true`: ask the required bots that aren't done with the head for
+  a review, like `rlp gate --request`. Grant `issues: write` and
+  `pull-requests: write` then. Some bots ignore requests from other bots,
+  such as `github-actions[bot]`; for those, pass the token of a user in
+  `token`.
 - `pull-request`: the number of the pull request. By default the pull
   requests of the event; for a check run or workflow run of a fork, the
   open pull requests with its head.

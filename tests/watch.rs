@@ -415,7 +415,7 @@ async fn answers_repeats_and_asks_for_reviews() {
     Mock::given(method("POST"))
         .and(path("/repos/octo/repo/issues/7/comments"))
         .and(body_json(json!({ "body": "@codex review" })))
-        .respond_with(ResponseTemplate::new(201).set_body_json(json!({})))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
         .expect(1)
         .mount(&server)
         .await;

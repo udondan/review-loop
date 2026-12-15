@@ -209,8 +209,10 @@ pub trait Forge {
         body: &str,
     ) -> impl Future<Output = Result<()>>;
     fn resolve_thread(&self, thread_id: &str) -> impl Future<Output = Result<()>>;
-    /// Comments on the conversation of the pull request.
-    fn post_comment(&self, pr: &PrRef, body: &str) -> impl Future<Output = Result<()>>;
+    /// Comments on the conversation of the pull request; the ID of the comment.
+    fn post_comment(&self, pr: &PrRef, body: &str) -> impl Future<Output = Result<u64>>;
+    /// Deletes a comment of [`Forge::post_comment`].
+    fn delete_comment(&self, pr: &PrRef, id: u64) -> impl Future<Output = Result<()>>;
     /// Asks `login` for a review of the pull request.
     fn request_reviewer(&self, pr: &PrRef, login: &str) -> impl Future<Output = Result<()>>;
     /// Adds `label` to the pull request.

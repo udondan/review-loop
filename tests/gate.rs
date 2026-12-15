@@ -732,3 +732,120 @@ async fn waives_by_author_or_branch() {
     assert_eq!(json["readiness"]["bots"], json!([]));
     assert_eq!(json["readiness"]["ready"], true);
 }
+
+/// Expects `/gemini review` to be posted `times` times, as comment `id`.
+async fn expect_ask(server: &MockServer, times: u64, id: u64) {
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_json(json!({ "body": "/gemini review" })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": id })))
+        .expect(times)
+        .mount(server)
+        .await;
+}
+
+/// With `--request`, the gate asks the bots it waits for, after the status.
+#[tokio::test]
+async fn requests_the_bots_it_waits_for() {
+    let server = serve(Pull::default()).await;
+    expect_status(&server, "pending", "Waiting for gemini (0/1)").await;
+    expect_ask(&server, 1, 99).await;
+    let setup = Setup::new(&server.uri());
+    let args = ["gate", "octo/repo#7", "--bot", "codex,gemini", "--request"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(
+        text.ends_with(&format!(
+            "NOT_READY\n\
+             REQUESTED gemini comment /gemini review\n\
+             GATE pending written {CONTEXT} Waiting for gemini (0/1)\n"
+        )),
+        "{text}"
+    );
+
+    // --dry-run asks nobody; without --request nothing is asked.
+    let server = serve(Pull::default()).await;
+    expect_status(&server, "pending", "Waiting for gemini (0/1)").await;
+    expect_ask(&server, 0, 99).await;
+    let setup = Setup::new(&server.uri());
+    let args = ["--json", "gate", "octo/repo#7", "--bot", "codex,gemini"];
+    let json: Value = serde_json::from_str(&setup.run(&args).await.unwrap()).unwrap();
+    assert_eq!(json.get("requested"), None);
+    let args = [
+        "--json",
+        "gate",
+        "octo/repo#7",
+        "--bot",
+        "codex,gemini",
+        "--request",
+        "--dry-run",
+    ];
+    let json: Value = serde_json::from_str(&setup.run(&args).await.unwrap()).unwrap();
+    assert_eq!(
+        json["requested"],
+        json!([{ "bot": "gemini", "result": "would_request", "detail": "comment /gemini review" }])
+    );
+}
+
+/// A waived bot or a ready pull request asks nobody.
+#[tokio::test]
+async fn requests_no_waived_bot() {
+    let server = serve(Pull::default()).await;
+    expect_status(&server, "success", "Every required bot is done").await;
+    expect_ask(&server, 0, 99).await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--bot",
+        "codex,gemini",
+        "--waive",
+        "gemini",
+        "--request",
+    ];
+    let text = setup.run(&args).await.unwrap();
+    assert!(text.contains("READY\nGATE success"), "{text}");
+}
+
+/// Of two runs that ask at the same time, the later one takes its comment
+/// back.
+#[tokio::test]
+async fn asks_once_when_runs_overlap() {
+    let server = serve(Pull::default()).await;
+    // `ready` and `request` read the comments before the request; the read
+    // after it finds the comment of the other run.
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([clean(12)])))
+        .up_to_n_times(2)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let ask = |id: u64| {
+        json!({ "id": id, "user": { "login": "owner" }, "body": "/gemini review",
+                "html_url": url(id), "created_at": "2026-12-11T12:40:00Z" })
+    };
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            clean(12),
+            ask(98),
+            ask(99)
+        ])))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    expect_status(&server, "pending", "Waiting for gemini (0/1)").await;
+    expect_ask(&server, 1, 99).await;
+    Mock::given(method("DELETE"))
+        .and(path("/repos/octo/repo/issues/comments/99"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let args = ["gate", "octo/repo#7", "--bot", "codex,gemini", "--request"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(text.contains("SKIPPED gemini requested\nGATE"), "{text}");
+}
