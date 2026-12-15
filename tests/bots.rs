@@ -210,3 +210,19 @@ async fn handles_a_disabled_and_an_automatic_bot() {
     assert!(text.contains("\nON codex\n"), "{text}");
     assert!(!text.contains("sourcery"), "{text}");
 }
+
+/// Without bots active elsewhere, the local file starts from the bots
+/// configured as required.
+#[tokio::test]
+async fn starts_the_checkout_from_the_required_bots() {
+    let setup = setup();
+    let local = checkout(&setup, "https://github.com/octo/repo.git");
+    setup
+        .run(&["bots", "on", "codex", "--local"])
+        .await
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&local).unwrap(),
+        "[ready]\nbots = [\"codex\", \"gemini\"]\n"
+    );
+}
