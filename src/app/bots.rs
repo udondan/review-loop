@@ -108,6 +108,15 @@ pub fn list(config: &Config, pr: Option<&PrRef>) -> Result<BotList> {
     })
 }
 
+/// The file a change goes to by default: the file in the git directory if
+/// there is one, else the user configuration.
+pub fn default_scope(config: &Config) -> Scope {
+    match config.active_files.local() {
+        Some(path) if path.exists() => Scope::Local,
+        _ => Scope::Global,
+    }
+}
+
 /// Applies `change` to the file of `scope`: by default the file in the git
 /// directory if there is one, else the user configuration. The first change
 /// starts from the bots active now, or else from those configured as
@@ -115,10 +124,7 @@ pub fn list(config: &Config, pr: Option<&PrRef>) -> Result<BotList> {
 pub fn change(config: &Config, change: Change<'_>, scope: Option<Scope>) -> Result<PathBuf> {
     let files = &config.active_files;
     let local = files.local();
-    let scope = scope.unwrap_or(match &local {
-        Some(path) if path.exists() => Scope::Local,
-        _ => Scope::Global,
-    });
+    let scope = scope.unwrap_or_else(|| default_scope(config));
     let path = match scope {
         Scope::Local => local.context("not in a git checkout, so there is no local file")?,
         Scope::Global => files

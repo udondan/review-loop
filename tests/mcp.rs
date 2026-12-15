@@ -441,8 +441,19 @@ async fn switches_the_bots() {
     .await;
     assert_eq!(list["source"], "local", "{list}");
     assert_eq!(active(&list), ["sourcery"], "{list}");
+    // Without a scope, every change goes to the local file that is there,
+    // even after the reset removed it.
+    let list = success(
+        &client,
+        "rlp_bots",
+        json!({ "reset": true, "on": ["gemini"] }),
+    )
+    .await;
+    assert_eq!(list["source"], "local", "{list}");
+    assert_eq!(active(&list), ["codex", "gemini"], "{list}");
     let list = success(&client, "rlp_bots", json!({ "reset": true })).await;
     assert_eq!(list["source"], "user", "{list}");
+    assert_eq!(active(&list), ["codex"], "{list}");
 
     let message = failure(&client, "rlp_bots", json!({ "pr": "nonsense" })).await;
     assert!(message.contains("nonsense"), "{message}");

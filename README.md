@@ -306,7 +306,10 @@ these that sets them counts:
    for pull requests of a repository that is a remote of the checkout, and
    may set nothing but `ready.bots`.
 2. your `config.toml`.
-3. for `rlp gate`, `.github/review-loop.toml` of the base branch.
+
+`rlp gate` applies the rules of the repository instead: it reads no local
+file, and `ready.bots` in `.github/review-loop.toml` of the base branch
+overrides your configuration.
 
 `--bot` overrides them. A bot that is not active is still recognized: its
 findings stay findings of a bot, but nobody asks it or waits for it.

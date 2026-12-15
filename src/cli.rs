@@ -3,6 +3,7 @@
 pub(crate) mod bots;
 pub(crate) mod gate;
 pub(crate) mod merge;
+mod offline;
 pub(crate) mod rule;
 
 use std::ffi::OsString;
@@ -335,11 +336,6 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             gate::gate(args, cli, env, (&config, &store), out).await?;
             (&args.pr, None)
         }
-        Command::Mcp => return crate::mcp::serve(cli.config.clone(), env.clone()).await,
-        Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
-        Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
-        Command::Bots(args) => return bots::execute(args, &config, cli.json, out),
-        Command::AgentInstructions => return write_text(agent_instructions(), out),
         Command::Report { pr } => {
             let forge = github(env, &config).await?;
             let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
@@ -413,6 +409,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             let ctx = ctx(&forge, &store, &config, pr);
             (pr, Some(app::record(&ctx, ids, reason.as_deref()).await?))
         }
+        other => return offline::execute(other, cli, env, (&config, &store), out).await,
     };
     // The commands that record findings print the entries they wrote.
     match entries {

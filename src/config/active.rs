@@ -6,8 +6,10 @@
 //!    command runs in, which all its worktrees share, if one of its remotes
 //!    is the repository of the pull request,
 //! 2. the user configuration,
-//! 3. the configuration as loaded: for `rlp gate`, the repository
-//!    configuration of the base branch.
+//! 3. the configuration as loaded.
+//!
+//! `rlp gate` reads no local file, and the repository configuration of the
+//! base branch overrides the user configuration there.
 //!
 //! The files are read again each time, so a running `watch` sees a change
 //! at its next poll. An empty set leaves the choice to `ready` and
@@ -234,7 +236,7 @@ pub fn write(path: &Path, bots: Option<&[String]>, local: bool) -> Result<()> {
     path.parent()
         .map_or(Ok(()), fs::create_dir_all)
         .and_then(|()| fs::write(path, doc.to_string()))
-        .with_context(|| format!("can't write {}", path.display()))
+        .context(format!("can't write {}", path.display()))
 }
 
 #[cfg(test)]

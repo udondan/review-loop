@@ -588,9 +588,12 @@ impl Server {
         respond(async {
             let pr = query.pr.as_deref().map(parse_pr).transpose()?;
             let config = load_config(self.config.as_deref(), &self.env)?;
-            let scope = query.scope.map(|scope| match scope {
-                BotsScope::Local => Scope::Local,
-                BotsScope::Global => Scope::Global,
+            // One file for every change: a reset may remove the local file,
+            // which would turn the default for the next change.
+            let scope = Some(match query.scope {
+                Some(BotsScope::Local) => Scope::Local,
+                Some(BotsScope::Global) => Scope::Global,
+                None => app::bots::default_scope(&config),
             });
             if query.reset {
                 app::bots::change(&config, Change::Reset, scope)?;
