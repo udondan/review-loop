@@ -83,7 +83,8 @@ pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()
             None => continue,
         };
         let mut rounds = rounds.remove(name).unwrap_or_default();
-        rounds.pending = u32::from(state == Progress::Waiting && entry.active != Activity::Off);
+        let owed = matches!(state, Progress::Waiting | Progress::Reviewing);
+        rounds.pending = u32::from(owed && entry.active != Activity::Off);
         let open = report
             .open
             .iter()

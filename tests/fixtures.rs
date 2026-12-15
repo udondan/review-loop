@@ -32,6 +32,9 @@ struct Source {
     /// The comments, reviews and checks that report a result, with its state.
     #[serde(default)]
     results: BTreeMap<String, String>,
+    /// The comments and running checks that show a review under way.
+    #[serde(default)]
+    working: Vec<u64>,
 }
 
 fn manifest() -> Manifest {
@@ -69,8 +72,12 @@ async fn adapters_read_real_comments() {
         let mut findings = Vec::new();
         let mut parts = BTreeMap::new();
         let mut results = BTreeMap::new();
+        let mut working = Vec::new();
         for comment in &comments {
             if let Some((_, spec)) = identify(comment) {
+                if spec.is_working(ReportedIn::IssueComments, &comment.body) {
+                    working.push(comment.id);
+                }
                 if spec.classify_issue_comment(&comment.body) == CommentKind::Finding {
                     findings.push(comment.id);
                 }
@@ -95,8 +102,14 @@ async fn adapters_read_real_comments() {
             }
         }
         for check in github.checks(&pr, "head").await.unwrap() {
-            let report = check.report.unwrap();
-            if let Some((_, spec)) = identify(&report)
+            if let Some(running) = &check.running
+                && let Some((_, spec)) = identify(running)
+                && spec.is_working(ReportedIn::Checks, &running.body)
+            {
+                working.push(running.id);
+            }
+            if let Some(report) = &check.report
+                && let Some((_, spec)) = identify(report)
                 && let Some(verdict) = spec.verdict(ReportedIn::Checks, &report.body)
             {
                 results.insert(report.id.to_string(), verdict.state.as_str().to_owned());
@@ -106,6 +119,7 @@ async fn adapters_read_real_comments() {
         assert_eq!(findings, source.findings, "{}: findings", source.pr);
         assert_eq!(parts, source.parts, "{}: parts", source.pr);
         assert_eq!(results, source.results, "{}: results", source.pr);
+        assert_eq!(working, source.working, "{}: working", source.pr);
         for bot in &source.bots {
             assert!(seen.contains(bot), "{}: {bot} not recognized", source.pr);
         }

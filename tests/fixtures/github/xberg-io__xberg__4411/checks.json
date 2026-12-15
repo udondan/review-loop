@@ -1,0 +1,20 @@
+{
+  "check_runs": [
+    {
+      "id": 152874205722,
+      "name": "CodeRabbit",
+      "status": "in_progress",
+      "conclusion": null,
+      "html_url": "https://github.com/xberg-io/xberg/runs/152874205722",
+      "started_at": "2026-12-15T20:15:38Z",
+      "completed_at": null,
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Review in progress",
+        "summary": "Review in progress\nRun ID: `23b67383-e254-4f8c-89c0-580777a30614`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/xberg-io/xberg/pull/4411)"
+      }
+    }
+  ]
+}

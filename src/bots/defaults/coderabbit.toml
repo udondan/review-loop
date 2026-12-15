@@ -104,6 +104,17 @@ when = { body_regex = '^CodeRabbit\nFinished' }
 state = "clean"
 fallback = true
 
+# The check run while a review is under way.
+[[working]]
+in = "checks"
+when = { body_regex = '^CodeRabbit\nReview in progress' }
+
+# The summary comment while a review is under way. A later review turns it
+# into the walkthrough.
+[[working]]
+in = "issue_comments"
+when = { body_regex = '<!-- This is an auto-generated comment: review in progress by coderabbit\.ai -->' }
+
 # How `rlp request` asks for a review.
 [request]
 mode = "comment"

@@ -29,6 +29,7 @@ bots.mute = { logins = ["mute[bot]"], request = { mode = "off" } }
 bots.rev = { logins = ["rev[bot]"], request = { mode = "reviewer", reviewer = "rev[bot]" } }
 bots.rev2 = { logins = ["rev2[bot]"], request = { mode = "reviewer", reviewer = "rev2[bot]" } }
 bots.big = { logins = ["big[bot]"], request = { mode = "comment", comment = "@big review" }, outcome = [{ in = "issue_comments", when = { body_regex = "too large" }, state = "declined" }] }
+bots.busy = { logins = ["busy[bot]"], request = { mode = "comment", comment = "@busy review" }, outcome = [{ in = "issue_comments", when = { body_regex = "all good" }, state = "clean" }], working = [{ in = "issue_comments", when = { body_regex = "under way" } }] }
 "#;
 
 /// A moment a few minutes ago.
@@ -82,6 +83,7 @@ async fn serve(asks: u64, asked: &str) -> MockServer {
         comment(10, "rev2[bot]", "hi", early),
         comment(12, "copilot-pull-request-reviewer[bot]", "hi", early),
         comment(11, "big[bot]", "This pull request is too large.", late),
+        comment(13, "busy[bot]", "A review is under way.", asked),
     ]);
     let reviews = json!([{ "id": 20, "user": { "login": "sourcery-ai[bot]" },
         "body": "Hey - I've found 1 issue", "html_url": url(20),
@@ -132,7 +134,8 @@ fn setup(server: &MockServer) -> Setup {
 }
 
 /// Each bot that took part is asked the way it is configured, unless it
-/// reviews by itself, is done with the head or was asked since.
+/// reviews by itself, is done with the head, is reviewing it or was asked
+/// since.
 #[tokio::test]
 async fn asks_the_bots_that_took_part() {
     let server = serve(1, &recent()).await;
@@ -140,6 +143,7 @@ async fn asks_the_bots_that_took_part() {
     let expected = |verb: &str| {
         format!(
             "SKIPPED big declined\n\
+             SKIPPED busy reviewing\n\
              SKIPPED coderabbit requested\n\
              {verb} codex comment @codex review\n\
              SKIPPED copilot requested\n\
@@ -233,18 +237,29 @@ async fn asks_the_active_bots() {
 }
 
 /// A bot asked with a comment that has no result for the head yet is asked
-/// again after `request.retry_secs`, unless it is 0.
+/// again after `request.retry_secs`, unless it is 0; so is a bot that shows
+/// no sign of its review since.
 #[tokio::test]
 async fn asks_again_after_the_retry() {
     let server = serve(0, "2026-12-11T12:05:00Z").await;
     let setup = setup(&server);
-    let args = ["request", "octo/repo#7", "--bot", "coderabbit", "--dry-run"];
+    let args = [
+        "request",
+        "octo/repo#7",
+        "--bot",
+        "busy,coderabbit",
+        "--dry-run",
+    ];
     let out = setup.run(&args).await.unwrap();
     assert_eq!(
         out,
-        "WOULD_REQUEST coderabbit comment @coderabbitai review\n"
+        "WOULD_REQUEST busy comment @busy review\n\
+         WOULD_REQUEST coderabbit comment @coderabbitai review\n"
     );
     setup.configure("request.retry_secs = 0\n");
     let out = setup.run(&args).await.unwrap();
-    assert_eq!(out, "SKIPPED coderabbit requested\n");
+    assert_eq!(
+        out,
+        "SKIPPED busy reviewing\nSKIPPED coderabbit requested\n"
+    );
 }
