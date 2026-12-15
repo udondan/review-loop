@@ -172,6 +172,9 @@ async fn rejects_bad_changes() {
             .await
             .contains("ready.bots must be a list of names: "),
     );
+    // A reset clears even a broken list.
+    setup.run(&["bots", "reset", "--local"]).await.unwrap();
+    assert!(!local.exists());
     assert!(
         setup
             .run(&["bots", "on", "codex", "--local", "--global"])

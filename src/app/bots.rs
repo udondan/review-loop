@@ -139,9 +139,11 @@ pub fn change(config: &Config, changes: &[Change<'_>], scope: Option<Scope>) -> 
             .clone()
             .context("there is no user configuration file")?,
     };
-    let mut bots = match scope {
-        Scope::Local => active::read_local(&path)?,
-        Scope::Global => active::read_bots(&path)?,
+    // A reset first needs no list, so it also clears a broken one.
+    let mut bots = match (changes.first(), scope) {
+        (Some(Change::Reset), _) => None,
+        (_, Scope::Local) => active::read_local(&path)?,
+        (_, Scope::Global) => active::read_bots(&path)?,
     };
     for change in changes {
         let (names, on) = match *change {
