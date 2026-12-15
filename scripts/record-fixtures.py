@@ -109,6 +109,7 @@ def check_runs(owner, repo, number, bots):
             "status": r["status"],
             "conclusion": r["conclusion"],
             "html_url": r["html_url"],
+            "started_at": r["started_at"],
             "completed_at": r["completed_at"],
             "app": {"slug": r["app"]["slug"]},
             "output": {

@@ -158,8 +158,10 @@ open review thread. The state is the bot's latest result for the head:
 `clean`, `findings`, `quota` (its usage limit was reached), `error` or
 `declined` (it would not review the pull request, for example because it is
 too large); it is
-`waiting` while there is none, and `unknown` for a bot whose adapter does not
-describe its results. A result counts for the head if it names the head
+`waiting` while there is none, `reviewing` while there is none but the bot
+shows that its review of the head is under way (for example a running check
+run), and `unknown` for a bot whose adapter does not describe its results.
+`request` does not ask a bot that is `reviewing`. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
 Some bots report their results only in a check run; GitHub lists the latest
 run of a check for a commit, so such a bot has at most one result per head.
@@ -353,7 +355,7 @@ ON greptile waiting passed 2/2 pending 1 findings 4 open 0
 That is its state for the head, the reviews that came to `clean` or
 `findings` out of all reviews with a result (one per reviewed commit, the
 others ran into a quota, an error or declined), whether it still owes the
-head a review, and its findings: all of them and those neither fixed nor
+head a review (`waiting` or `reviewing`), and its findings: all of them and those neither fixed nor
 rejected. The JSON has each review result on its own.
 
 ## Merge gate as a GitHub Action
@@ -551,7 +553,7 @@ key by key:
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
    set `bots`, `replies` and `ready`. `rlp` leaves out `ready` and of a bot
-   `enabled`, `logins`, `ids`, `outcome`, `took_part`, `ready` and `request`:
+   `enabled`, `logins`, `ids`, `outcome`, `working`, `took_part`, `ready` and `request`:
    only `rlp gate` reads them, from the base branch, see above. So a
    repository can't choose the command that prints your token, what
    `request` writes, or when `ready` counts a bot as done.
@@ -672,6 +674,15 @@ in = "checks"
 when = { body_regex = '^My Review\nFinished' }
 state = "clean"
 fallback = true
+
+# What shows that the bot reviews the head before its result comes, so
+# `status` says `reviewing` instead of `waiting`. `in` is reviews,
+# issue_comments or checks; for checks, the runs of the bot's app that have
+# not completed. A comment counts for the head if it was changed after the
+# head was committed.
+[[bots.my-reviewer.working]]
+in = "checks"
+when = { body_regex = '^My Review\nReview in progress' }
 
 # How `request` asks the bot for a review. mode is auto (default: it reviews
 # every push by itself), off, comment, reviewer or label.

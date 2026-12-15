@@ -269,6 +269,8 @@ fn plan<'a>(
     if progress == Progress::Done(State::Declined) {
         // Asking again would not change its answer.
         Err("declined")
+    } else if progress == Progress::Reviewing {
+        Err("reviewing")
     } else if ask.done(spec, snapshot, since) {
         Err("requested")
     } else {

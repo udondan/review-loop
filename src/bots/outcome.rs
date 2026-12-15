@@ -43,8 +43,9 @@ pub enum ReportedIn {
     Reviews,
     /// A comment on the conversation of the pull request.
     IssueComments,
-    /// A completed check run of the head: its name, title and summary, on
-    /// one line each.
+    /// A check run of the head: its name, title and summary, on one line
+    /// each. Results come from completed runs, a review that is under way
+    /// ([`Working`]) from runs that are not.
     Checks,
 }
 
@@ -75,6 +76,30 @@ pub struct Outcome {
     /// that the review is over.
     #[serde(default)]
     pub fallback: bool,
+}
+
+/// A comment, review or check run that shows that the bot reviews the head,
+/// before its result comes. A comment counts from when it was last changed,
+/// as the bot edits it into its result later.
+///
+/// ```toml
+/// [[working]]
+/// in = "checks"
+/// when = { body_regex = '^My Review\nReview in progress' }
+/// ```
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Working {
+    #[serde(rename = "in")]
+    pub place: ReportedIn,
+    pub when: Condition,
+}
+
+impl Working {
+    /// Whether `body` shows by this rule that the review is under way.
+    pub fn shows(&self, place: ReportedIn, body: &str) -> bool {
+        self.place == place && self.when.matches(body)
+    }
 }
 
 /// The expression that finds the reviewed commit: it must have a group

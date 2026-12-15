@@ -289,6 +289,7 @@ async fn reads_the_checks_of_a_commit() {
             state: CheckState::Success,
             url: None,
             report: None,
+            running: None,
         }
     );
     assert_eq!(checks[107].url.as_deref(), Some("https://ci/2"));

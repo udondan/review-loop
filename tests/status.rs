@@ -631,3 +631,37 @@ async fn a_comment_for_another_reason_is_no_review() {
         "BOT claude waiting -\n"
     );
 }
+
+/// A bot that has started on the head but has no result for it yet is
+/// reviewing; a marker from before the head only shows that it takes part.
+#[tokio::test]
+async fn a_review_under_way_is_reviewing() {
+    const RABBIT: &str = "coderabbitai[bot]";
+    let none = json!([]);
+    let mut running = check(
+        30,
+        "coderabbitai",
+        "CodeRabbit",
+        "Review in progress",
+        "",
+        "",
+    );
+    running["status"] = json!("in_progress");
+    running["conclusion"] = Value::Null;
+    running["completed_at"] = Value::Null;
+    running["started_at"] = json!("2026-12-11T12:05:00Z");
+    assert_eq!(
+        bots(&none, &none, &json!([running])).await,
+        "BOT coderabbit reviewing -\n"
+    );
+    let marker = "<!-- This is an auto-generated comment: review in progress by coderabbit.ai -->";
+    let comment = |at: &str| json!([issue_comment(10, RABBIT, marker, at)]);
+    assert_eq!(
+        bots(&comment("2026-12-11T12:05:00Z"), &none, &none).await,
+        "BOT coderabbit reviewing -\n"
+    );
+    assert_eq!(
+        bots(&comment("2026-12-11T11:05:00Z"), &none, &none).await,
+        "BOT coderabbit waiting -\n"
+    );
+}

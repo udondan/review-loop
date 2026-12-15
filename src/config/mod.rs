@@ -342,7 +342,7 @@ fn only_keys(repo: &Table, allowed: &[&str], origin: &str) -> Result<()> {
 
 /// The keys of a bot that only you can set: who the bot is, how its results
 /// look, whether `ready` waits for it and what `request` writes.
-const TRUSTED_BOT_KEYS: [&str; 7] = [
+const TRUSTED_BOT_KEYS: [&str; 8] = [
     "enabled",
     "ids",
     "logins",
@@ -350,6 +350,7 @@ const TRUSTED_BOT_KEYS: [&str; 7] = [
     "ready",
     "request",
     "took_part",
+    "working",
 ];
 
 /// The repository configuration without what only `rlp gate` reads from

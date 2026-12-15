@@ -349,6 +349,9 @@ async fn shows_how_each_bot_reviewed_the_pull_request() {
             "You have reached your Codex usage limits for code reviews.",
             "2026-12-11T11:00:00Z"
         ),
+        // A bot that is reviewing the head still owes a result.
+        json!({ "id": 16, "user": { "login": "sourcery-ai[bot]" }, "body": "Review under way.",
+                "html_url": "u16", "created_at": "2026-12-11T12:20:00Z" }),
     ]);
     let reviews = json!([{ "id": 20, "user": { "login": "chatgpt-codex-connector[bot]" },
         "body": "### 💡 Codex Review\n\n**Reviewed commit:** `0ff1ce0`", "html_url": "u20",
@@ -376,7 +379,8 @@ async fn shows_how_each_bot_reviewed_the_pull_request() {
     serve(&server, "octo/repo", [comments, reviews, threads, commits]).await;
     let setup = Setup::new(&server.uri());
     setup.configure(
-        "bots.greptile.enabled = true\nready.bots = [\"codex\", \"greptile\", \"sourcery\"]\n",
+        "bots.greptile.enabled = true\nready.bots = [\"codex\", \"greptile\", \"sourcery\"]\n\
+         bots.sourcery.working = [{ in = \"issue_comments\", when = { body_regex = \"under way\" } }]\n",
     );
     let pr: PrRef = "octo/repo#7".parse().unwrap();
     setup.store().append(&pr, &rejected("31")).unwrap();
@@ -387,7 +391,7 @@ async fn shows_how_each_bot_reviewed_the_pull_request() {
         [
             "ON codex clean passed 2/3 pending 0 findings 2 open 1",
             "ON greptile waiting passed 1/1 pending 1 findings 0 open 0",
-            "ON sourcery waiting passed 0/0 pending 1 findings 0 open 0",
+            "ON sourcery reviewing passed 0/0 pending 1 findings 0 open 0",
         ],
         "{text}"
     );

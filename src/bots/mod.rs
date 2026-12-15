@@ -15,7 +15,7 @@ use serde::Deserialize;
 use crate::forge::Comment;
 
 pub use condition::{Condition, Pattern};
-pub use outcome::{Outcome, ReportedIn, State, Verdict};
+pub use outcome::{Outcome, ReportedIn, State, Verdict, Working};
 pub use request::Request;
 pub use split::{Groups, Item, Part, Place, Split};
 
@@ -61,6 +61,10 @@ pub struct BotSpec {
     /// The comments, reviews and checks that report what a review came to.
     #[serde(default)]
     pub outcome: Vec<Outcome>,
+    /// The comments, reviews and running checks that show that a review is
+    /// under way.
+    #[serde(default)]
+    pub working: Vec<Working>,
     /// How `rlp request` asks the bot for a review.
     #[serde(default)]
     pub request: Request,
@@ -158,10 +162,18 @@ impl BotSpec {
         }
     }
 
+    /// Whether an issue comment with `body` is a finding: not if a rule says
+    /// so, nor if it only shows that a review is under way.
     pub fn classify_issue_comment(&self, body: &str) -> CommentKind {
-        match &self.issue_comments.not_finding {
-            Some(condition) if condition.matches(body) => CommentKind::NotFinding,
-            _ => CommentKind::Finding,
+        let not_finding = self
+            .issue_comments
+            .not_finding
+            .as_ref()
+            .is_some_and(|condition| condition.matches(body));
+        if not_finding || self.is_working(ReportedIn::IssueComments, body) {
+            CommentKind::NotFinding
+        } else {
+            CommentKind::Finding
         }
     }
 
@@ -183,6 +195,12 @@ impl BotSpec {
     /// The result of a review that a comment, review or check reports.
     pub fn verdict(&self, place: ReportedIn, body: &str) -> Option<Verdict> {
         self.outcome.iter().find_map(|rule| rule.read(place, body))
+    }
+
+    /// Whether a comment, review or running check shows that a review is
+    /// under way.
+    pub fn is_working(&self, place: ReportedIn, body: &str) -> bool {
+        self.working.iter().any(|rule| rule.shows(place, body))
     }
 }
 

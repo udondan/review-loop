@@ -554,6 +554,7 @@ impl SuiteRun {
             status: self.status.to_lowercase(),
             conclusion: self.conclusion.map(|c| c.to_lowercase()),
             html_url: self.url,
+            started_at: None,
             completed_at: self.completed_at,
             app: app.map(|a| App {
                 slug: a.slug.clone(),
@@ -776,6 +777,7 @@ struct CheckRun {
     status: String,
     conclusion: Option<String>,
     html_url: Option<String>,
+    started_at: Option<Timestamp>,
     completed_at: Option<Timestamp>,
     app: Option<App>,
     #[serde(default)]
@@ -794,9 +796,9 @@ struct CheckOutput {
 }
 
 impl CheckRun {
-    /// What the completed run says about the commit `sha`.
-    fn report(&self, sha: &str) -> Option<Comment> {
-        let (app, at) = (self.app.as_ref()?, self.completed_at?);
+    /// What the run says about the commit `sha`, as of `at`.
+    fn report(&self, sha: &str, at: Option<Timestamp>) -> Option<Comment> {
+        let (app, at) = (self.app.as_ref()?, at?);
         let text = |part: &Option<String>| part.clone().unwrap_or_default();
         Some(Comment {
             id: self.id,
@@ -822,8 +824,12 @@ impl CheckRun {
             ("completed", _) => CheckState::Failure,
             _ => CheckState::Pending,
         };
+        let running = (self.status != "completed")
+            .then(|| self.report(sha, self.started_at))
+            .flatten();
         Check {
-            report: self.report(sha),
+            report: self.report(sha, self.completed_at),
+            running,
             name: self.name,
             state,
             url: self.html_url,
@@ -862,6 +868,7 @@ impl From<StatusNode> for Check {
             name: status.context,
             url: status.target_url,
             report: None,
+            running: None,
         }
     }
 }

@@ -81,6 +81,10 @@ pub struct Check {
     /// commit: the name, the title and the summary, on one line each.
     #[serde(skip)]
     pub report: Option<Comment>,
+    /// What a check run that has started but not completed says, in the same
+    /// form, as of when it started.
+    #[serde(skip)]
+    pub running: Option<Comment>,
 }
 
 /// Whether a check passed.

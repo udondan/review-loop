@@ -351,7 +351,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Shows what each review bot came to for the head commit of a pull request (like clean, findings, pending or declined, with a link) and the review threads that are still open. Only reads. Use it to get oriented; rlp_ready tells whether the pull request can be merged.",
+        description = "Shows what each review bot came to for the head commit of a pull request (like clean, findings, waiting, reviewing or declined, with a link) and the review threads that are still open. Only reads. Use it to get oriented; rlp_ready tells whether the pull request can be merged.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn rlp_status(&self, Parameters(query): Parameters<PrQuery>) -> CallToolResult {
