@@ -228,3 +228,9 @@ pr = "Polymarket/py-clob-client-v2#130"
 bots = ["graphite"]
 purpose = "checks: a review without findings"
 results = { "151574541903" = "clean" }
+
+[[pr]]
+pr = "udondan/anton#225"
+bots = ["sourcery"]
+purpose = "a review skipped because the trial has too few reviewed lines left"
+results = { "6346171831" = "findings", "6346181066" = "findings", "6346220972" = "findings", "7726867550" = "quota" }

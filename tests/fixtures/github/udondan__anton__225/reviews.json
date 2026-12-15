@@ -1,0 +1,38 @@
+[
+  {
+    "id": 6346171831,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "Hey - I've found 8 issues\n\n### Sourcery assessment\n\n**Needs a human reviewer.** 8 findings to address first, and child auth tokens are sent with event-log GET requests and persisted in the CLI cache, so a faulty implementation could expose access to a child's event log through request handling or the local cache. Reverting stops future use but does not remove tokens already written or undo any access they enabled.\n\nBlocking findings: `src/Anton.ts:86`, `src/Anton.ts:339`, `src/Anton.ts:332`, `src/session-cache.ts:136`, `src/program.ts:201`, and 3 more\n\n***\n\n<details>\n<summary>Sourcery is free for open source - if you like our reviews please consider sharing them ✨</summary>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dtwitter%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dmastodon%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A//sourcery.ai/%3Futm_source%3Dlinkedin%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Facebook](https://www.facebook.com/sharer/sharer.php?u=https%3A//sourcery.ai/%3Futm_source%3Dfacebook%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n\n</details>\n\n<!--\n<agent_instructions>\nSourcery reviewed this pull request. Handle the review as follows:\n1. Triage every unresolved Sourcery review comment on this pull request: fix the issue, or reply to the comment with the reason you are not fixing it.\n2. Sourcery re-reviews the first 5 pushes to this pull request automatically; 5 automatic re-reviews remain. After each push, wait for the `Sourcery review` check again and read its summary. When a review raises nothing new to fix, you are done.\n</agent_instructions>\n-->",
+    "state": "COMMENTED",
+    "commit_id": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6",
+    "html_url": "https://github.com/udondan/anton/pull/225#pullrequestreview-6346171831",
+    "submitted_at": "2026-12-15T07:09:54Z"
+  },
+  {
+    "id": 6346181066,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "Hey - I've found 8 issues\n\n### Sourcery assessment\n\n**Needs a human reviewer.** 8 findings to address first, and the CLI now logs in as each child and stores that child’s auth token in its local session cache, allowing access to the child’s event log. Reverting stops the new flow but does not revoke tokens already cached; they remain usable until invalidated or removed.\n\nBlocking findings: `src/Anton.ts:86`, `src/Anton.ts:329`, `src/Anton.ts:332`, `src/session-cache.ts:148`, `src/Anton.ts:339`, and 3 more\n\n***\n\n<details>\n<summary>Sourcery is free for open source - if you like our reviews please consider sharing them ✨</summary>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dtwitter%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20got%20an%20instant%20code%20review%20from%20%40SourceryAI%2C%20and%20it%20was%20brilliant%21%20It%27s%20free%20for%20open%20source%20and%20has%20a%20free%20trial%20for%20private%20code.%20Check%20it%20out%20https%3A//sourcery.ai/%3Futm_source%3Dmastodon%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A//sourcery.ai/%3Futm_source%3Dlinkedin%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n- [Facebook](https://www.facebook.com/sharer/sharer.php?u=https%3A//sourcery.ai/%3Futm_source%3Dfacebook%26utm_medium%3Dsocial%26utm_campaign%3Dbot_review_share)\n\n</details>\n\n<!--\n<agent_instructions>\nSourcery reviewed this pull request. Handle the review as follows:\n1. Triage every unresolved Sourcery review comment on this pull request: fix the issue, or reply to the comment with the reason you are not fixing it.\n2. Sourcery re-reviews the first 5 pushes to this pull request automatically; 5 automatic re-reviews remain. After each push, wait for the `Sourcery review` check again and read its summary. When a review raises nothing new to fix, you are done.\n</agent_instructions>\n-->",
+    "state": "COMMENTED",
+    "commit_id": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6",
+    "html_url": "https://github.com/udondan/anton/pull/225#pullrequestreview-6346181066",
+    "submitted_at": "2026-12-15T07:10:45Z"
+  },
+  {
+    "id": 6346220972,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\n\n### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.\n\n**Reviewed commit:** `ba6f5fe591`\n    \n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "state": "COMMENTED",
+    "commit_id": "ba6f5fe591413db7e90308e668b31955e72854b7",
+    "html_url": "https://github.com/udondan/anton/pull/225#pullrequestreview-6346220972",
+    "submitted_at": "2026-12-15T07:14:32Z"
+  }
+]

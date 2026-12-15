@@ -35,11 +35,11 @@ in = "issue_comments"
 when = { body_regex = "(?i)^Sorry @[^,]+, you've used your [^\\n]*review budget" }
 state = "quota"
 
-# The account has fewer reviewed lines left than the pull request needs, for
-# example at the end of a trial.
+# The account has fewer reviewed lines left than the pull request needs, or
+# none at all, for example at the end of a trial.
 [[outcome]]
 in = "issue_comments"
-when = { body_regex = "(?i)^Sorry @[^,]+, Sourcery didn't review this pull request\\. It needs [\\d,]+ reviewed lines" }
+when = { body_regex = "(?i)^Sorry @[^,]+, Sourcery didn't review this pull request\\. [^\\n]*reviewed lines" }
 state = "quota"
 
 # Sourcery reviews up to 300 changed files.
