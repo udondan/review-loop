@@ -137,9 +137,10 @@ async fn ask<F: Forge>(
         if except.get(name) == Some(&passes) {
             continue;
         }
+        // The last override counts, as in `ready`.
         let needed = streaks
             .iter()
-            .find(|(bot, _)| bot == name)
+            .rfind(|(bot, _)| bot == name)
             .map_or(spec.ready.clean_streak, |(_, n)| *n)
             .max(1);
         let (result, detail) = match plan(spec, bot, needed, snapshot, since) {

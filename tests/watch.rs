@@ -607,6 +607,52 @@ async fn asks_again_after_the_retry() {
     assert!(asked >= 2, "{text}");
 }
 
+/// A bot under its clean streak is asked once per new result, not again
+/// while nothing changed.
+#[tokio::test]
+async fn asks_once_per_result_under_the_clean_streak() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([codex_clean()])))
+        .up_to_n_times(3)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let mut again = codex_clean();
+    again["id"] = json!(13);
+    again["html_url"] = json!(url(13));
+    again["created_at"] = json!("2026-12-11T12:40:00Z");
+    let pull = Pull {
+        comments: json!([codex_clean(), again]),
+        ..Pull::default()
+    };
+    serve(&server, pull).await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "watch",
+        "octo/repo#7",
+        "--bot",
+        "codex",
+        "--clean-streak",
+        "codex=3",
+        "--request",
+        "--dry-run",
+        "--interval",
+        "0",
+        "--timeout",
+        "1",
+    ];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    let asked = text
+        .lines()
+        .filter(|l| *l == "WOULD_REQUEST codex comment @codex review")
+        .count();
+    assert_eq!(asked, 2, "{text}");
+}
+
 /// A pull request behind a base that wants it up to date is reported once.
 #[tokio::test]
 async fn reports_behind_its_base_once() {
