@@ -108,6 +108,12 @@ rlp watch owner/repo#123 --request --timeout 3600
 # With --json, one JSON object.
 rlp report owner/repo#123
 
+# The bots and whether each is active: the ones request asks and ready waits
+# for when no --bot names them. on and off switch them, reset goes back.
+rlp bots
+rlp bots off sourcery --local
+rlp bots on codex,coderabbit --global
+
 # Set the commit status "review-loop/ready (<base>)" of the head to whether
 # the pull request is ready, for a required status check. --dry-run only
 # prints it. --request then asks the bots it waits for, like request.
@@ -159,8 +165,9 @@ If the token may not read checks, `status` and `request` warn on stderr and go
 on without these results; `ready` and `watch` need the checks and fail.
 All built-in bots have their results described.
 
-`request` asks every bot that took part or has `ready.required = true`, or the
-bots given with `--bot`, the way `[bots.<name>.request]` says. It skips a bot that reviews every push by
+`request` asks the bots given with `--bot`, or else the
+[active bots](https://github.com/udondan/review-loop#choosing-the-bots), or
+else every bot that took part or has `ready.required = true`, the way `[bots.<name>.request]` says. It skips a bot that reviews every push by
 itself (mode `auto`, the default), that is turned off (`off`), whose result
 for the head is `clean` or `findings`, or that was already asked: by the same
 comment since the head was committed, as a pending reviewer, or with the
@@ -176,7 +183,9 @@ every required bot has at least `needed` results of `clean` or `findings`
 for the head and no open thread, no review thread is open, every check
 passed and it has no conflict. While GitHub has not
 computed yet whether it conflicts, `ready` counts it as without conflict. The required bots are the
-ones given with `--bot`, or else every bot that took part, whose results
+ones given with `--bot`, or else the
+[active bots](https://github.com/udondan/review-loop#choosing-the-bots), or
+else every bot that took part, whose results
 `rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
 changes that. Without a required bot, a pull request is never ready, unless
 its author or branch waives every bot.
@@ -284,6 +293,45 @@ also writes comments, labels and review requests.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
+
+## Choosing the bots
+
+By default `request` asks, and `ready`, `merge` and `watch` wait for, every
+bot that took part in the pull request or has `ready.required = true`. To
+choose the bots instead, set `ready.bots`, the active bots. The first of
+these that sets them counts:
+
+1. `review-loop.toml` in the git directory of the checkout you run `rlp` in
+   (`.git/review-loop.toml`), which all its worktrees share. It counts only
+   for pull requests of a repository that is a remote of the checkout, and
+   may set nothing but `ready.bots`.
+2. your `config.toml`.
+
+`rlp gate` applies the rules of the repository instead: it reads no local
+file, and `ready.bots` in `.github/review-loop.toml` of the base branch
+overrides your configuration.
+
+`--bot` overrides them. A bot that is not active is still recognized: its
+findings stay findings of a bot, but nobody asks it or waits for it.
+
+```sh
+# The bots and whether each is ON, OFF or, while none is chosen, AUTO: it
+# counts if it takes part. With a pull request, the local file counts only if
+# the checkout has its repository as a remote.
+rlp bots [owner/repo#123]
+
+# Switch bots on or off, in the local file (--local) or your configuration
+# (--global). Without either, the local file if there is one, else your
+# configuration. The first change starts from the bots active now.
+rlp bots on coderabbit
+rlp bots off sourcery --local
+
+# Remove the active bots from the file, so the next one counts again.
+rlp bots reset --local
+```
+
+The files are read again on every poll, so a running `rlp watch` follows a
+change. With `--json`, `rlp bots` prints one JSON object.
 
 ## Merge gate as a GitHub Action
 
@@ -515,6 +563,9 @@ timeout_secs = 300
 # output_pointer = ""
 
 [ready]
+# The active bots, see "Choosing the bots". Empty: the bots that took part,
+# and those with ready.required = true.
+bots = []                            # e.g. ["codex", "coderabbit"]
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.
 waive_label = "rlp-waive:{bot}"

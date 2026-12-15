@@ -48,8 +48,9 @@ impl Asking {
     }
 }
 
-/// Asks `bots`, by default every bot that took part or is required, for a
-/// review of the head. A bot is skipped if it reviews by itself, has a result for the head
+/// Asks `bots`, by default the active bots (see [`crate::config::active`])
+/// or else every bot that took part or is required, for a review of the
+/// head. A bot is skipped if it reviews by itself, has a result for the head
 /// or was asked since the head was committed. With `dry_run`, nothing is
 /// written.
 pub async fn request<F: Forge>(
@@ -92,7 +93,10 @@ async fn ask<F: Forge>(
     dry_run: bool,
 ) -> Result<Vec<Asked>> {
     let specs = &ctx.config.bots;
-    let mut names: Vec<&str> = if bots.is_empty() {
+    let chosen = super::ready::chosen(ctx, bots)?;
+    let mut names: Vec<&str> = if let Some(chosen) = &chosen {
+        chosen.iter().map(String::as_str).collect()
+    } else {
         // The bots that took part, and those `ready` waits for in any case.
         let required = specs
             .iter()
@@ -102,8 +106,6 @@ async fn ask<F: Forge>(
         names.extend(required);
         names.sort_unstable();
         names
-    } else {
-        bots.iter().map(String::as_str).collect()
     };
     // A bot named twice is asked once.
     let mut seen = BTreeSet::new();

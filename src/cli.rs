@@ -1,7 +1,9 @@
 //! Command line parsing and output.
 
+pub(crate) mod bots;
 pub(crate) mod gate;
 pub(crate) mod merge;
+mod offline;
 pub(crate) mod rule;
 
 use std::ffi::OsString;
@@ -25,6 +27,7 @@ use crate::forge::github::GitHub;
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
+pub use bots::{BotsArgs, BotsCommand};
 pub use gate::GateArgs;
 pub use merge::{MergeArgs, NotMerged};
 pub use rule::RuleCommand;
@@ -118,8 +121,8 @@ pub enum Command {
     Request {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
-        /// The bots to ask, by name. Default: every bot that took part or is
-        /// configured as required.
+        /// The bots to ask, by name. Default: the active bots (see `rlp
+        /// bots`), else every bot that took part or is configured as required.
         #[arg(long, value_delimiter = ',')]
         bot: Vec<String>,
         /// Only report what would happen; write nothing.
@@ -150,6 +153,12 @@ pub enum Command {
     /// covers with its reply.
     #[command(subcommand)]
     Rule(RuleCommand),
+    /// Show which bots are active, or switch them on and off. Active bots
+    /// are the ones `ready`, `merge` and `watch` wait for and `request` asks
+    /// when no `--bot` names them. They come from review-loop.toml in the
+    /// git directory of the checkout, else from `ready.bots` of your
+    /// configuration. A running `watch` sees a change at its next poll.
+    Bots(BotsArgs),
     /// List the recorded findings of a pull request.
     List {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
@@ -176,8 +185,9 @@ pub enum Command {
 pub struct ReadyArgs {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     pub pr: PrRef,
-    /// The required bots, by name. Default: every bot that took part,
-    /// unless its configuration says otherwise.
+    /// The required bots, by name. Default: the active bots (see `rlp
+    /// bots`), else every bot that took part, unless its configuration says
+    /// otherwise.
     #[arg(long, value_delimiter = ',')]
     pub bot: Vec<String>,
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
@@ -194,8 +204,9 @@ pub struct ReadyArgs {
 pub struct WatchArgs {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     pub pr: PrRef,
-    /// The required bots, by name. Default: every bot that took part,
-    /// unless its configuration says otherwise.
+    /// The required bots, by name. Default: the active bots (see `rlp
+    /// bots`), else every bot that took part, unless its configuration says
+    /// otherwise.
     #[arg(long, value_delimiter = ',')]
     pub bot: Vec<String>,
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
@@ -325,10 +336,6 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             gate::gate(args, cli, env, (&config, &store), out).await?;
             (&args.pr, None)
         }
-        Command::Mcp => return crate::mcp::serve(cli.config.clone(), env.clone()).await,
-        Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
-        Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
-        Command::AgentInstructions => return write_text(agent_instructions(), out),
         Command::Report { pr } => {
             let forge = github(env, &config).await?;
             let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
@@ -402,6 +409,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             let ctx = ctx(&forge, &store, &config, pr);
             (pr, Some(app::record(&ctx, ids, reason.as_deref()).await?))
         }
+        other => return offline::execute(other, cli, env, (&config, &store), out).await,
     };
     // The commands that record findings print the entries they wrote.
     match entries {

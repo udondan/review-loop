@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::Ctx;
@@ -89,6 +89,19 @@ pub fn known<'a>(
     Ok(())
 }
 
+/// The bots chosen for the pull request: `explicit`, or else the active bots
+/// of the configuration. `None`: none is chosen, so the bots that took part
+/// count, and those configured as required.
+pub(super) fn chosen<F>(ctx: &Ctx<'_, F>, explicit: &[String]) -> Result<Option<Vec<String>>> {
+    if !explicit.is_empty() {
+        return Ok(Some(explicit.to_vec()));
+    }
+    let active = ctx.config.active_bots(Some(ctx.pr))?;
+    known(&ctx.config.bots, &active.bots)
+        .with_context(|| format!("ready.bots of the {} configuration", active.source.as_str()))?;
+    Ok((!active.bots.is_empty()).then_some(active.bots))
+}
+
 /// Whether the pull request is ready to merge. It never is while no bot is
 /// required, unless its author or branch waives every bot.
 pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
@@ -98,7 +111,10 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let status = summarize(specs, &snapshot);
     let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
 
-    let mut required: Vec<&str> = if options.bots.is_empty() {
+    let chosen = chosen(ctx, options.bots)?;
+    let mut required: Vec<&str> = if let Some(chosen) = &chosen {
+        chosen.iter().map(String::as_str).collect()
+    } else {
         specs
             .iter()
             .filter(|(name, spec)| {
@@ -112,8 +128,6 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             })
             .map(|(name, _)| name.as_str())
             .collect()
-    } else {
-        options.bots.iter().map(String::as_str).collect()
     };
     // A bot that declined the head drops out if its configuration says so.
     required.retain(|name| {

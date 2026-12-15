@@ -400,6 +400,78 @@ async fn keeps_rules() {
     client.cancel().await.unwrap();
 }
 
+/// The active bots of a bot list, by name.
+fn active(list: &Value) -> Vec<&str> {
+    list["bots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|bot| bot["active"] == "on")
+        .map(|bot| bot["bot"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn switches_the_bots() {
+    let (_server, setup) = start(&json!([])).await;
+    let git = setup.dir.path().join(".git");
+    std::fs::create_dir(&git).unwrap();
+    std::fs::write(
+        git.join("config"),
+        "[remote \"origin\"]\n\turl = https://github.com/octo/repo\n",
+    )
+    .unwrap();
+    let client = connect(&setup).await;
+
+    let list = success(&client, "rlp_bots", json!({ "pr": PR })).await;
+    assert_eq!(list["source"], "default", "{list}");
+    let list = success(
+        &client,
+        "rlp_bots",
+        json!({ "on": ["codex"], "scope": "global" }),
+    )
+    .await;
+    assert_eq!(list["source"], "user", "{list}");
+    assert_eq!(active(&list), ["codex"], "{list}");
+    let list = success(
+        &client,
+        "rlp_bots",
+        json!({ "on": ["sourcery"], "off": ["codex"], "scope": "local" }),
+    )
+    .await;
+    assert_eq!(list["source"], "local", "{list}");
+    assert_eq!(active(&list), ["sourcery"], "{list}");
+    // Without a scope, every change goes to the local file that is there,
+    // even after the reset removed it.
+    let list = success(
+        &client,
+        "rlp_bots",
+        json!({ "reset": true, "on": ["gemini"] }),
+    )
+    .await;
+    assert_eq!(list["source"], "local", "{list}");
+    assert_eq!(active(&list), ["codex", "gemini"], "{list}");
+    let list = success(&client, "rlp_bots", json!({ "reset": true })).await;
+    assert_eq!(list["source"], "user", "{list}");
+    assert_eq!(active(&list), ["codex"], "{list}");
+    // A rejected request changes nothing.
+    let message = failure(
+        &client,
+        "rlp_bots",
+        json!({ "reset": true, "on": ["nobody"], "scope": "global" }),
+    )
+    .await;
+    assert_eq!(message, "unknown bot nobody");
+    let list = success(&client, "rlp_bots", json!({})).await;
+    assert_eq!(active(&list), ["codex"], "{list}");
+
+    let message = failure(&client, "rlp_bots", json!({ "pr": "nonsense" })).await;
+    assert!(message.contains("nonsense"), "{message}");
+    let message = failure(&client, "rlp_bots", json!({ "on": ["nobody"] })).await;
+    assert_eq!(message, "unknown bot nobody");
+    client.cancel().await.unwrap();
+}
+
 /// Each call reports what changed since the last one, until the pull
 /// request is ready.
 #[tokio::test]

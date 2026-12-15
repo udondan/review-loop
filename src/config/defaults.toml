@@ -29,6 +29,9 @@ request = false
 method = "auto"
 
 [ready]
+# The active bots: those `ready` waits for and `request` asks, by name.
+# Empty: the bots that took part, and those whose `ready.required` is true.
+bots = []
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.
 waive_label = "rlp-waive:{bot}"
