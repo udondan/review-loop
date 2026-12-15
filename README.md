@@ -541,12 +541,31 @@ A coding agent can run the whole loop: watch the pull request, fix or reject
 each new finding and stop when it is ready. The instructions for that are in
 [`skills/pr-review-loop/SKILL.md`](https://github.com/udondan/review-loop/blob/main/skills/pr-review-loop/SKILL.md).
 
-- For an agent that reads skills, such as Claude Code, copy the folder
+- For Claude Code, install the plugin (see below), which brings the skill.
+- For another agent that reads skills, copy the folder
   `skills/pr-review-loop` into its skills folder, for example
-  `~/.claude/skills/` or `.claude/skills/` in a repository.
+  `.claude/skills/` in a repository.
 - For any other agent, add the instructions to the file it reads, for example
   `rlp agent-instructions >> AGENTS.md`. They are the same as the skill's,
   without its front matter.
+
+### Claude Code plugin
+
+The plugin brings the skill and a pane, "Review bots", that lists the bots
+with how each reviewed the pull request the session works on: whether it is
+on, its state, how many of its reviews passed, how many are pending and how
+many findings it raised. A press on a bot switches it on or off with
+`rlp bots on` or `rlp bots off`, and a running `rlp watch` follows at its
+next poll. The pane takes the pull request from the last call of `rlp` in the
+session, or else from `gh pr view` in its folder, and refreshes every minute
+and after every call of `rlp`. `/review-bots` opens it again. It needs `rlp`
+on the `PATH`.
+
+```text
+/plugin install review-loop --marketplace udondan/review-loop
+```
+
+From a shell: `claude plugin install review-loop --marketplace udondan/review-loop`.
 
 ## MCP server
 

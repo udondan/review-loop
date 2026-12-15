@@ -1,0 +1,9 @@
+{
+  "name": "review-loop",
+  "version": "0.1.2",
+  "description": "Work through the findings of AI review bots with rlp, and see and switch the bots in a pane",
+  "author": { "name": "udondan" },
+  "homepage": "https://github.com/udondan/review-loop",
+  "license": "Apache-2.0",
+  "types": "./types/index.d.ts"
+}
