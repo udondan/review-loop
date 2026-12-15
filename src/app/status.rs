@@ -37,6 +37,9 @@ pub struct BotStatus {
     /// the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+    /// When its latest result was reported.
+    #[serde(skip)]
+    pub at: Option<Timestamp>,
 }
 
 /// How far the review of a bot is for the head of the pull request.
@@ -366,6 +369,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
                     .filter(|url| !url.is_empty()),
                 passes: track.passes,
                 commit: track.latest.and_then(|l| l.commit).map(str::to_owned),
+                at: track.latest.map(|l| l.at),
             }
         })
         .collect();

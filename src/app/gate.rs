@@ -6,7 +6,7 @@ use anyhow::{Result, bail};
 use jiff::Timestamp;
 use serde::Serialize;
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use super::Ctx;
 use super::ready::{self, Readiness};
@@ -162,7 +162,13 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
         .map(|b| b.bot.clone())
         .collect();
     let requested = if options.request && !waiting.is_empty() {
-        request::request_except(ctx, &waiting, &BTreeSet::new(), options.dry_run).await?
+        request::request_except(
+            ctx,
+            (&waiting, options.ready.clean_streak),
+            &BTreeMap::new(),
+            options.dry_run,
+        )
+        .await?
     } else {
         Vec::new()
     };

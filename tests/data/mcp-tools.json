@@ -378,7 +378,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Asks the review bots for a review of the head commit of a pull request, the way their configuration says (a comment or a reviewer request). Skips bots that review every push by themselves, already have a result for the head or were asked since. Call it after each push. Returns what was done for each bot.",
+    "description": "Asks the review bots for a review of the head commit of a pull request, the way their configuration says (a comment or a reviewer request). Skips bots that review every push by themselves, are done with the head or were asked since. Call it after each push. Returns what was done for each bot.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

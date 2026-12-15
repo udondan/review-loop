@@ -119,8 +119,9 @@ pub struct Seen {
     findings: BTreeSet<String>,
     /// The findings reported.
     reported: BTreeSet<String>,
-    /// The bots asked for a review of the head, and when.
-    requested: BTreeMap<String, Instant>,
+    /// The bots asked for a review of the head, with how many reviews of
+    /// the head they had then come to a result, and when.
+    requested: BTreeMap<String, (u32, Instant)>,
     bots: BTreeMap<String, (bool, bool, Progress, u32, Option<String>)>,
     threads: BTreeSet<u64>,
     /// Whether the pull request conflicts with its base.
@@ -332,13 +333,19 @@ async fn requests<F: Forge>(
 ) -> Result<()> {
     // A bot is asked again with the retry, if it does not answer.
     let retry = ctx.config.request.retry_secs;
-    let except: BTreeSet<String> = seen
+    let except: BTreeMap<String, u32> = seen
         .requested
         .iter()
-        .filter(|(_, at)| retry == 0 || at.elapsed() < Duration::from_secs(retry))
-        .map(|(bot, _)| bot.clone())
+        .filter(|(_, (_, at))| retry == 0 || at.elapsed() < Duration::from_secs(retry))
+        .map(|(bot, (passes, _))| (bot.clone(), *passes))
         .collect();
-    let asked = request_except(ctx, options.ready.bots, &except, options.dry_run).await?;
+    let asked = request_except(
+        ctx,
+        (options.ready.bots, options.ready.clean_streak),
+        &except,
+        options.dry_run,
+    )
+    .await?;
     for asked in asked {
         let (bot, detail) = (asked.bot.clone(), asked.detail);
         let event = match asked.result {
@@ -346,7 +353,9 @@ async fn requests<F: Forge>(
             Asking::Requested => Event::Requested { bot, detail },
             Asking::WouldRequest => Event::WouldRequest { bot, detail },
         };
-        seen.requested.insert(asked.bot, Instant::now());
+        // Asked once for each head and pass, and again after the retry.
+        seen.requested
+            .insert(asked.bot, (asked.passes, Instant::now()));
         emit(&event)?;
     }
     Ok(())
