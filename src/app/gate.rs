@@ -164,7 +164,11 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
     let requested = if options.request && !waiting.is_empty() {
         request::request_except(
             ctx,
-            (&waiting, options.ready.clean_streak),
+            (
+                &waiting,
+                options.ready.clean_streak,
+                options.ready.max_reviews,
+            ),
             &BTreeMap::new(),
             options.dry_run,
         )

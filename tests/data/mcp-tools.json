@@ -201,6 +201,16 @@
           "description": "Only check the readiness and the method; merge nothing. GitHub may\nstill refuse the merge, for example for its branch protection.",
           "type": "boolean"
         },
+        "max_reviews": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many reviews of the pull request a bot gets at most, by bot\nname, like {\"codex\": 3}.",
+          "type": "object"
+        },
         "method": {
           "description": "auto, squash, merge or rebase. Default: the configuration, auto\nunless set: the first the repository allows of squash, merge and\nrebase.",
           "type": [
@@ -260,6 +270,16 @@
           },
           "default": {},
           "description": "How many reviews of the head a bot needs, by bot name, like\n{\"codex\": 2}.",
+          "type": "object"
+        },
+        "max_reviews": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many reviews of the pull request a bot gets at most, by bot\nname, like {\"codex\": 3}.",
           "type": "object"
         },
         "pr": {
@@ -399,6 +419,16 @@
           "default": false,
           "description": "Only report what would happen; write nothing.",
           "type": "boolean"
+        },
+        "max_reviews": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many reviews of the pull request a bot gets at most, by bot\nname, like {\"codex\": 3}.",
+          "type": "object"
         },
         "pr": {
           "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
@@ -642,6 +672,16 @@
             "integer",
             "null"
           ]
+        },
+        "max_reviews": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many reviews of the pull request a bot gets at most, by bot\nname, like {\"codex\": 3}.",
+          "type": "object"
         },
         "pr": {
           "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",

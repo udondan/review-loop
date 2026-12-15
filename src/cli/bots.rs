@@ -130,7 +130,9 @@ fn print(list: &BotList, json: bool, out: &mut (dyn Write + Send)) -> Result<()>
                 rounds.pending,
                 review.findings.total,
                 review.findings.open
-            )
+            ) + &review
+                .max_reviews
+                .map_or_else(String::new, |max| format!(" max_reviews {max}"))
         });
         writeln!(out, "{} {}{review}", bot.active.as_str(), bot.bot)?;
     }

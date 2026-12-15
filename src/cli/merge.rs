@@ -55,6 +55,7 @@ pub(super) async fn merge(
         ready: app::ready::Options {
             bots: &ready.bot,
             clean_streak: &ready.clean_streak,
+            max_reviews: &ready.max_reviews,
             waive: &ready.waive,
             ..Default::default()
         },

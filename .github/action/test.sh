@@ -76,8 +76,9 @@ rlp gate octo/repo#5
 rlp gate octo/repo#6" ALL_OPEN=true
 check "input" '{"pull_request":{"number":7}}' "rlp gate octo/repo#12" PULL_REQUEST='#12'
 check "arguments" '{"pull_request":{"number":7}}' \
-	"rlp gate octo/repo#7 --bot codex,sourcery --waive cubic --clean-streak codex=2 --clean-streak sourcery=1 --context ready --target-url https://example.com --dry-run --request" \
-	BOT=codex,sourcery WAIVE=cubic CLEAN_STREAK='codex=2, sourcery=1' CONTEXT=ready \
+	"rlp gate octo/repo#7 --bot codex,sourcery --waive cubic --clean-streak codex=2 --clean-streak sourcery=1 --max-reviews codex=3 --context ready --target-url https://example.com --dry-run --request" \
+	BOT=codex,sourcery WAIVE=cubic CLEAN_STREAK='codex=2, sourcery=1' MAX_REVIEWS=codex=3 \
+	CONTEXT=ready \
 	TARGET_URL=https://example.com DRY_RUN=true REQUEST=true
 WANT=fail check "failure" '{}' "rlp gate octo/repo#13" PULL_REQUEST=13
 WANT=fail check "not a number" '{}' "" PULL_REQUEST='7; rm -rf /'

@@ -84,6 +84,12 @@ pub struct Ready {
     /// How many reviews of the head must come to `clean` or `findings`.
     #[serde(default = "one")]
     pub clean_streak: u32,
+    /// How many reviews of the pull request, one per commit that came to
+    /// `clean` or `findings`, the bot gets at most. Then it is no longer
+    /// asked, and the pull request is ready for it once none of its review
+    /// threads is open. Default: no limit.
+    #[serde(default)]
+    pub max_reviews: Option<u32>,
     /// What a review the bot declined for the head means.
     #[serde(default)]
     pub on_declined: OnDeclined,
@@ -100,6 +106,7 @@ impl Default for Ready {
         Self {
             required: None,
             clean_streak: one(),
+            max_reviews: None,
             on_declined: OnDeclined::default(),
             same_changes: true,
         }

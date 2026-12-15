@@ -50,6 +50,9 @@ pub struct Review {
     /// What its reviews came to, one per commit.
     pub rounds: Rounds,
     pub findings: Findings,
+    /// How many reviews of the pull request it gets at most, as configured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_reviews: Option<u32>,
 }
 
 /// The findings of a bot on a pull request.
@@ -102,6 +105,7 @@ pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()
                 total: recorded + open,
                 open,
             },
+            max_reviews: ctx.config.bots[name].ready.max_reviews,
         });
     }
     list.warning = status.warning;

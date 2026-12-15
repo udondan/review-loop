@@ -39,6 +39,11 @@ inputs:
   clean-streak:
     description: How many reviews of the head a bot needs, as bot=n, comma-separated.
     default: ""
+  max-reviews:
+    description: >-
+      How many reviews of the pull request a bot gets at most, as bot=n,
+      comma-separated.
+    default: ""
   context:
     description: The context of the status; {base} is the base branch.
     default: review-loop/ready ({base})
@@ -85,6 +90,7 @@ runs:
         BOT: ${{ inputs.bot }}
         WAIVE: ${{ inputs.waive }}
         CLEAN_STREAK: ${{ inputs.clean-streak }}
+        MAX_REVIEWS: ${{ inputs.max-reviews }}
         CONTEXT: ${{ inputs.context }}
         TARGET_URL: ${{ inputs.target-url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
         DRY_RUN: ${{ inputs.dry-run }}

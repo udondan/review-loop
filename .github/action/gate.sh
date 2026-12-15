@@ -54,6 +54,10 @@ streaks=${CLEAN_STREAK:-}
 for streak in ${streaks//,/ }; do
 	args+=(--clean-streak "$streak")
 done
+limits=${MAX_REVIEWS:-}
+for limit in ${limits//,/ }; do
+	args+=(--max-reviews "$limit")
+done
 [[ -n ${CONTEXT:-} ]] && args+=(--context "$CONTEXT")
 [[ -n ${TARGET_URL:-} ]] && args+=(--target-url "$TARGET_URL")
 [[ ${DRY_RUN:-false} == true ]] && args+=(--dry-run)

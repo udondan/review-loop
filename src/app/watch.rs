@@ -341,7 +341,11 @@ async fn requests<F: Forge>(
         .collect();
     let asked = request_except(
         ctx,
-        (options.ready.bots, options.ready.clean_streak),
+        (
+            options.ready.bots,
+            options.ready.clean_streak,
+            options.ready.max_reviews,
+        ),
         &except,
         options.dry_run,
     )
