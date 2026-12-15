@@ -1,0 +1,52 @@
+{
+  "check_runs": [
+    {
+      "id": 152905387726,
+      "name": "Cursor Bugbot",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/jdx/mr-boxington/runs/152905387726",
+      "started_at": "2026-12-15T20:59:13Z",
+      "completed_at": "2026-12-15T20:59:29Z",
+      "app": {
+        "slug": "cursor"
+      },
+      "output": {
+        "title": "Bugbot Review",
+        "summary": "Bugbot Analysis Progress (20s elapsed)\n\n✅ Gathered PR context (3s)\n✅ Completed bug detection (16s)\n✅ Posted analysis results (0s)\n\n**Final Result:** Bugbot completed review - no issues found! ✅\n\nRequest ID: 339b6c39-f4d6-4dcb-8fc0-38905fb22e3d"
+      }
+    },
+    {
+      "id": 152905379467,
+      "name": "CodeRabbit",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/jdx/mr-boxington/runs/152905379467",
+      "started_at": "2026-12-15T20:59:13Z",
+      "completed_at": "2026-12-15T20:59:13Z",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "output": {
+        "title": "Review skipped: ignored keyword in the PR title",
+        "summary": "Result: Skipped - Review skipped: ignored keyword in the PR title\nRun ID: `65b2afd4-7019-47a6-9f19-4e477105a97a`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/jdx/mr-boxington/pull/1171)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Skipped | 2s 683ms |\n| Prepare repository workspace | Skipped | 0s |\n| Run analysis checks | Skipped | 0s |\n| Generate review feedback | Skipped | 0s |\n| Publish review results | Skipped | 0s |\n| Time taken | | 2s 685ms |"
+      }
+    },
+    {
+      "id": 152905377847,
+      "name": "Greptile Review",
+      "status": "in_progress",
+      "conclusion": null,
+      "html_url": "https://github.com/jdx/mr-boxington/runs/152905377847",
+      "started_at": "2026-12-15T20:59:13Z",
+      "completed_at": null,
+      "app": {
+        "slug": "greptile-apps"
+      },
+      "output": {
+        "title": "Base review",
+        "summary": "Greptile Review is in progress"
+      }
+    }
+  ]
+}

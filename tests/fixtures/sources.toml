@@ -254,3 +254,10 @@ bots = ["coderabbit"]
 purpose = "a review under way: the running check and the summary comment"
 results = { "6352199820" = "findings" }
 working = [7736571536, 152874205722]
+
+[[pr]]
+pr = "jdx/mr-boxington#1171"
+bots = ["greptile"]
+purpose = "a review under way: the running check"
+results = { "152905387726" = "clean", "7704594184" = "clean" }
+working = [152905377847]
