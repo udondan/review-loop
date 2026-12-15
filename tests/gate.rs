@@ -849,3 +849,52 @@ async fn asks_once_when_runs_overlap() {
     let text = setup.run(&args).await.unwrap();
     assert!(text.contains("SKIPPED gemini requested\nGATE"), "{text}");
 }
+
+/// A bot whose clean streak lacks a review is asked again, unless it was
+/// asked since its latest result.
+#[tokio::test]
+async fn requests_the_rest_of_a_clean_streak() {
+    let ask = |at: &str| {
+        json!({ "id": 40, "user": { "login": "owner" }, "body": "@codex review",
+                "html_url": url(40), "created_at": at })
+    };
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--clean-streak",
+        "codex=2",
+        "--request",
+        "--dry-run",
+    ];
+    // Asked before its result: ask again.
+    let server = serve(Pull {
+        comments: json!([ask("2026-12-11T12:10:00Z"), clean(12)]),
+        ..Pull::default()
+    })
+    .await;
+    let text = Setup::new(&server.uri()).run(&args).await.unwrap();
+    assert!(
+        text.contains("WOULD_REQUEST codex comment @codex review\n"),
+        "{text}"
+    );
+    // Asked after it: wait.
+    let server = serve(Pull {
+        comments: json!([clean(12), ask("2026-12-11T12:40:00Z")]),
+        ..Pull::default()
+    })
+    .await;
+    let text = Setup::new(&server.uri()).run(&args).await.unwrap();
+    assert!(text.contains("SKIPPED codex requested\n"), "{text}");
+    // Enough reviews: done.
+    let server = serve(Pull::default()).await;
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--request",
+        "--dry-run",
+        "--bot",
+        "codex,gemini",
+    ];
+    let text = Setup::new(&server.uri()).run(&args).await.unwrap();
+    assert!(!text.contains("codex comment"), "{text}");
+}

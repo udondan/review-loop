@@ -116,8 +116,9 @@ pub struct Seen {
     findings: BTreeSet<String>,
     /// The findings reported.
     reported: BTreeSet<String>,
-    /// The bots asked for a review of the head.
-    requested: BTreeSet<String>,
+    /// The bots asked for a review of the head, with how many reviews of
+    /// the head they had then come to a result.
+    requested: BTreeMap<String, u32>,
     bots: BTreeMap<String, (bool, bool, Progress, u32, Option<String>)>,
     threads: BTreeSet<u64>,
     /// Whether the pull request conflicts with its base.
@@ -321,7 +322,13 @@ async fn requests<F: Forge>(
     seen: &mut Seen,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
-    let asked = request_except(ctx, options.ready.bots, &seen.requested, options.dry_run).await?;
+    let asked = request_except(
+        ctx,
+        (options.ready.bots, options.ready.clean_streak),
+        &seen.requested,
+        options.dry_run,
+    )
+    .await?;
     for asked in asked {
         let (bot, detail) = (asked.bot.clone(), asked.detail);
         let event = match asked.result {
@@ -329,8 +336,8 @@ async fn requests<F: Forge>(
             Asking::Requested => Event::Requested { bot, detail },
             Asking::WouldRequest => Event::WouldRequest { bot, detail },
         };
-        // Asked once for each head, even if it does not answer.
-        seen.requested.insert(asked.bot);
+        // Asked once for each head and pass, even if it does not answer.
+        seen.requested.insert(asked.bot, asked.passes);
         emit(&event)?;
     }
     Ok(())

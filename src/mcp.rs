@@ -333,7 +333,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Asks the review bots for a review of the head commit of a pull request, the way their configuration says (a comment or a reviewer request). Skips bots that review every push by themselves, already have a result for the head or were asked since. Call it after each push. Returns what was done for each bot.",
+        description = "Asks the review bots for a review of the head commit of a pull request, the way their configuration says (a comment or a reviewer request). Skips bots that review every push by themselves, are done with the head or were asked since. Call it after each push. Returns what was done for each bot.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

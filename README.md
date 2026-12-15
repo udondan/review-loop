@@ -80,8 +80,10 @@ rlp list <url> --json       # the same as JSON lines
 # review threads. With --json, one JSON object.
 rlp status owner/repo#123
 
-# Ask the bots for a review of the head, for example after a push. Prints
-# REQUESTED, SKIPPED or, with --dry-run, WOULD_REQUEST for each bot.
+# Ask the bots for a review of the head, for example after a push. A bot
+# with fewer results for the head than its clean_streak is asked again if
+# it wasn't asked since its latest result. Prints REQUESTED, SKIPPED or,
+# with --dry-run, WOULD_REQUEST for each bot.
 rlp request owner/repo#123
 rlp request owner/repo#123 --bot codex,sourcery --dry-run
 
@@ -227,8 +229,9 @@ model failed, and `ERROR` when a poll failed. It ends with `READY` (exit code
 the head, `CLOSED` when the pull request was closed or merged, or `TIMEOUT`
 after `--timeout` seconds (all three exit code 1). After five failed polls in a row it
 gives up with exit code 2. With `--request` (or `watch.request = true`), it
-asks each bot once for each head, like `request`; a bot that should review a
-head more than once (`clean_streak` above 1) has to do that by itself. It
+asks each bot once for each head, like `request`, and again after each
+result while it has fewer than its `clean_streak` (a bot asked by label
+keeps its label and isn't asked again). It
 takes `--bot`, `--clean-streak` and `--waive` like `ready`. With `--json`, each line is
 a JSON object whose `event` says what it is.
 
