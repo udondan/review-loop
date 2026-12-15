@@ -1,0 +1,385 @@
+[
+  {
+    "id": "PRRT_kwDOSDryAs7EP0DW",
+    "isResolved": true,
+    "path": "src/Anton.ts",
+    "line": 86,
+    "originalLine": 86,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573623,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟠 High · Log-ID credentials stop working**\n\nWhen a caller configures only `logId` or `ANTON_LOG_ID`, following the supported alternative, `Anton.connect()` and CLI credential validation reject configurations without `loginCode`, so those callers cannot authenticate; the skill and security documentation also describe the alternative as supported.\n\nRestore `logId` and `ANTON_LOG_ID` as accepted credential alternatives, keeping the documentation consistent with that support.\n\nAlso at `src/Anton.ts:138`, `src/program.ts:79`, `src/program.ts:84`, `README.md:136`.\n\nFrom [`AGENTS.md` L39\\-43](https://github.com/udondan/anton/blob/631636be460d5c2cf8923afca61cafb4eea04622/AGENTS.md?plain=1#L39-L43):\n```markdown\n# Parent account (required – discovers family groups automatically)\nexport ANTON_LOGIN_CODE='YOUR-CODE'\n\n# Optional: alternative to login code\nexport ANTON_LOG_ID='L-...'\n```",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573623",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925587186,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in ba6f5fe591413db7e90308e668b31955e72854b7.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925587186",
+          "createdAt": "2026-12-15T07:11:27Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP0Da",
+    "isResolved": true,
+    "path": "src/Anton.ts",
+    "line": 341,
+    "originalLine": 339,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573628,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Concurrent child reads fail**\n\nWhen multiple requests for the same uncached child overlap, including a comparison that requests several children, `childToken()` lets each caller pass the cache check and call `loginWithCode()` before any token is stored; the duplicate logins trigger `error_blocked`, so child-event requests fail.\n\nCache and reuse an in-flight child-token login for each child so concurrent callers share one login.\n\nAlso at `src/Anton.ts:340`.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573628",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925588132,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Different children log in concurrently, never the same one twice: each call reads one child, and compare_children reads each child once.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925588132",
+          "createdAt": "2026-12-15T07:11:33Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP0Df",
+    "isResolved": true,
+    "path": "src/Anton.ts",
+    "line": 334,
+    "originalLine": 332,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573634,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Available timeline fallback is skipped**\n\nWhen the child-token or member-descriptions request fails while the parent-readable timeline endpoint is available, `childToken()` propagates the error, so `fetchChildEvents()` never reaches the parent-readable timeline fallback and child progress or event reads fail.\n\nHave `fetchChildEvents()` fall back to the parent-readable timeline when obtaining the child token fails.\n\nAlso at `src/Anton.ts:339`.\n\n✅ Addressed in ba6f5fe591413db7e90308e668b31955e72854b7: Both calls in the child-token reuse test now assert the exact child log ID and child token, so a wrong-token reuse would fail the test.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573634",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925587475,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in ba6f5fe591413db7e90308e668b31955e72854b7.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925587475",
+          "createdAt": "2026-12-15T07:11:29Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP0Dj",
+    "isResolved": true,
+    "path": "src/session-cache.ts",
+    "line": 136,
+    "originalLine": 136,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573640,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Cache updates overwrite each other**\n\nWhen two CLI processes update group info and child tokens from the same cache snapshot, `updateGroupInfoCache()` and `updateChildTokensCache()` rewrite the whole cache from stale snapshots, so whichever write lands last discards the other update and later commands lose tokens or use stale group membership.\n\nCoordinate cache updates across processes and merge each update with the latest persisted cache entry before writing.\n\nAlso at `src/session-cache.ts:148-150`, `src/program.ts:145`.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573640",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925588430,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Two CLI processes writing the cache at the same moment is not a realistic case; the worst outcome is one extra child login on the next run.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925588430",
+          "createdAt": "2026-12-15T07:11:35Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP0Dq",
+    "isResolved": true,
+    "path": "src/program.ts",
+    "line": 201,
+    "originalLine": 201,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573647,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Failed commands discard child tokens**\n\nWhen a command logs in as a child and then its action rejects, such as from a transient event-logger failure, the token-persistence hook runs only after a successful action. If a command obtains a child token and then its event request fails, `persistChildTokens` is skipped and the token remains only in memory; the next CLI invocation logs in as that child again, potentially repeating until the API blocks logins.\n\nPersist newly acquired child tokens independently of successful action completion, for example with failure-safe cleanup around command execution.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573647",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925588761,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "A failed command costs at most one extra child login on the next run, which then caches the token.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925588761",
+          "createdAt": "2026-12-15T07:11:38Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP0Dv",
+    "isResolved": true,
+    "path": "src/program.ts",
+    "line": 201,
+    "originalLine": 201,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573657,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · MCP child tokens are not persisted**\n\nWhen an MCP tool obtains a child token after the `mcp` command’s post-action hook has run, mCP tool calls run after the `mcp` command's action has started the server, but they do not run Commander’s `postAction` hook. Child tokens acquired by those tools therefore stay only in memory; after the server exits, the next MCP process logs in as those children again and can hit the API’s login-rate limit.\n\nPersist updated child tokens from the MCP tool-call path after the handler completes, or provide the MCP server a callback to persist tokens when they change.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573657",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925589038,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "The MCP server does not use the session cache by design; it is long-running and keeps child tokens in memory for its lifetime.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925589038",
+          "createdAt": "2026-12-15T07:11:40Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925590560,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "Thanks, I'll remember this for future reviews in this repository:\n\n> The MCP server does not use the session cache by design; as a long-running process, it keeps child tokens in memory for its lifetime.\n\nReply here to correct it.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925590560",
+          "createdAt": "2026-12-15T07:11:51Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP0Dz",
+    "isResolved": true,
+    "path": "test/integration.test.ts",
+    "line": 73,
+    "originalLine": 73,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573662,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Integration setup fails on child reads**\n\nWhen the selected child has no known login code or a direct child login is temporarily rejected, `childEventsOf()` throws or propagates the `loginWithCode()` error instead of using the SDK’s supported timeline fallback, so integration setup or tests fail even when the SDK can read the child’s events.\n\nMake `childEventsOf()` use the parent-readable timeline fallback when the child code is unavailable or direct child login fails.\n\nAlso at `test/integration.test.ts:76`.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573662",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925589377,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "The integration tests should fail when the child login breaks; a silent fallback would hide exactly the regression they guard against.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925589377",
+          "createdAt": "2026-12-15T07:11:42Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925590892,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "Thanks, I'll remember this for future reviews in this repository:\n\n> Integration tests for child event access must fail when child login breaks rather than silently falling back to a parent-readable timeline, because the fallback would hide login regressions.\n\nReply here to correct it.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925590892",
+          "createdAt": "2026-12-15T07:11:53Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP0D3",
+    "isResolved": true,
+    "path": "test/unit/anton.test.ts",
+    "line": 682,
+    "originalLine": 670,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925573668,
+          "author": {
+            "__typename": "Bot",
+            "login": "sourcery-ai"
+          },
+          "body": "**🟡 Medium · Second read can use wrong token**\n\nWhen a broken implementation uses the wrong token for the second read but still avoids logging in again, the `logs in as the child once and reuses its token` test checks only that `getUserEvents` was called twice, so it passes if the second call sends the parent token or another invalid token; the mock accepts it and the test does not catch the broken reuse behavior.\n\nAssert that both `getUserEvents` calls use the child's token, for example with `toHaveBeenNthCalledWith`.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925573668",
+          "createdAt": "2026-12-15T07:09:54Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        },
+        {
+          "databaseId": 4925587782,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in ba6f5fe591413db7e90308e668b31955e72854b7.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925587782",
+          "createdAt": "2026-12-15T07:11:31Z",
+          "originalCommit": {
+            "oid": "f8169ab0fd99e3f161ab7b4356ac7b7a1f5200f6"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP5_U",
+    "isResolved": false,
+    "path": "src/Anton.ts",
+    "line": 320,
+    "originalLine": 320,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925613898,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Fall back to the timeline when child-token renewal fails**\n\nWhen a cached child token is rejected and the replacement login fails (for example, with `error_blocked`) or the child's login code is no longer available, this branch throws instead of returning `undefined`. Consequently, progress, events, and summary requests fail even when the parent's `getGroupMemberEvents` endpoint remains usable. Handle failed renewal like the initial token acquisition so `fetchChildEvents()` can perform the documented timeline fallback.\n\nAGENTS.md reference: [AGENTS.md:L105-L108](https://github.com/udondan/anton/blob/ba6f5fe591413db7e90308e668b31955e72854b7/AGENTS.md#L105-L108)\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925613898",
+          "createdAt": "2026-12-15T07:14:32Z",
+          "originalCommit": {
+            "oid": "ba6f5fe591413db7e90308e668b31955e72854b7"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PRRT_kwDOSDryAs7EP5_Y",
+    "isResolved": true,
+    "path": "src/program.ts",
+    "line": 201,
+    "originalLine": 201,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4925613903,
+          "author": {
+            "__typename": "Bot",
+            "login": "chatgpt-codex-connector"
+          },
+          "body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Persist child tokens after MCP tool calls**\n\nFor `anton mcp`, this `postAction` hook runs after `startMcpServer()` connects its transport, before authentication and child logins happen. Authentication is deferred until the first tool call in `src/mcp.ts`, and subsequent tool handlers never invoke `persistChildTokens()`. Thus newly acquired or renewed child tokens are never saved in MCP mode, forcing another child login after every server restart and leaving rejected cached tokens on disk. Persist token changes after tool execution as well as after ordinary CLI actions.\n\nUseful? React with 👍 / 👎.\n\n<!-- codex-code-review-finding:v1 -->",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925613903",
+          "createdAt": "2026-12-15T07:14:32Z",
+          "originalCommit": {
+            "oid": "ba6f5fe591413db7e90308e668b31955e72854b7"
+          }
+        },
+        {
+          "databaseId": 4925617317,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Same as https://github.com/udondan/anton/pull/225#discussion_r4925573657: The MCP server does not use the session cache by design; it is long-running and keeps child tokens in memory for its lifetime.",
+          "url": "https://github.com/udondan/anton/pull/225#discussion_r4925617317",
+          "createdAt": "2026-12-15T07:14:57Z",
+          "originalCommit": {
+            "oid": "ba6f5fe591413db7e90308e668b31955e72854b7"
+          }
+        }
+      ]
+    }
+  }
+]

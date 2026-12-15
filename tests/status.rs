@@ -272,6 +272,25 @@ async fn waits_for_a_result_for_the_head() {
     );
 }
 
+/// A pull request that needs more reviewed lines than the account has left
+/// gets no review: a quota, not a finding.
+#[tokio::test]
+async fn sourcery_without_enough_lines_left_is_a_quota() {
+    for body in [
+        "Sorry @octo, Sourcery didn't review this pull request. It needs 614 reviewed lines \
+         and this account has 303 left of the 40,000 included in its trial.",
+        "Sorry @octo, Sourcery didn't review this pull request. This account has used all \
+         40,000 reviewed lines included in its trial.",
+    ] {
+        let comments = json!([issue_comment(10, SOURCERY, body, "2026-12-11T12:10:00Z")]);
+        let none = json!([]);
+        assert_eq!(
+            bots(&comments, &none, &none).await,
+            format!("BOT sourcery quota {}\n", url(10))
+        );
+    }
+}
+
 /// What `status` says about the bots, without the commit.
 async fn bots(comments: &Value, reviews: &Value, runs: &Value) -> String {
     let server = serve_checks(&json!([]), comments, reviews, runs).await;
