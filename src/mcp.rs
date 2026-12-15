@@ -578,9 +578,11 @@ impl Server {
 
     #[tool(
         description = "Lists the enabled bots and whether each is active: on (asked and waited for), off, or auto when none is chosen (counts if it takes part). With on, off or reset it first changes which bots are active, in the file of the checkout or in your configuration. Without pr it reads the checkout.",
+        // Switching a bot off lets ready and merge pass without it, so a
+        // client asks before it lets the tool change anything.
         annotations(
             read_only_hint = false,
-            destructive_hint = false,
+            destructive_hint = true,
             open_world_hint = false
         )
     )]
