@@ -577,3 +577,32 @@ async fn stops_when_a_bot_declines() {
         "{text}"
     );
 }
+
+/// A bot that does not answer is asked again after `request.retry_secs`.
+#[tokio::test]
+async fn asks_again_after_the_retry() {
+    let server = MockServer::start().await;
+    let setup = Setup::new(&server.uri());
+    serve_waiting(&server, &setup, &[]).await;
+    add_rule(&setup);
+    setup.configure("request.retry_secs = 1\n");
+    let args = [
+        "watch",
+        "octo/repo#7",
+        "--bot",
+        "codex",
+        "--request",
+        "--dry-run",
+        "--interval",
+        "1",
+        "--timeout",
+        "3",
+    ];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    let asked = text
+        .lines()
+        .filter(|l| *l == "WOULD_REQUEST codex comment @codex review")
+        .count();
+    assert!(asked >= 2, "{text}");
+}

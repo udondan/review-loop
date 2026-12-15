@@ -171,7 +171,9 @@ else every bot that took part or has `ready.required = true`, the way `[bots.<na
 itself (mode `auto`, the default), that is turned off (`off`), whose result
 for the head is `clean` or `findings`, or that was already asked: by the same
 comment since the head was committed, as a pending reviewer, or with the
-label on the pull request.
+label on the pull request. A bot asked by comment that still has no result
+for the head after `request.retry_secs` (3600) is asked again; `0` turns that
+off. `watch --request` and `gate --request` ask again the same way.
 
 `ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting|waived <state>
 <passes>/<needed> <url>` for every required bot, the `OPEN` lines of
@@ -584,6 +586,11 @@ method = "auto"
 interval_secs = 60
 # Ask the bots for a review of each head, like `rlp watch --request`.
 request = false
+
+[request]
+# Ask a bot again that was asked by comment and has no result for the head
+# after this many seconds. 0: never ask again.
+retry_secs = 3600
 
 [replies]
 rejected = "{reason}"
