@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::Mutex;
 
+use crate::app::bots::{Change, Scope};
 use crate::app::watch::{End, Event, Seen};
 use crate::app::{self, Ctx, FindingId};
 use crate::cli::rule::{Only, PromoteArgs, RuleCommand, Target, apply};
@@ -98,8 +99,9 @@ pub struct PrQuery {
 pub struct RequestQuery {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     pr: String,
-    /// The bots to ask, by name, like codex. Default: every bot that took
-    /// part or is configured as required.
+    /// The bots to ask, by name, like codex. Default: the active bots (see
+    /// `rlp_bots`), else every bot that took part or is configured as
+    /// required.
     #[serde(default)]
     bots: Vec<String>,
     /// Only report what would happen; write nothing.
@@ -167,8 +169,9 @@ pub struct RecordQuery {
 pub struct ReadyQuery {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     pr: String,
-    /// The required bots, by name. Default: every bot that took part,
-    /// unless its configuration says otherwise.
+    /// The required bots, by name. Default: the active bots (see
+    /// `rlp_bots`), else every bot that took part, unless its configuration
+    /// says otherwise.
     #[serde(default)]
     bots: Vec<String>,
     /// How many reviews of the head a bot needs, by bot name, like
@@ -216,6 +219,37 @@ pub struct MergeQuery {
     /// still refuse the merge, for example for its branch protection.
     #[serde(default)]
     dry_run: bool,
+}
+
+/// The arguments of `rlp_bots`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct BotsQuery {
+    /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+    /// The local file counts only if a remote of the checkout is its
+    /// repository. Default: the checkout.
+    pr: Option<String>,
+    /// Remove the active bots from the file first, so the next one decides.
+    #[serde(default)]
+    reset: bool,
+    /// The bots to make active, by name.
+    #[serde(default)]
+    on: Vec<String>,
+    /// The bots to make inactive, by name.
+    #[serde(default)]
+    off: Vec<String>,
+    /// Where a change is written: local for review-loop.toml in the git
+    /// directory of the checkout, which all its worktrees share, global for
+    /// your configuration. Default: the local file if there is one, else
+    /// your configuration.
+    scope: Option<BotsScope>,
+}
+
+/// Where `rlp_bots` writes a change.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BotsScope {
+    Local,
+    Global,
 }
 
 /// The arguments of `rlp_rule_add`.
@@ -433,7 +467,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Tells whether a pull request is ready to merge: it is open, every required bot is done with the head commit, no review thread is open, every check passed and it has no conflict with its base branch. Only reads. Returns ready, conflict, closed, and per bot, open thread and failed check what it waits for.",
+        description = "Tells whether a pull request is ready to merge: it is open, every required bot is done with the head commit, no review thread is open, every check passed, it has no conflict with its base branch and is not behind a base that wants it up to date. Only reads. Returns ready, conflict, behind, closed, and per bot, open thread and failed check what it waits for.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn rlp_ready(&self, Parameters(query): Parameters<ReadyQuery>) -> CallToolResult {
@@ -476,7 +510,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads, checks and a conflict with the base branch. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
+        description = "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads, checks, a conflict with the base branch and falling behind it. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -538,6 +572,45 @@ impl Server {
             Ok(Entries {
                 entries: store.load(&pr)?,
             })
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Lists the enabled bots and whether each is active: on (asked and waited for), off, or auto when none is chosen (counts if it takes part). With on, off or reset it first changes which bots are active, in the file of the checkout or in your configuration. Without pr it reads the checkout.",
+        // Switching a bot off lets ready and merge pass without it, so a
+        // client asks before it lets the tool change anything.
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn rlp_bots(&self, Parameters(query): Parameters<BotsQuery>) -> CallToolResult {
+        respond(async {
+            let pr = query.pr.as_deref().map(parse_pr).transpose()?;
+            let config = load_config(self.config.as_deref(), &self.env)?;
+            // One file for every change: a reset may remove the local file,
+            // which would turn the default for the next change.
+            let scope = Some(match query.scope {
+                Some(BotsScope::Local) => Scope::Local,
+                Some(BotsScope::Global) => Scope::Global,
+                None => app::bots::default_scope(&config),
+            });
+            let mut changes = Vec::new();
+            if query.reset {
+                changes.push(Change::Reset);
+            }
+            if !query.on.is_empty() {
+                changes.push(Change::On(&query.on));
+            }
+            if !query.off.is_empty() {
+                changes.push(Change::Off(&query.off));
+            }
+            if !changes.is_empty() {
+                app::bots::change(&config, &changes, scope)?;
+            }
+            app::bots::list(&config, pr.as_ref())
         })
         .await
     }

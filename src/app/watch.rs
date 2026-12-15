@@ -85,6 +85,9 @@ pub enum Event {
     },
     /// The pull request came to conflict with its base branch.
     Conflict,
+    /// The base branch moved on, and wants the pull request to be up to
+    /// date before a merge.
+    Behind,
     Ready,
     Closed,
     Timeout,
@@ -117,12 +120,14 @@ pub struct Seen {
     /// The findings reported.
     reported: BTreeSet<String>,
     /// The bots asked for a review of the head, with how many reviews of
-    /// the head they had then come to a result.
-    requested: BTreeMap<String, u32>,
+    /// the head they had then come to a result, and when.
+    requested: BTreeMap<String, (u32, Instant)>,
     bots: BTreeMap<String, (bool, bool, Progress, u32, Option<String>)>,
     threads: BTreeSet<u64>,
     /// Whether the pull request conflicts with its base.
     conflict: bool,
+    /// Whether it must be brought up to date with its base.
+    behind: bool,
     /// The checks that did not pass, by name and link: several can have
     /// the same name.
     checks: BTreeMap<(String, Option<String>), Check>,
@@ -267,6 +272,10 @@ async fn poll<F: Forge, L: LlmBackend>(
         emit(&Event::Conflict)?;
     }
     seen.conflict = readiness.conflict;
+    if readiness.behind && !seen.behind {
+        emit(&Event::Behind)?;
+    }
+    seen.behind = readiness.behind;
     if !declined.is_empty() {
         for event in &declined {
             emit(event)?;
@@ -322,10 +331,18 @@ async fn requests<F: Forge>(
     seen: &mut Seen,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
+    // A bot is asked again with the retry, if it does not answer.
+    let retry = ctx.config.request.retry_secs;
+    let except: BTreeMap<String, u32> = seen
+        .requested
+        .iter()
+        .filter(|(_, (_, at))| retry == 0 || at.elapsed() < Duration::from_secs(retry))
+        .map(|(bot, (passes, _))| (bot.clone(), *passes))
+        .collect();
     let asked = request_except(
         ctx,
         (options.ready.bots, options.ready.clean_streak),
-        &seen.requested,
+        &except,
         options.dry_run,
     )
     .await?;
@@ -336,8 +353,9 @@ async fn requests<F: Forge>(
             Asking::Requested => Event::Requested { bot, detail },
             Asking::WouldRequest => Event::WouldRequest { bot, detail },
         };
-        // Asked once for each head and pass, even if it does not answer.
-        seen.requested.insert(asked.bot, asked.passes);
+        // Asked once for each head and pass, and again after the retry.
+        seen.requested
+            .insert(asked.bot, (asked.passes, Instant::now()));
         emit(&event)?;
     }
     Ok(())

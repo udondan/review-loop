@@ -31,8 +31,14 @@ bots.rev2 = { logins = ["rev2[bot]"], request = { mode = "reviewer", reviewer = 
 bots.big = { logins = ["big[bot]"], request = { mode = "comment", comment = "@big review" }, outcome = [{ in = "issue_comments", when = { body_regex = "too large" }, state = "declined" }] }
 "#;
 
+/// A moment a few minutes ago.
+fn recent() -> String {
+    (jiff::Timestamp::now() - jiff::SignedDuration::from_mins(5)).to_string()
+}
+
 /// Serves a pull request; each kind of request is expected `asks` times.
-async fn serve(asks: u64) -> MockServer {
+/// The bot coderabbit was asked at `asked`.
+async fn serve(asks: u64, asked: &str) -> MockServer {
     let server = MockServer::start().await;
     let pull = json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": [{ "name": "Review" }],
                        "requested_reviewers": [{ "login": "rev" }, { "login": "Copilot" }] });
@@ -66,7 +72,7 @@ async fn serve(asks: u64) -> MockServer {
             "Codex usage limits have been reached",
             early
         ),
-        comment(3, "user-1", " @CodeRabbitAI review\n", late),
+        comment(3, "user-1", " @CodeRabbitAI review\n", asked),
         comment(4, "coderabbitai[bot]", "summary", early),
         comment(5, "cubic-dev-ai[bot]", "summary", early),
         comment(6, "lab[bot]", "hi", early),
@@ -129,7 +135,7 @@ fn setup(server: &MockServer) -> Setup {
 /// reviews by itself, is done with the head or was asked since.
 #[tokio::test]
 async fn asks_the_bots_that_took_part() {
-    let server = serve(1).await;
+    let server = serve(1, &recent()).await;
     let setup = setup(&server);
     let expected = |verb: &str| {
         format!(
@@ -158,7 +164,7 @@ async fn asks_the_bots_that_took_part() {
 /// A bot configured as required is asked, even if it did not take part yet.
 #[tokio::test]
 async fn asks_the_required_bots() {
-    let server = serve(0).await;
+    let server = serve(0, &recent()).await;
     let setup = setup(&server);
     setup.configure("bots.gemini.ready.required = true\n");
     let out = setup
@@ -174,7 +180,7 @@ async fn asks_the_required_bots() {
 /// `--bot` names the bots, also ones that did not take part yet.
 #[tokio::test]
 async fn asks_the_named_bots() {
-    let server = serve(0).await;
+    let server = serve(0, &recent()).await;
     let setup = setup(&server);
     let json = setup
         .run(&[
@@ -203,4 +209,42 @@ async fn asks_the_named_bots() {
         .await
         .unwrap_err();
     assert_eq!(err.to_string(), "unknown bot nobody");
+}
+
+/// Without `--bot`, the active bots of the checkout are asked: here those
+/// in the file of its git directory.
+#[tokio::test]
+async fn asks_the_active_bots() {
+    let server = serve(0, &recent()).await;
+    let setup = setup(&server);
+    let git = setup.dir.path().join(".git");
+    std::fs::create_dir(&git).unwrap();
+    std::fs::write(
+        git.join("config"),
+        "[remote \"origin\"]\n\turl = git@github.com:octo/repo.git\n",
+    )
+    .unwrap();
+    std::fs::write(git.join("review-loop.toml"), "ready.bots = [\"gemini\"]\n").unwrap();
+    let out = setup
+        .run(&["request", "octo/repo#7", "--dry-run"])
+        .await
+        .unwrap();
+    assert_eq!(out, "WOULD_REQUEST gemini comment /gemini review\n");
+}
+
+/// A bot asked with a comment that has no result for the head yet is asked
+/// again after `request.retry_secs`, unless it is 0.
+#[tokio::test]
+async fn asks_again_after_the_retry() {
+    let server = serve(0, "2026-12-11T12:05:00Z").await;
+    let setup = setup(&server);
+    let args = ["request", "octo/repo#7", "--bot", "coderabbit", "--dry-run"];
+    let out = setup.run(&args).await.unwrap();
+    assert_eq!(
+        out,
+        "WOULD_REQUEST coderabbit comment @coderabbitai review\n"
+    );
+    setup.configure("request.retry_secs = 0\n");
+    let out = setup.run(&args).await.unwrap();
+    assert_eq!(out, "SKIPPED coderabbit requested\n");
 }

@@ -23,12 +23,21 @@ interval_secs = 60
 # Whether `rlp watch` asks the bots for a review of each head.
 request = false
 
+[request]
+# A bot asked with a comment that has no result for the head after this many
+# seconds is asked again by `rlp request`, `rlp watch` and `rlp gate`. 0:
+# never again.
+retry_secs = 3600
+
 [merge]
 # How `rlp merge` merges: auto (the first method the repository allows of
 # squash, merge and rebase), squash, merge or rebase.
 method = "auto"
 
 [ready]
+# The active bots: those `ready` waits for and `request` asks, by name.
+# Empty: the bots that took part, and those whose `ready.required` is true.
+bots = []
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.
 waive_label = "rlp-waive:{bot}"

@@ -1,7 +1,9 @@
 //! Command line parsing and output.
 
+pub(crate) mod bots;
 pub(crate) mod gate;
 pub(crate) mod merge;
+mod offline;
 pub(crate) mod rule;
 
 use std::ffi::OsString;
@@ -25,6 +27,7 @@ use crate::forge::github::GitHub;
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
+pub use bots::{BotsArgs, BotsCommand};
 pub use gate::GateArgs;
 pub use merge::{MergeArgs, NotMerged};
 pub use rule::RuleCommand;
@@ -115,12 +118,13 @@ pub enum Command {
     /// Ask the bots for a review of the head of a pull request, the way their
     /// configuration says. Bots that review every push by themselves, have as
     /// many results for the head as their clean streak needs or were asked
-    /// since the head or their latest result are skipped.
+    /// since the head or their latest result are skipped; one asked by
+    /// comment is asked again after `request.retry_secs`.
     Request {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
-        /// The bots to ask, by name. Default: every bot that took part or is
-        /// configured as required.
+        /// The bots to ask, by name. Default: the active bots (see `rlp
+        /// bots`), else every bot that took part or is configured as required.
         #[arg(long, value_delimiter = ',')]
         bot: Vec<String>,
         /// Only report what would happen; write nothing.
@@ -129,7 +133,8 @@ pub enum Command {
     },
     /// Check whether a pull request is ready to merge: it is open, every
     /// required bot is done with its head, no review thread is open, every
-    /// check passed and it has no conflict. Exits with 1 if it is not.
+    /// check passed, it has no conflict and it is not behind a base branch
+    /// that wants it up to date. Exits with 1 if it is not.
     Ready(ReadyArgs),
     /// Merge a pull request if it is ready, and only the head that was
     /// found ready. Prints the lines of `ready`, then `MERGED`, `WOULD_MERGE`
@@ -151,6 +156,12 @@ pub enum Command {
     /// covers with its reply.
     #[command(subcommand)]
     Rule(RuleCommand),
+    /// Show which bots are active, or switch them on and off. Active bots
+    /// are the ones `ready`, `merge` and `watch` wait for and `request` asks
+    /// when no `--bot` names them. They come from review-loop.toml in the
+    /// git directory of the checkout, else from `ready.bots` of your
+    /// configuration. A running `watch` sees a change at its next poll.
+    Bots(BotsArgs),
     /// List the recorded findings of a pull request.
     List {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
@@ -177,8 +188,9 @@ pub enum Command {
 pub struct ReadyArgs {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     pub pr: PrRef,
-    /// The required bots, by name. Default: every bot that took part,
-    /// unless its configuration says otherwise.
+    /// The required bots, by name. Default: the active bots (see `rlp
+    /// bots`), else every bot that took part, unless its configuration says
+    /// otherwise.
     #[arg(long, value_delimiter = ',')]
     pub bot: Vec<String>,
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
@@ -195,8 +207,9 @@ pub struct ReadyArgs {
 pub struct WatchArgs {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     pub pr: PrRef,
-    /// The required bots, by name. Default: every bot that took part,
-    /// unless its configuration says otherwise.
+    /// The required bots, by name. Default: the active bots (see `rlp
+    /// bots`), else every bot that took part, unless its configuration says
+    /// otherwise.
     #[arg(long, value_delimiter = ',')]
     pub bot: Vec<String>,
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
@@ -326,10 +339,6 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             gate::gate(args, cli, env, (&config, &store), out).await?;
             (&args.pr, None)
         }
-        Command::Mcp => return crate::mcp::serve(cli.config.clone(), env.clone()).await,
-        Command::List { pr } => return print(&store.load(pr)?, None, cli.json, out),
-        Command::Rule(command) => return rule::execute(command, &config, &store, cli.json, out),
-        Command::AgentInstructions => return write_text(agent_instructions(), out),
         Command::Report { pr } => {
             let forge = github(env, &config).await?;
             let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
@@ -403,6 +412,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             let ctx = ctx(&forge, &store, &config, pr);
             (pr, Some(app::record(&ctx, ids, reason.as_deref()).await?))
         }
+        other => return offline::execute(other, cli, env, (&config, &store), out).await,
     };
     // The commands that record findings print the entries they wrote.
     match entries {
@@ -727,11 +737,13 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
     for check in &readiness.checks {
         writeln!(out, "{}", check_line(check))?;
     }
-    if readiness.conflict {
-        writeln!(out, "CONFLICT")?;
-    }
-    if readiness.closed {
-        writeln!(out, "CLOSED")?;
+    let flags = [
+        (readiness.conflict, "CONFLICT"),
+        (readiness.behind, "BEHIND"),
+        (readiness.closed, "CLOSED"),
+    ];
+    for (_, word) in flags.iter().filter(|(set, _)| *set) {
+        writeln!(out, "{word}")?;
     }
     let verdict = if readiness.ready {
         "READY"
@@ -792,6 +804,7 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
             one_line(&format!("DECLINED {bot} {}", url.as_deref().unwrap_or("-")))
         }
         Event::Conflict => "CONFLICT".to_owned(),
+        Event::Behind => "BEHIND".to_owned(),
         Event::Ready => "READY".to_owned(),
         Event::Closed => "CLOSED".to_owned(),
         Event::Timeout => "TIMEOUT".to_owned(),

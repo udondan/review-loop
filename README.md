@@ -110,6 +110,12 @@ rlp watch owner/repo#123 --request --timeout 3600
 # With --json, one JSON object.
 rlp report owner/repo#123
 
+# The bots and whether each is active: the ones request asks and ready waits
+# for when no --bot names them. on and off switch them, reset goes back.
+rlp bots
+rlp bots off sourcery --local
+rlp bots on codex,coderabbit --global
+
 # Set the commit status "review-loop/ready (<base>)" of the head to whether
 # the pull request is ready, for a required status check. --dry-run only
 # prints it. --request then asks the bots it waits for, like request.
@@ -161,24 +167,32 @@ If the token may not read checks, `status` and `request` warn on stderr and go
 on without these results; `ready` and `watch` need the checks and fail.
 All built-in bots have their results described.
 
-`request` asks every bot that took part or has `ready.required = true`, or the
-bots given with `--bot`, the way `[bots.<name>.request]` says. It skips a bot that reviews every push by
+`request` asks the bots given with `--bot`, or else the
+[active bots](https://github.com/udondan/review-loop#choosing-the-bots), or
+else every bot that took part or has `ready.required = true`, the way `[bots.<name>.request]` says. It skips a bot that reviews every push by
 itself (mode `auto`, the default), that is turned off (`off`), whose result
 for the head is `clean` or `findings`, or that was already asked: by the same
 comment since the head was committed, as a pending reviewer, or with the
-label on the pull request.
+label on the pull request. A bot asked by comment that still has no result
+for the head after `request.retry_secs` (3600) is asked again; `0` turns that
+off. `watch --request` and `gate --request` ask again the same way.
 
 `ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting|waived <state>
 <passes>/<needed> <url>` for every required bot, the `OPEN` lines of
 `status`, `CHECK <state> <name> <url>` for every check run or commit status
 of the head that is `pending` or a `failure`, `CONFLICT` if the pull request
-conflicts with its base branch, `CLOSED` if it was closed or merged, and
-finally `READY` or `NOT_READY`. A pull request is ready when it is open,
+conflicts with its base branch, `BEHIND` if it is behind a base branch whose
+rules want branches up to date before merging, `CLOSED` if it was closed or
+merged, and finally `READY` or `NOT_READY`. A pull request is ready when it is open,
 every required bot has at least `needed` results of `clean` or `findings`
 for the head and no open thread, no review thread is open, every check
-passed and it has no conflict. While GitHub has not
+passed, it has no conflict and it is not `BEHIND`. Where the token may not
+read the rules of the base branch, `ready` does not check whether it is
+behind. While GitHub has not
 computed yet whether it conflicts, `ready` counts it as without conflict. The required bots are the
-ones given with `--bot`, or else every bot that took part, whose results
+ones given with `--bot`, or else the
+[active bots](https://github.com/udondan/review-loop#choosing-the-bots), or
+else every bot that took part, whose results
 `rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
 changes that. Without a required bot, a pull request is never ready, unless
 its author or branch waives every bot.
@@ -223,7 +237,8 @@ and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or
 `WOULD_REQUEST` like `request`, the `BOT` and `CHECK` lines of `ready` when
 they change (a check that passes again shows as `success`), `THREAD`, like
 `OPEN`, for a review thread a person opened, `CONFLICT` when the pull
-request comes to conflict with its base branch, `WARNING` when the language
+request comes to conflict with its base branch, `BEHIND` when it falls behind
+a base branch that wants it up to date, `WARNING` when the language
 model failed, and `ERROR` when a poll failed. It ends with `READY` (exit code
 0), `DECLINED <bot> <url>` when a required bot that is not waived declined
 the head, `CLOSED` when the pull request was closed or merged, or `TIMEOUT`
@@ -245,7 +260,7 @@ each.
 `gate` sets a commit status of the head, so that branch protection can
 require it: `success` when the pull request is ready, `failure` when a
 required bot that is not waived declined the head, and `pending` otherwise,
-with what it waits for, or `Merge conflict`, as the description. It prints the lines of `ready`,
+with what it waits for, `Merge conflict` or `Behind its base branch`, as the description. It prints the lines of `ready`,
 then `GATE <state> <outcome> <context> <description>`, and exits with 0
 whether the pull request is ready or not. Each run is short and never waits,
 so run it again on every event that can change the result. It differs from
@@ -287,6 +302,45 @@ also writes comments, labels and review requests.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
+
+## Choosing the bots
+
+By default `request` asks, and `ready`, `merge` and `watch` wait for, every
+bot that took part in the pull request or has `ready.required = true`. To
+choose the bots instead, set `ready.bots`, the active bots. The first of
+these that sets them counts:
+
+1. `review-loop.toml` in the git directory of the checkout you run `rlp` in
+   (`.git/review-loop.toml`), which all its worktrees share. It counts only
+   for pull requests of a repository that is a remote of the checkout, and
+   may set nothing but `ready.bots`.
+2. your `config.toml`.
+
+`rlp gate` applies the rules of the repository instead: it reads no local
+file, and `ready.bots` in `.github/review-loop.toml` of the base branch
+overrides your configuration.
+
+`--bot` overrides them. A bot that is not active is still recognized: its
+findings stay findings of a bot, but nobody asks it or waits for it.
+
+```sh
+# The bots and whether each is ON, OFF or, while none is chosen, AUTO: it
+# counts if it takes part. With a pull request, the local file counts only if
+# the checkout has its repository as a remote.
+rlp bots [owner/repo#123]
+
+# Switch bots on or off, in the local file (--local) or your configuration
+# (--global). Without either, the local file if there is one, else your
+# configuration. The first change starts from the bots active now.
+rlp bots on coderabbit
+rlp bots off sourcery --local
+
+# Remove the active bots from the file, so the next one counts again.
+rlp bots reset --local
+```
+
+The files are read again on every poll, so a running `rlp watch` follows a
+change. With `--json`, `rlp bots` prints one JSON object.
 
 ## Merge gate as a GitHub Action
 
@@ -518,6 +572,9 @@ timeout_secs = 300
 # output_pointer = ""
 
 [ready]
+# The active bots, see "Choosing the bots". Empty: the bots that took part,
+# and those with ready.required = true.
+bots = []                            # e.g. ["codex", "coderabbit"]
 # A pull request with this label does not wait for the bot; {bot} is its
 # name. Empty: labels waive no bot.
 waive_label = "rlp-waive:{bot}"
@@ -536,6 +593,11 @@ method = "auto"
 interval_secs = 60
 # Ask the bots for a review of each head, like `rlp watch --request`.
 request = false
+
+[request]
+# Ask a bot again that was asked by comment and has no result for the head
+# after this many seconds. 0: never ask again.
+retry_secs = 3600
 
 [replies]
 rejected = "{reason}"

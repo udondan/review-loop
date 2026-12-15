@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Setup, serve_editors, threads_page};
+use common::{Setup, serve_behind, serve_editors, threads_page};
 use serde_json::{Value, json};
 use wiremock::matchers::{
     body_json, body_string_contains, method, path, query_param, query_param_is_missing,
@@ -821,9 +821,11 @@ async fn asks_once_when_runs_overlap() {
         .with_priority(1)
         .mount(&server)
         .await;
+    // Both were written a moment ago.
+    let now = jiff::Timestamp::now().to_string();
     let ask = |id: u64| {
         json!({ "id": id, "user": { "login": "owner" }, "body": "/gemini review",
-                "html_url": url(id), "created_at": "2026-12-11T12:40:00Z" })
+                "html_url": url(id), "created_at": now })
     };
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/issues/7/comments"))
@@ -883,7 +885,10 @@ async fn requests_the_rest_of_a_clean_streak() {
         ..Pull::default()
     })
     .await;
-    let text = Setup::new(&server.uri()).run(&args).await.unwrap();
+    // The request is older than the retry: no retry here.
+    let setup = Setup::new(&server.uri());
+    setup.configure("request.retry_secs = 0\n");
+    let text = setup.run(&args).await.unwrap();
     assert!(text.contains("SKIPPED codex requested\n"), "{text}");
     // Enough reviews: done.
     let server = serve(Pull::default()).await;
@@ -897,4 +902,14 @@ async fn requests_the_rest_of_a_clean_streak() {
     ];
     let text = Setup::new(&server.uri()).run(&args).await.unwrap();
     assert!(!text.contains("codex comment"), "{text}");
+}
+
+/// A pull request behind a base that wants it up to date stays pending.
+#[tokio::test]
+async fn pending_while_behind_its_base() {
+    let server = serve(Pull::default()).await;
+    serve_behind(&server).await;
+    expect_status(&server, "pending", "Behind its base branch").await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
 }

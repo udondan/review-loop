@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Setup, serve_editors, threads_page};
+use common::{Setup, serve_behind, serve_editors, threads_page};
 use review_loop::cli::NotReady;
 use review_loop::pr_ref::PrRef;
 use review_loop::store::{Entry, Kind, Source, VERSION};
@@ -576,4 +576,46 @@ async fn stops_when_a_bot_declines() {
         )),
         "{text}"
     );
+}
+
+/// A bot that does not answer is asked again after `request.retry_secs`.
+#[tokio::test]
+async fn asks_again_after_the_retry() {
+    let server = MockServer::start().await;
+    let setup = Setup::new(&server.uri());
+    serve_waiting(&server, &setup, &[]).await;
+    add_rule(&setup);
+    setup.configure("request.retry_secs = 1\n");
+    let args = [
+        "watch",
+        "octo/repo#7",
+        "--bot",
+        "codex",
+        "--request",
+        "--dry-run",
+        "--interval",
+        "1",
+        "--timeout",
+        "3",
+    ];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    let asked = text
+        .lines()
+        .filter(|l| *l == "WOULD_REQUEST codex comment @codex review")
+        .count();
+    assert!(asked >= 2, "{text}");
+}
+
+/// A pull request behind a base that wants it up to date is reported once.
+#[tokio::test]
+async fn reports_behind_its_base_once() {
+    let server = MockServer::start().await;
+    serve(&server, Pull::default()).await;
+    serve_behind(&server).await;
+    let setup = Setup::new(&server.uri());
+    let args = ["watch", "octo/repo#7", "--interval", "0", "--timeout", "1"];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(text, format!("HEAD {HEAD}\n{BOTS_DONE}BEHIND\nTIMEOUT\n"));
 }

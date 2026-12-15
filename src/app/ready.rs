@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::Ctx;
@@ -13,6 +13,10 @@ use crate::forge::{Check, CheckState, Forge};
 
 /// Whether a pull request is ready to merge, and what it waits for.
 #[derive(Debug, Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts of the JSON output, not states of one machine"
+)]
 pub struct Readiness {
     pub ready: bool,
     pub head: String,
@@ -23,6 +27,9 @@ pub struct Readiness {
     pub checks: Vec<Check>,
     /// Whether it conflicts with its base branch.
     pub conflict: bool,
+    /// Whether it lacks commits of its base branch that the base requires
+    /// before a merge.
+    pub behind: bool,
     /// Whether it is closed or merged.
     pub closed: bool,
     /// Why it waits for no bot, by its author or branch: `author <login>`
@@ -89,6 +96,19 @@ pub fn known<'a>(
     Ok(())
 }
 
+/// The bots chosen for the pull request: `explicit`, or else the active bots
+/// of the configuration. `None`: none is chosen, so the bots that took part
+/// count, and those configured as required.
+pub(super) fn chosen<F>(ctx: &Ctx<'_, F>, explicit: &[String]) -> Result<Option<Vec<String>>> {
+    if !explicit.is_empty() {
+        return Ok(Some(explicit.to_vec()));
+    }
+    let active = ctx.config.active_bots(Some(ctx.pr))?;
+    known(&ctx.config.bots, &active.bots)
+        .with_context(|| format!("ready.bots of the {} configuration", active.source.as_str()))?;
+    Ok((!active.bots.is_empty()).then_some(active.bots))
+}
+
 /// Whether the pull request is ready to merge. It never is while no bot is
 /// required, unless its author or branch waives every bot.
 pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
@@ -98,7 +118,10 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let status = summarize(specs, &snapshot);
     let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
 
-    let mut required: Vec<&str> = if options.bots.is_empty() {
+    let chosen = chosen(ctx, options.bots)?;
+    let mut required: Vec<&str> = if let Some(chosen) = &chosen {
+        chosen.iter().map(String::as_str).collect()
+    } else {
         specs
             .iter()
             .filter(|(name, spec)| {
@@ -112,8 +135,6 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             })
             .map(|(name, _)| name.as_str())
             .collect()
-    } else {
-        options.bots.iter().map(String::as_str).collect()
     };
     // A bot that declined the head drops out if its configuration says so.
     required.retain(|name| {
@@ -183,10 +204,13 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     };
     // Without a bot, nothing has reviewed the pull request yet, unless it needs no review.
     let reviewed = (!bots.is_empty() || all_waived.is_some()) && bots.iter().all(|b| b.ready);
-    let clear = status.open_threads.is_empty() && checks.is_empty();
+    let pull = &snapshot.pull;
+    let behind = pull.open && ctx.forge.behind(ctx.pr, &pull.base, &pull.head).await?;
+    let clear = status.open_threads.is_empty() && checks.is_empty() && !pull.conflict && !behind;
     Ok(Readiness {
-        ready: reviewed && clear && !snapshot.pull.conflict && snapshot.pull.open,
-        conflict: snapshot.pull.conflict,
+        ready: reviewed && clear && pull.open,
+        conflict: pull.conflict,
+        behind,
         closed: !snapshot.pull.open,
         waiver: all_waived,
         head: status.head,

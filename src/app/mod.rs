@@ -1,5 +1,6 @@
 //! The commands that answer findings, independent of the forge.
 
+pub mod bots;
 mod check;
 mod finding;
 pub mod gate;

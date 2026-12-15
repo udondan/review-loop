@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
 use super::Ctx;
@@ -52,10 +52,12 @@ impl Asking {
     }
 }
 
-/// Asks `bots`, by default every bot that took part or is required, for a
-/// review of the head. A bot is skipped if it reviews by itself, has as many
+/// Asks `bots`, by default the active bots (see [`crate::config::active`])
+/// or else every bot that took part or is required, for a review of the
+/// head. A bot is skipped if it reviews by itself, has as many
 /// results for the head as its clean streak needs, or was asked since the
-/// head was committed or since its latest result. With `dry_run`, nothing is
+/// head was committed or since its latest result; with a comment, it is
+/// asked again after `request.retry_secs`. With `dry_run`, nothing is
 /// written.
 pub async fn request<F: Forge>(
     ctx: &Ctx<'_, F>,
@@ -105,7 +107,15 @@ async fn ask<F: Forge>(
     dry_run: bool,
 ) -> Result<Vec<Asked>> {
     let specs = &ctx.config.bots;
-    let mut names: Vec<&str> = if bots.is_empty() {
+    let since = since(
+        snapshot.since,
+        ctx.config.request.retry_secs,
+        Timestamp::now(),
+    );
+    let chosen = super::ready::chosen(ctx, bots)?;
+    let mut names: Vec<&str> = if let Some(chosen) = &chosen {
+        chosen.iter().map(String::as_str).collect()
+    } else {
         // The bots that took part, and those `ready` waits for in any case.
         let required = specs
             .iter()
@@ -115,8 +125,6 @@ async fn ask<F: Forge>(
         names.extend(required);
         names.sort_unstable();
         names
-    } else {
-        bots.iter().map(String::as_str).collect()
     };
     // A bot named twice is asked once.
     let mut seen = BTreeSet::new();
@@ -134,7 +142,7 @@ async fn ask<F: Forge>(
             .find(|(bot, _)| bot == name)
             .map_or(spec.ready.clean_streak, |(_, n)| *n)
             .max(1);
-        let (result, detail) = match plan(spec, bot, needed, snapshot) {
+        let (result, detail) = match plan(spec, bot, needed, snapshot, since) {
             Err(reason) => (Asking::Skipped, reason.to_owned()),
             Ok((ask, _)) if dry_run => (Asking::WouldRequest, ask.describe()),
             Ok((ask, since)) => {
@@ -172,8 +180,7 @@ impl Ask<'_> {
         }
     }
 
-    /// Whether the bot was asked like this since the head was committed.
-    /// Whether the bot was asked at or after `since`, or still is.
+    /// Whether the bot was asked like this at or after `since`, or still is.
     fn done(self, spec: &BotSpec, snapshot: &Snapshot, since: Timestamp) -> bool {
         match self {
             Self::Comment(comment) => snapshot.comments.iter().any(|c| asks(c, comment, since)),
@@ -222,14 +229,27 @@ fn asks(c: &Comment, comment: &str, since: Timestamp) -> bool {
     c.created_at >= since && c.body.trim().eq_ignore_ascii_case(comment.trim())
 }
 
+/// Since when a comment asks a bot for a review of the head committed at
+/// `head`: an older one is `retry_secs` old at `now`, so the bot is asked
+/// again. 0: no comment gets that old.
+pub fn since(head: Timestamp, retry_secs: u64, now: Timestamp) -> Timestamp {
+    let retry = SignedDuration::from_secs(i64::try_from(retry_secs).unwrap_or(i64::MAX));
+    match now.checked_sub(retry) {
+        Ok(retried) if retry_secs > 0 => head.max(retried),
+        _ => head,
+    }
+}
+
 /// How to ask a bot, and since when a request counts, or why it is not asked.
-/// A bot that needs `needed` results of the head and has fewer is asked
-/// again, unless it was asked since its latest result.
+/// A request counts from `since` on. A bot that needs `needed` results of
+/// the head and has fewer is asked again, unless it was asked since its
+/// latest result.
 fn plan<'a>(
     spec: &'a BotSpec,
     bot: Option<&BotStatus>,
     needed: u32,
     snapshot: &Snapshot,
+    since: Timestamp,
 ) -> Result<(Ask<'a>, Timestamp), &'static str> {
     let ask = match &spec.request {
         Request::Auto => return Err("reviews by itself"),
@@ -241,11 +261,9 @@ fn plan<'a>(
     let progress = bot.map_or(Progress::Waiting, |b| b.state);
     let passed = matches!(progress, Progress::Done(State::Clean | State::Findings));
     let since = match bot {
-        Some(bot) if passed && bot.passes < needed => {
-            bot.at.map_or(snapshot.since, |at| at.max(snapshot.since))
-        }
+        Some(bot) if passed && bot.passes < needed => bot.at.map_or(since, |at| at.max(since)),
         _ if passed => return Err("done"),
-        _ => snapshot.since,
+        _ => since,
     };
     if progress == Progress::Done(State::Declined) {
         // Asking again would not change its answer.
@@ -254,5 +272,22 @@ fn plan<'a>(
         Err("requested")
     } else {
         Ok((ask, since))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retries_after_the_wait() {
+        let head: Timestamp = "2026-12-11T12:00:00Z".parse().unwrap();
+        let now: Timestamp = "2026-12-11T14:00:00Z".parse().unwrap();
+        let hour: Timestamp = "2026-12-11T13:00:00Z".parse().unwrap();
+        assert_eq!(since(head, 3600, now), hour);
+        // Asked again only for the head.
+        assert_eq!(since(head, 3 * 3600, now), head);
+        assert_eq!(since(head, 0, now), head);
+        assert_eq!(since(head, u64::MAX, now), head);
     }
 }

@@ -9,6 +9,9 @@
 //!    must not decide which commands `rlp` runs or what and where it writes.
 //!    What only `rlp gate` reads from it, `ready` and the keys of a bot that
 //!    decide that, is left out.
+//!
+//! Which bots are active can also be chosen for one checkout; see
+//! [`active`].
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -21,8 +24,11 @@ use toml::{Table, Value};
 
 use crate::bots::{self, BotSpec};
 use crate::forge::{MergeMethod, Pull};
+use crate::pr_ref::PrRef;
 use crate::replies::Replies;
 use crate::rules::{self, Scoped};
+
+pub mod active;
 
 const DEFAULTS: &str = include_str!("defaults.toml");
 
@@ -42,6 +48,7 @@ pub struct Config {
     pub llm: LlmConfig,
     pub replies: Replies,
     pub watch: WatchConfig,
+    pub request: RequestConfig,
     pub ready: ReadyConfig,
     pub merge: MergeConfig,
     pub bots: BTreeMap<String, BotSpec>,
@@ -51,6 +58,9 @@ pub struct Config {
     /// Where the rules are.
     #[serde(skip)]
     pub rule_files: rules::Files,
+    /// Where the active bots are read from.
+    #[serde(skip)]
+    pub active_files: active::Files,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -82,6 +92,15 @@ pub struct WatchConfig {
     pub interval_secs: u64,
     /// Whether to ask the bots for a review of each head.
     pub request: bool,
+}
+
+/// How the bots are asked for a review.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequestConfig {
+    /// The seconds after which a bot that was asked with a comment and has
+    /// no result for the head yet is asked again. 0: never again.
+    pub retry_secs: u64,
 }
 
 /// How `rlp merge` works.
@@ -135,6 +154,9 @@ impl std::str::FromStr for MergeChoice {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReadyConfig {
+    /// The active bots: those `ready` waits for and `request` asks. Empty:
+    /// the bots that took part, and those configured as required.
+    pub bots: Vec<String>,
     /// The label that waives a bot for a pull request; `{bot}` is the name
     /// of the bot. Empty: labels waive no bot.
     pub waive_label: String,
@@ -244,6 +266,11 @@ impl Config {
             repo: root,
         };
         config.rules = config.rule_files.load()?;
+        config.active_files = active::Files {
+            git_dir: config.rule_files.repo.as_deref().and_then(active::git_dir),
+            user: user_path.map(Path::to_path_buf),
+            loaded: None,
+        };
         Ok(config)
     }
 
@@ -252,15 +279,31 @@ impl Config {
     /// set every key of a bot and `ready`. The gate needs no rules.
     pub fn load_for_gate(user: UserFile<'_>, base: Option<(&str, &str)>) -> Result<Self> {
         let (_, mut table) = with_user(user)?;
+        // Without a list in the base branch, the one there comes from the user.
+        let mut source = active::Source::User;
         if let Some((name, text)) = base {
             let origin = format!("{REPO_FILE} of {name}");
             let repo: Table = text
                 .parse()
                 .with_context(|| format!("can't parse {origin}"))?;
             only_keys(&repo, BASE_KEYS, &origin)?;
+            if repo
+                .get("ready")
+                .and_then(Value::as_table)
+                .is_some_and(|ready| ready.contains_key("bots"))
+            {
+                source = active::Source::Repo;
+            }
             merge(&mut table, repo);
         }
-        Self::parse(table)
+        let mut config = Self::parse(table)?;
+        config.active_files.loaded = Some(source);
+        Ok(config)
+    }
+
+    /// The active bots for `pr`, read again from their files.
+    pub fn active_bots(&self, pr: Option<&PrRef>) -> Result<active::Active> {
+        self.active_files.active(&self.ready.bots, pr)
     }
 
     fn parse(table: Table) -> Result<Self> {
@@ -507,8 +550,15 @@ mod tests {
         assert_eq!(config.ready.waive_label, "skip:{bot}");
         assert_eq!(config.bots["codex"].ids, [1]);
         assert_eq!(config.bots["codex"].ready.clean_streak, 2);
+        assert_eq!(config.active_files.loaded, Some(active::Source::User));
         let plain = Config::load_for_gate(UserFile::Default(None), None).unwrap();
         assert_eq!(plain.bots["codex"].ids, [199_175_422]);
+        let listed = Config::load_for_gate(
+            UserFile::Default(None),
+            Some(("main", "ready.bots = [\"codex\"]\n")),
+        )
+        .unwrap();
+        assert_eq!(listed.active_files.loaded, Some(active::Source::Repo));
 
         let err =
             Config::load_for_gate(UserFile::Default(None), Some(("main", "llm.model = \"m\"")))
