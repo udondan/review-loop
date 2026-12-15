@@ -256,6 +256,16 @@ impl GitHub {
 }
 
 /// Sends `request`.
+/// `name`, such as a branch, as one segment of a URL path: `/`, `#`, `?`
+/// and the like would change which resource it names.
+fn segment(name: &str) -> String {
+    let mut url = reqwest::Url::parse("http://host/").expect("a valid URL");
+    url.path_segments_mut()
+        .expect("a URL with a path")
+        .push(name);
+    url.path()[1..].to_owned()
+}
+
 /// `result`, or `None` if the token may not read it.
 fn readable<T>(result: Result<T>) -> Result<Option<T>> {
     match result {
@@ -865,10 +875,11 @@ impl Forge for GitHub {
             return Ok(known.clone());
         }
         let url = format!(
-            "{}/repos/{}/{}/compare/{base}...{sha}",
+            "{}/repos/{}/{}/compare/{}...{sha}",
             self.api_url,
             pr.owner(),
-            pr.repo()
+            pr.repo(),
+            segment(base)
         );
         let what = format!("compare {sha} with {base}");
         let response = reach(self.request(Method::GET, &url), &what).await?;
@@ -896,6 +907,7 @@ impl Forge for GitHub {
     async fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> Result<bool> {
         let repo = format!("repos/{}/{}", pr.owner(), pr.repo());
         let what = format!("read the rules of {base}");
+        let branch = segment(base);
         let strict_rule = |rules: Vec<BranchRule>| {
             rules.iter().any(|r| {
                 r.kind == "required_status_checks"
@@ -905,13 +917,13 @@ impl Forge for GitHub {
             })
         };
         // A branch has far fewer rules than fit on a page.
-        let path = format!("{repo}/rules/branches/{base}?per_page=100");
+        let path = format!("{repo}/rules/branches/{branch}?per_page=100");
         let rules = self.get_optional::<Vec<BranchRule>>(&path, &what).await;
         let mut strict = readable(rules)?.flatten().is_some_and(strict_rule);
         if !strict {
             // Reading the protection of a branch needs admin rights.
             let what = format!("read the protection of {base}");
-            let path = format!("{repo}/branches/{base}/protection/required_status_checks");
+            let path = format!("{repo}/branches/{branch}/protection/required_status_checks");
             let checks = self.get_optional::<RequiredChecks>(&path, &what).await;
             strict = readable(checks)?.flatten().is_some_and(|c| c.strict);
         }
@@ -920,7 +932,7 @@ impl Forge for GitHub {
         }
         let what = format!("compare {sha} with {base}");
         // Only how far: the commits it lists are left out.
-        let path = format!("{repo}/compare/{base}...{sha}?per_page=1");
+        let path = format!("{repo}/compare/{branch}...{sha}?per_page=1");
         let distance = self.get_optional::<Distance>(&path, &what).await?;
         Ok(distance.is_some_and(|d| d.behind_by > 0))
     }
@@ -1318,6 +1330,16 @@ struct MergeAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_a_branch_as_one_segment() {
+        assert_eq!(segment("main"), "main");
+        assert_eq!(
+            segment("release/1.x#2?a b%"),
+            "release%2F1.x%232%3Fa%20b%25"
+        );
+        assert_eq!(segment("ä"), "%C3%A4");
+    }
 
     #[test]
     fn tells_changes_only_where_it_knows_them() {
