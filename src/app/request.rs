@@ -58,12 +58,13 @@ impl Asking {
 /// results for the head as its clean streak needs, was asked since the head
 /// was committed or since its latest result, or shows since then that it
 /// reviews the head; with a comment, it is asked again after
-/// `request.retry_secs`. With `dry_run`, nothing is
-/// written.
+/// `request.retry_secs`. With `again`, a bot asked by comment or as a
+/// reviewer is asked even if it was asked or shows a review under way. With
+/// `dry_run`, nothing is written.
 pub async fn request<F: Forge>(
     ctx: &Ctx<'_, F>,
     bots: &[String],
-    dry_run: bool,
+    (again, dry_run): (bool, bool),
 ) -> Result<Requests> {
     super::ready::known(&ctx.config.bots, bots)?;
     let snapshot = Snapshot::read(ctx).await?;
@@ -74,7 +75,7 @@ pub async fn request<F: Forge>(
             (&snapshot, &status),
             (bots, &[]),
             &BTreeMap::new(),
-            dry_run,
+            (again, dry_run),
         )
         .await?,
         warning: status.warning,
@@ -96,7 +97,14 @@ pub async fn request_except<F: Forge>(
     if let Err(err) = snapshot.checks {
         return Err(err.into());
     }
-    ask(ctx, (&snapshot, &status), (bots, streaks), except, dry_run).await
+    ask(
+        ctx,
+        (&snapshot, &status),
+        (bots, streaks),
+        except,
+        (false, dry_run),
+    )
+    .await
 }
 
 /// Asks `bots` for a review, as the pull request stands.
@@ -105,14 +113,11 @@ async fn ask<F: Forge>(
     (snapshot, status): (&Snapshot, &Status),
     (bots, streaks): (&[String], &[(String, u32)]),
     except: &BTreeMap<String, u32>,
-    dry_run: bool,
+    (again, dry_run): (bool, bool),
 ) -> Result<Vec<Asked>> {
     let specs = &ctx.config.bots;
-    let since = since(
-        snapshot.since,
-        ctx.config.request.retry_secs,
-        Timestamp::now(),
-    );
+    let now = Timestamp::now();
+    let since = since(snapshot.since, ctx.config.request.retry_secs, now);
     let chosen = super::ready::chosen(ctx, bots)?;
     let mut names: Vec<&str> = if let Some(chosen) = &chosen {
         chosen.iter().map(String::as_str).collect()
@@ -144,7 +149,8 @@ async fn ask<F: Forge>(
             .rfind(|(bot, _)| bot == name)
             .map_or(spec.ready.clean_streak, |(_, n)| *n)
             .max(1);
-        let (result, detail) = match plan(spec, bot, needed, snapshot, since) {
+        let since = if again { now } else { since };
+        let (result, detail) = match plan(spec, bot, needed, snapshot, (since, again)) {
             Err(reason) => (Asking::Skipped, reason.to_owned()),
             Ok((ask, _)) if dry_run => (Asking::WouldRequest, ask.describe()),
             Ok((ask, since)) => {
@@ -245,13 +251,14 @@ pub fn since(head: Timestamp, retry_secs: u64, now: Timestamp) -> Timestamp {
 /// How to ask a bot, and since when a request counts, or why it is not asked.
 /// A request counts from `since` on. A bot that needs `needed` results of
 /// the head and has fewer is asked again, unless it was asked since its
-/// latest result.
+/// latest result. With `again`, a bot still listed as a reviewer is asked
+/// again.
 fn plan<'a>(
     spec: &'a BotSpec,
     bot: Option<&BotStatus>,
     needed: u32,
     snapshot: &Snapshot,
-    since: Timestamp,
+    (since, again): (Timestamp, bool),
 ) -> Result<(Ask<'a>, Timestamp), &'static str> {
     let ask = match &spec.request {
         Request::Auto => return Err("reviews by itself"),
@@ -275,7 +282,7 @@ fn plan<'a>(
     {
         // A review that shows no sign of life since `since` may be stuck.
         Err("reviewing")
-    } else if ask.done(spec, snapshot, since) {
+    } else if !(again && matches!(ask, Ask::Reviewer(_))) && ask.done(spec, snapshot, since) {
         Err("requested")
     } else {
         Ok((ask, since))

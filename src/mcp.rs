@@ -104,6 +104,11 @@ pub struct RequestQuery {
     /// required.
     #[serde(default)]
     bots: Vec<String>,
+    /// Ask the bots even if they were asked for the head already or show a
+    /// review under way, for example when a bot never answered. A bot asked
+    /// by label is not asked again while it has the label.
+    #[serde(default)]
+    again: bool,
     /// Only report what would happen; write nothing.
     #[serde(default)]
     dry_run: bool,
@@ -376,7 +381,8 @@ impl Server {
     )]
     async fn rlp_request(&self, Parameters(query): Parameters<RequestQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
-            let requests = app::request::request(ctx, &query.bots, query.dry_run).await?;
+            let requests =
+                app::request::request(ctx, &query.bots, (query.again, query.dry_run)).await?;
             Ok(Warned {
                 value: serde_json::json!({ "asked": requests.asked }),
                 warning: requests.warning,
