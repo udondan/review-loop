@@ -44,11 +44,12 @@ async fn adapters_read_real_comments() {
     let dir = tempfile::TempDir::new().unwrap();
     let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
     let bots = Bots::new(&config.bots);
-    let server = MockServer::start().await;
-    let github = GitHub::new(&server.uri(), "token".into()).unwrap();
     let manifest = manifest();
     assert!(!manifest.pr.is_empty());
     for source in &manifest.pr {
+        // A server for each, as the checks of each are served at the same path.
+        let server = MockServer::start().await;
+        let github = GitHub::new(&server.uri(), "token".into()).unwrap();
         serve_fixture(&server, &source.pr).await;
         let pr: PrRef = source.pr.parse().unwrap();
         let threads = github.review_threads(&pr).await.unwrap();

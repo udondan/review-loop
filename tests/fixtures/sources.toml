@@ -37,7 +37,7 @@ results = { "148063635915" = "declined", "6238538142" = "findings" }
 pr = "edwardtfn/NSPanel-Easy#933"
 bots = ["coderabbit"]
 purpose = "review skipped"
-results = { "148063635915" = "declined", "6238495324" = "clean" }
+results = { "147444848299" = "declined", "6238495324" = "clean" }
 
 [[pr]]
 pr = "udondan/cdk-athena#92"
@@ -149,7 +149,7 @@ results = { "150561793261" = "clean", "7647613652" = "clean" }
 pr = "stablyai/orca#65260"
 bots = ["coderabbit"]
 purpose = "a review with findings and its check"
-results = { "150561793261" = "clean", "6311769992" = "findings", "7647620307" = "clean" }
+results = { "150562176728" = "clean", "6311769992" = "findings", "7647620307" = "clean" }
 
 [[pr]]
 pr = "aegra/aegra#814"
@@ -209,7 +209,7 @@ results = { "6214208523" = "findings", "6268664003" = "findings", "6308901469" =
 pr = "edwardtfn/NSPanel-Easy#906"
 bots = ["sourcery"]
 purpose = "the check of linked issues, and a used up review budget"
-results = { "148063635915" = "declined", "6177367197" = "findings", "6183603349" = "findings", "6186804186" = "findings", "7390186657" = "quota" }
+results = { "6177367197" = "findings", "6183603349" = "findings", "6186804186" = "findings", "7390186657" = "quota" }
 
 [[pr]]
 pr = "combsmith/.github#1378"
@@ -240,3 +240,9 @@ pr = "udondan/review-loop#49"
 bots = ["coderabbit", "codex", "sourcery"]
 purpose = "the summary comment and the check when the review limit is reached"
 results = { "152379686231" = "quota", "7727305731" = "quota", "7727309150" = "quota", "7727353503" = "clean", "7728575352" = "quota" }
+
+[[pr]]
+pr = "udondan/review-loop#52"
+bots = ["codex", "coderabbit", "greptile", "sourcery"]
+purpose = "the summary of a security review, which is no finding"
+results = { "152782147697" = "quota", "152782331108" = "clean", "7728962367" = "clean", "7728970701" = "quota", "7729000093" = "clean", "7745051405" = "clean" }

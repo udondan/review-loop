@@ -1,10 +1,12 @@
-# Greptile. The summary comment is no finding.
+# Greptile. The summary comment and the summary of its security review are
+# no findings; findings come as review comments.
 logins = ["greptile-apps[bot]"]
 ids = [165735046]
 
 [issue_comments]
 not_finding = { any = [
   { body_regex = "<!-- greptile_summary -->" },
+  { body_regex = "<!-- greptile_security_summary:" },
   { body_regex = "(?m)^#+ Greptile (Summary|Overview)" },
 ] }
 
