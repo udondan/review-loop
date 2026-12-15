@@ -234,3 +234,9 @@ pr = "udondan/anton#225"
 bots = ["sourcery"]
 purpose = "a review skipped because the trial has too few reviewed lines left"
 results = { "6346171831" = "findings", "6346181066" = "findings", "6346220972" = "findings", "7726867550" = "quota" }
+
+[[pr]]
+pr = "udondan/review-loop#52"
+bots = ["codex", "coderabbit", "greptile", "sourcery"]
+purpose = "the summary of a security review, which is no finding"
+results = { "152782147697" = "quota", "152782331108" = "clean", "7728962367" = "clean", "7728970701" = "quota", "7729000093" = "clean", "7745051405" = "clean" }

@@ -1,0 +1,39 @@
+[
+  {
+    "id": "PRRT_kwDOWPptMM7EkCfQ",
+    "isResolved": true,
+    "path": "src/bots/defaults/coderabbit.toml",
+    "line": 81,
+    "originalLine": 80,
+    "comments": {
+      "nodes": [
+        {
+          "databaseId": 4934325229,
+          "author": {
+            "__typename": "Bot",
+            "login": "greptile-apps"
+          },
+          "body": "<a href=\"\"><img alt=\"P1\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/p1.svg?v=9\" align=\"top\"></a> **Edited quota summaries get ignored**\n\nIf CodeRabbit edits an existing summary to report a quota after another push, this rule still misses it. The rule supplies no `commit`, so `Seen::read` filters and orders the result by `created_at`, not `updated_at`. A summary created before the current head gets dropped, leaving `status` at `waiting` instead of `quota` when checks are unavailable. The recorded `vespin` summary was edited a week after creation and even names a commit.\n\nCapture that commit when present, and account for edits to this reusable summary when no commit is available. Add a test with creation before the head and an edit afterward.",
+          "url": "https://github.com/udondan/review-loop/pull/52#discussion_r4934325229",
+          "createdAt": "2026-12-15T18:06:36Z",
+          "originalCommit": {
+            "oid": "28c40070bb935a2d7923d167b403023508dae754"
+          }
+        },
+        {
+          "databaseId": 4934387734,
+          "author": {
+            "__typename": "User",
+            "login": "user-1"
+          },
+          "body": "Fixed in 61e2a4e5235dca31a7f1868efaf8f45ef10be005.",
+          "url": "https://github.com/udondan/review-loop/pull/52#discussion_r4934387734",
+          "createdAt": "2026-12-15T18:10:33Z",
+          "originalCommit": {
+            "oid": "28c40070bb935a2d7923d167b403023508dae754"
+          }
+        }
+      ]
+    }
+  }
+]
