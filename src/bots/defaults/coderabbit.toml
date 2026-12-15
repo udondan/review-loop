@@ -72,6 +72,13 @@ in = "issue_comments"
 when = { body_regex = 'Review rate limited\.' }
 state = "quota"
 
+# The summary comment when the review limit is reached ("Review limit
+# reached"). A later review turns it into the walkthrough.
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '<!-- This is an auto-generated comment: rate limited by coderabbit\.ai -->' }
+state = "quota"
+
 [[outcome]]
 in = "checks"
 when = { body_regex = '^CodeRabbit\n(?s:.*)Review rate limited' }

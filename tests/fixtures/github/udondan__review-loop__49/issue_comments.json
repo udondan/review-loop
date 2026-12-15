@@ -1,0 +1,90 @@
+[
+  {
+    "id": 7727305731,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "Sorry @user-1, Sourcery didn't review this pull request. This account has used all 40,000 reviewed lines included in its trial.\n\n[Choose a plan](https://app.sourcery.ai/dashboard/billing?connection=github&owner=udondan&from_surface=github_bot&intent=trial_allowance_used&placement=comment&choose_plan=1) to continue reviews now.",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7727305731",
+    "created_at": "2026-12-15T07:32:33Z",
+    "updated_at": "2026-12-15T07:32:33Z"
+  },
+  {
+    "id": 7727307446,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "@codex review",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7727307446",
+    "created_at": "2026-12-15T07:32:37Z",
+    "updated_at": "2026-12-15T07:32:37Z"
+  },
+  {
+    "id": 7727307668,
+    "user": {
+      "login": "user-1",
+      "type": "User"
+    },
+    "body": "@sourcery-ai review",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7727307668",
+    "created_at": "2026-12-15T07:32:38Z",
+    "updated_at": "2026-12-15T07:32:38Z"
+  },
+  {
+    "id": 7727309150,
+    "user": {
+      "login": "sourcery-ai[bot]",
+      "type": "Bot"
+    },
+    "body": "Sorry @user-1, Sourcery didn't review this pull request. This account has used all 40,000 reviewed lines included in its trial.\n\n[Choose a plan](https://app.sourcery.ai/dashboard/billing?connection=github&owner=udondan&from_surface=github_bot&intent=trial_allowance_used&placement=comment&choose_plan=1) to continue reviews now.",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7727309150",
+    "created_at": "2026-12-15T07:32:42Z",
+    "updated_at": "2026-12-15T07:32:42Z"
+  },
+  {
+    "id": 7727313892,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"d6e862f4fb6570fc53e66e9ff21902c5e0343305\",\"has_any_findings\":false,\"has_unresolved_findings\":false,\"status\":\"completed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | ✅ **Completed** <relative-time datetime=\"2026-12-15T07:34:43.331526Z\">2026-12-15T07:34:43.331526Z</relative-time> | `d6e862f` | Manual request |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7727313892",
+    "created_at": "2026-12-15T07:32:54Z",
+    "updated_at": "2026-12-15T07:34:44Z"
+  },
+  {
+    "id": 7727353503,
+    "user": {
+      "login": "chatgpt-codex-connector[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues. Bravo.\n\n**Reviewed commit:** `d6e862f4fb`\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\".\n\nIf Codex has suggestions, it will comment; otherwise it will react with 👍.\n\n\n\n\nCodex can also answer questions or update the PR. Try commenting \"@codex address that feedback\".\n            \n</details>",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7727353503",
+    "created_at": "2026-12-15T07:34:42Z",
+    "updated_at": "2026-12-15T07:34:42Z"
+  },
+  {
+    "id": 7727467885,
+    "user": {
+      "login": "codecov[bot]",
+      "type": "Bot"
+    },
+    "body": "## [Codecov](https://app.codecov.io/gh/udondan/review-loop/pull/49?dropdown=coverage&src=pr&el=h1&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=udondan) Report\n:white_check_mark: All modified and coverable lines are covered by tests.\n:white_check_mark: Project coverage is 100.00%. Comparing base ([`16f2c1a`](https://app.codecov.io/gh/udondan/review-loop/commit/16f2c1a2ad338e5ac58fec9307f9003fe5d4b61d?dropdown=coverage&el=desc&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=udondan)) to head ([`4d96ad2`](https://app.codecov.io/gh/udondan/review-loop/commit/4d96ad20f901c7be4e23d59008c2e0d590d5485f?dropdown=coverage&el=desc&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=udondan)).\n\n<details><summary>Additional details and impacted files</summary>\n\n\n\n```diff\n@@            Coverage Diff            @@\n##              main       #49   +/-   ##\n=========================================\n  Coverage   100.00%   100.00%           \n=========================================\n  Files           33        33           \n  Lines         4797      4829   +32     \n=========================================\n+ Hits          4797      4829   +32     \n```\n</details>\n\n[:umbrella: View full report in Codecov by Harness](https://app.codecov.io/gh/udondan/review-loop/pull/49?dropdown=coverage&src=pr&el=continue&utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=udondan).   \n:loudspeaker: Have feedback on the report? [Share it here](https://about.codecov.io/codecov-pr-comment-feedback/?utm_medium=referral&utm_source=github&utm_content=comment&utm_campaign=pr+comments&utm_term=udondan).\n<details><summary> :rocket: New features to boost your workflow: </summary>\n\n- :snowflake: [Test Analytics](https://docs.codecov.com/docs/test-analytics): Detect flaky tests, report on failures, and find test suite problems.\n</details>",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7727467885",
+    "created_at": "2026-12-15T07:40:00Z",
+    "updated_at": "2026-12-15T08:34:27Z"
+  },
+  {
+    "id": 7728575352,
+    "user": {
+      "login": "coderabbitai[bot]",
+      "type": "Bot"
+    },
+    "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n\n> [!WARNING]\n> ## Review limit reached\n> \n> You've used all free OSS reviews for now. Wait for the free limit to reset to keep reviewing this public repository.\n> \n> **Next included review available in 54 minutes.**\n> \n> [Check out review usage here](https://app.coderabbit.ai/dashboard/review-capacity?orgId=7519ad60-c8a1-4450-a146-c970a41dd7cb).\n> \n> <details>\n> <summary><strong>View limit details</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> **Limit details:** You’ve used the included review currently available.\n> \n> [Learn how review limits work](https://docs.coderabbit.ai/management/rate-limits).\n> \n> **Review configuration:**\n> \n> <details>\n> <summary><strong><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog-dark.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Run configuration</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> - **Source mode**: Auto\n> - **Repository**: Unavailable\n> - **Branch**: Unavailable\n> - **File**: No configuration file from this repository applied\n> - **Commit**: Unavailable\n> - **Layers**: defaults\n> - **Review profile**: CHILL\n> - **Plan**: Advanced\n> - **Run ID**: `3c676865-48f3-438f-92dd-2d9ecf445ccb`\n> \n> </dd>\n> </dl>\n> </details>\n> \n> <details>\n> <summary><strong><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Commits</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> Reviewing files that changed from the base of the PR and between 16f2c1a2ad338e5ac58fec9307f9003fe5d4b61d and 4d96ad20f901c7be4e23d59008c2e0d590d5485f.\n> \n> </dd>\n> </dl>\n> </details>\n> \n> <details>\n> <summary><strong><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/file-plus-corner-dark.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/file-plus-corner.svg\" width=\"16\" height=\"16\" align=\"absmiddle\" alt=\"\"></picture> Files selected for processing: 9</strong></summary>\n> <dl>\n> <dd>\n> <br>\n> \n> * `README.md`\n> * `src/app/gate.rs`\n> * `src/app/request.rs`\n> * `src/app/status.rs`\n> * `src/app/watch.rs`\n> * `src/cli.rs`\n> * `src/mcp.rs`\n> * `tests/data/mcp-tools.json`\n> * `tests/gate.rs`\n> \n> </dd>\n> </dl>\n> </details>\n> \n> </dd>\n> </dl>\n> </details>\n\n<!-- end of auto-generated comment: rate limited by coderabbit.ai -->\n\n<!-- autopilot:start -->\n- [ ] <!-- {\"checkboxId\":\"2708ad07-9f24-4260-9c11-7dc76a49f2e3\"} --> <strong title=\"Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts\">Autofix</strong> · Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts\n<!-- autopilot:end -->\n<!-- tips_start -->\n\n\n\nThanks for using [CodeRabbit](https://coderabbit.ai?utm_source=oss&utm_medium=github&utm_campaign=udondan/review-loop&utm_content=49)! It's free for OSS, and your support helps us grow. If you like it, consider giving us a shout-out.\n\n<details>\n<summary><strong>Share</strong></summary>\n<dl>\n<dd>\n<br>\n\n- [X](https://twitter.com/intent/tweet?text=I%20just%20used%20%40coderabbitai%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20the%20proprietary%20code.%20Check%20it%20out%3A&url=https%3A//coderabbit.ai)\n- [Mastodon](https://mastodon.social/share?text=I%20just%20used%20%40coderabbitai%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20the%20proprietary%20code.%20Check%20it%20out%3A%20https%3A%2F%2Fcoderabbit.ai)\n- [Reddit](https://www.reddit.com/submit?title=Great%20tool%20for%20code%20review%20-%20CodeRabbit&text=I%20just%20used%20CodeRabbit%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20proprietary%20code.%20Check%20it%20out%3A%20https%3A//coderabbit.ai)\n- [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fcoderabbit.ai&mini=true&title=Great%20tool%20for%20code%20review%20-%20CodeRabbit&summary=I%20just%20used%20CodeRabbit%20for%20my%20code%20review%2C%20and%20it%27s%20fantastic%21%20It%27s%20free%20for%20OSS%20and%20offers%20a%20free%20trial%20for%20proprietary%20code)\n\n</dd>\n</dl>\n</details>\n\n<!-- tips_end -->",
+    "html_url": "https://github.com/udondan/review-loop/pull/49#issuecomment-7728575352",
+    "created_at": "2026-12-15T08:28:14Z",
+    "updated_at": "2026-12-15T08:28:14Z"
+  }
+]

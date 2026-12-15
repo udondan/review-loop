@@ -387,6 +387,13 @@ async fn a_fallback_counts_without_another_result() {
         bots(&quota, &none, &finished("2026-12-11T12:10:00Z")).await,
         format!("BOT coderabbit quota {}\n", url(10))
     );
+    let reached = "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n\
+                   > ## Review limit reached";
+    let reached = json!([issue_comment(10, RABBIT, reached, "2026-12-11T12:20:00Z")]);
+    assert_eq!(
+        bots(&reached, &none, &none).await,
+        format!("BOT coderabbit quota {}\n", url(10))
+    );
     assert_eq!(
         bots(&quota, &none, &finished("2026-12-11T12:30:00Z")).await,
         format!("BOT coderabbit clean {}\n", url(30))
