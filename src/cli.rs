@@ -117,7 +117,8 @@ pub enum Command {
     },
     /// Ask the bots for a review of the head of a pull request, the way their
     /// configuration says. Bots that review every push by themselves, have a
-    /// result for the head or were asked since are skipped.
+    /// result for the head or were asked since are skipped; one asked by
+    /// comment is asked again after `request.retry_secs`.
     Request {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,

@@ -116,8 +116,8 @@ pub struct Seen {
     findings: BTreeSet<String>,
     /// The findings reported.
     reported: BTreeSet<String>,
-    /// The bots asked for a review of the head.
-    requested: BTreeSet<String>,
+    /// The bots asked for a review of the head, and when.
+    requested: BTreeMap<String, Instant>,
     bots: BTreeMap<String, (bool, bool, Progress, u32, Option<String>)>,
     threads: BTreeSet<u64>,
     /// Whether the pull request conflicts with its base.
@@ -321,7 +321,15 @@ async fn requests<F: Forge>(
     seen: &mut Seen,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
-    let asked = request_except(ctx, options.ready.bots, &seen.requested, options.dry_run).await?;
+    // A bot is asked again with the retry, if it does not answer.
+    let retry = ctx.config.request.retry_secs;
+    let except: BTreeSet<String> = seen
+        .requested
+        .iter()
+        .filter(|(_, at)| retry == 0 || at.elapsed() < Duration::from_secs(retry))
+        .map(|(bot, _)| bot.clone())
+        .collect();
+    let asked = request_except(ctx, options.ready.bots, &except, options.dry_run).await?;
     for asked in asked {
         let (bot, detail) = (asked.bot.clone(), asked.detail);
         let event = match asked.result {
@@ -329,8 +337,7 @@ async fn requests<F: Forge>(
             Asking::Requested => Event::Requested { bot, detail },
             Asking::WouldRequest => Event::WouldRequest { bot, detail },
         };
-        // Asked once for each head, even if it does not answer.
-        seen.requested.insert(asked.bot);
+        seen.requested.insert(asked.bot, Instant::now());
         emit(&event)?;
     }
     Ok(())
