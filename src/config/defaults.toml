@@ -23,6 +23,12 @@ interval_secs = 60
 # Whether `rlp watch` asks the bots for a review of each head.
 request = false
 
+[request]
+# A bot asked with a comment that has no result for the head after this many
+# seconds is asked again by `rlp request`, `rlp watch` and `rlp gate`. 0:
+# never again.
+retry_secs = 3600
+
 [merge]
 # How `rlp merge` merges: auto (the first method the repository allows of
 # squash, merge and rebase), squash, merge or rebase.

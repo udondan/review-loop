@@ -821,9 +821,11 @@ async fn asks_once_when_runs_overlap() {
         .with_priority(1)
         .mount(&server)
         .await;
+    // Both were written a moment ago.
+    let now = jiff::Timestamp::now().to_string();
     let ask = |id: u64| {
         json!({ "id": id, "user": { "login": "owner" }, "body": "/gemini review",
-                "html_url": url(id), "created_at": "2026-12-11T12:40:00Z" })
+                "html_url": url(id), "created_at": now })
     };
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/issues/7/comments"))
