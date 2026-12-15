@@ -387,6 +387,25 @@ async fn a_fallback_counts_without_another_result() {
         bots(&quota, &none, &finished("2026-12-11T12:10:00Z")).await,
         format!("BOT coderabbit quota {}\n", url(10))
     );
+    // The summary is written once and edited on later pushes; the head it
+    // names counts, not when it was written.
+    let reached = |head: &str| {
+        let body = format!(
+            "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n\
+             > ## Review limit reached\n\
+             between {} and {head}.",
+            "0".repeat(40)
+        );
+        json!([issue_comment(10, RABBIT, &body, "2026-01-01T00:00:00Z")])
+    };
+    assert_eq!(
+        bots(&reached(HEAD), &none, &none).await,
+        format!("BOT coderabbit quota {}\n", url(10))
+    );
+    assert_eq!(
+        bots(&reached(&"f".repeat(40)), &none, &none).await,
+        "BOT coderabbit waiting -\n"
+    );
     assert_eq!(
         bots(&quota, &none, &finished("2026-12-11T12:30:00Z")).await,
         format!("BOT coderabbit clean {}\n", url(30))
