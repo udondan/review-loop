@@ -161,7 +161,7 @@ too large); it is
 `waiting` while there is none, `reviewing` while there is none but the bot
 shows that its review of the head is under way (for example a running check
 run), and `unknown` for a bot whose adapter does not describe its results.
-`request` does not ask a bot that is `reviewing`. A result counts for the head if it names the head
+`request` does not ask a bot that is `reviewing`, unless it showed no sign of its review for `request.retry_secs`. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
 Some bots report their results only in a check run; GitHub lists the latest
 run of a check for a commit, so such a bot has at most one result per head.

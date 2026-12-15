@@ -37,7 +37,8 @@ pub struct BotStatus {
     /// the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
-    /// When its latest result was reported.
+    /// When its latest result was reported or, while it is reviewing, when
+    /// it last showed that.
     #[serde(skip)]
     pub at: Option<Timestamp>,
 }
@@ -94,7 +95,8 @@ struct Track<'a> {
     fallback: Option<Reported<'a>>,
     passes: u32,
     /// Whether the bot shows that it reviews the head.
-    working: bool,
+    /// When it last showed that it reviews the head.
+    working: Option<Timestamp>,
 }
 
 /// A result, and when it was reported.
@@ -156,7 +158,7 @@ impl<'a> Seen<'a> {
             latest: None,
             fallback: None,
             passes: 0,
-            working: false,
+            working: None,
         })
     }
 
@@ -180,7 +182,8 @@ impl<'a> Seen<'a> {
             None => comment.updated_at >= self.since,
         };
         if for_head && spec.is_working(place, &comment.body) {
-            self.track(name, spec).working = true;
+            let working = &mut self.track(name, spec).working;
+            *working = (*working).max(Some(comment.updated_at));
         }
     }
 
@@ -392,7 +395,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
                 state: match track.latest {
                     Some(latest) => Progress::Done(latest.state),
                     None if track.spec.outcome.is_empty() => Progress::Unknown,
-                    None if track.working => Progress::Reviewing,
+                    None if track.working.is_some() => Progress::Reviewing,
                     None => Progress::Waiting,
                 },
                 url: track
@@ -401,7 +404,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
                     .filter(|url| !url.is_empty()),
                 passes: track.passes,
                 commit: track.latest.and_then(|l| l.commit).map(str::to_owned),
-                at: track.latest.map(|l| l.at),
+                at: track.latest.map(|l| l.at).or(track.working),
             }
         })
         .collect();

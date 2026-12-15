@@ -55,9 +55,10 @@ impl Asking {
 /// Asks `bots`, by default the active bots (see [`crate::config::active`])
 /// or else every bot that took part or is required, for a review of the
 /// head. A bot is skipped if it reviews by itself, has as many
-/// results for the head as its clean streak needs, or was asked since the
-/// head was committed or since its latest result; with a comment, it is
-/// asked again after `request.retry_secs`. With `dry_run`, nothing is
+/// results for the head as its clean streak needs, was asked since the head
+/// was committed or since its latest result, or shows since then that it
+/// reviews the head; with a comment, it is asked again after
+/// `request.retry_secs`. With `dry_run`, nothing is
 /// written.
 pub async fn request<F: Forge>(
     ctx: &Ctx<'_, F>,
@@ -269,7 +270,10 @@ fn plan<'a>(
     if progress == Progress::Done(State::Declined) {
         // Asking again would not change its answer.
         Err("declined")
-    } else if progress == Progress::Reviewing {
+    } else if progress == Progress::Reviewing
+        && bot.and_then(|b| b.at).is_some_and(|at| at >= since)
+    {
+        // A review that shows no sign of life since `since` may be stuck.
         Err("reviewing")
     } else if ask.done(spec, snapshot, since) {
         Err("requested")
