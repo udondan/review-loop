@@ -1,4 +1,4 @@
-//! The commands that read no pull request from GitHub.
+//! The commands that read no pull request from GitHub, or only to show it.
 
 use std::io::Write;
 
@@ -20,7 +20,9 @@ pub(super) async fn execute(
         Command::Mcp => crate::mcp::serve(cli.config.clone(), env.clone()).await,
         Command::List { pr } => super::print(&store.load(pr)?, None, cli.json, out),
         Command::Rule(command) => super::rule::execute(command, config, store, cli.json, out),
-        Command::Bots(args) => super::bots::execute(args, config, cli.json, out),
+        Command::Bots(args) => {
+            super::bots::execute(args, env, (config, store), cli.json, out).await
+        }
         // `rlp agent-instructions`, the only other command `execute` leaves.
         _ => super::write_text(super::agent_instructions(), out),
     }

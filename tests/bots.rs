@@ -5,13 +5,22 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::Setup;
+use common::{Setup, serve_editors, threads_page};
+use review_loop::pr_ref::PrRef;
+use review_loop::store::{Entry, Kind, Source, VERSION};
 use serde_json::{Value, json};
+use wiremock::matchers::{body_string_contains, method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// A configuration with four bots: codex and sourcery, gemini configured as
 /// required, and mute, which rlp can't ask.
 fn setup() -> Setup {
-    let setup = Setup::new("http://127.0.0.1:9");
+    setup_at("http://127.0.0.1:9")
+}
+
+/// `setup`, with GitHub at `api_url`.
+fn setup_at(api_url: &str) -> Setup {
+    let setup = Setup::new(api_url);
     for bot in [
         "claude",
         "coderabbit",
@@ -113,7 +122,18 @@ async fn switches_the_bots_in_the_user_configuration() {
 /// checkout, starts from the bots active without it and goes away on reset.
 #[tokio::test]
 async fn switches_the_bots_of_the_checkout() {
-    let setup = setup();
+    let server = MockServer::start().await;
+    // A token that may not read the checks of one of them reads no other
+    // checks there.
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/other/commits/{HEAD}/check-runs")))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    for repo in ["octo/repo", "octo/other"] {
+        serve(&server, repo, [json!([]), json!([]), json!([]), json!([])]).await;
+    }
+    let setup = setup_at(&server.uri());
     setup.configure("ready.bots = [\"codex\", \"sourcery\"]\n");
     let local = checkout(&setup, "https://github.com/octo/repo.git");
     let text = setup
@@ -228,4 +248,185 @@ async fn starts_the_checkout_from_the_required_bots() {
         fs::read_to_string(&local).unwrap(),
         "[ready]\nbots = [\"codex\", \"gemini\"]\n"
     );
+}
+
+const HEAD: &str = "abc123def";
+
+/// Serves pull request 7 of `repo` with head `HEAD`: `comments`, `reviews`
+/// and `threads`, no checks of the head, and `commits`, the check suites of
+/// each commit as the GraphQL API answers.
+async fn serve(server: &MockServer, repo: &str, [comments, reviews, threads, commits]: [Value; 4]) {
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/{repo}/pulls/7")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "state": "open" }),
+        ))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/{repo}/commits/{HEAD}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "commit": { "committer": { "date": "2026-12-11T12:00:00Z" } } }),
+        ))
+        .mount(server)
+        .await;
+    serve_editors(server, &[], &[]).await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("reviewThreads"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(threads_page(&threads, None)))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("checkSuites"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "commits": { "nodes": commits } } }
+        } })))
+        .mount(server)
+        .await;
+    let check_runs = format!("commits/{HEAD}/check-runs");
+    let status = format!("commits/{HEAD}/status");
+    for (name, body) in [
+        ("issues/7/comments", comments),
+        ("pulls/7/reviews", reviews),
+        (&check_runs, json!({ "check_runs": [] })),
+        (&status, json!({ "statuses": [] })),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/{repo}/{name}")))
+            .and(query_param("page", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(server)
+            .await;
+    }
+}
+
+/// A commit of the pull request with one check run of `app`.
+fn commit(oid: &str, app: &str, run: &Value) -> Value {
+    json!({ "commit": { "oid": oid, "checkSuites": { "nodes": [
+        { "app": { "slug": app }, "checkRuns": { "nodes": [run] } },
+    ] } } })
+}
+
+/// With a pull request, each bot that is active or took part shows how it
+/// reviewed it: one round per reviewed commit, and its findings.
+#[tokio::test]
+async fn shows_how_each_bot_reviewed_the_pull_request() {
+    let server = MockServer::start().await;
+    let codex = |id: u64, body: &str, at: &str| {
+        json!({ "id": id, "user": { "login": "chatgpt-codex-connector[bot]" }, "body": body,
+                "html_url": format!("u{id}"), "created_at": at, "updated_at": at })
+    };
+    let comments = json!([
+        codex(
+            10,
+            "Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `abc123d`",
+            "2026-12-11T12:30:00Z"
+        ),
+        // A later review of the same commit replaces it.
+        codex(
+            11,
+            "Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `0ff1ce0`",
+            "2026-12-11T11:30:00Z"
+        ),
+        // An earlier review of the head counts in the later one.
+        codex(
+            15,
+            "Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `abc123d`",
+            "2026-12-11T12:10:00Z",
+        ),
+        // A comment that reports no result, and one of a person.
+        codex(
+            13,
+            "To use Codex here, create an environment.",
+            "2026-12-11T10:00:00Z"
+        ),
+        json!({ "id": 14, "user": { "login": "someone" }, "body": "Looks good.",
+                "html_url": "u14", "created_at": "2026-12-11T10:00:00Z" }),
+        codex(
+            12,
+            "You have reached your Codex usage limits for code reviews.",
+            "2026-12-11T11:00:00Z"
+        ),
+    ]);
+    let reviews = json!([{ "id": 20, "user": { "login": "chatgpt-codex-connector[bot]" },
+        "body": "### 💡 Codex Review\n\n**Reviewed commit:** `0ff1ce0`", "html_url": "u20",
+        "submitted_at": "2026-12-11T11:40:00Z", "commit_id": "0ff1ce0aa", "state": "COMMENTED" }]);
+    let threads = json!([{ "id": "T30", "isResolved": false, "path": "src/lib.rs", "line": 3,
+        "originalLine": 3, "comments": { "nodes": [{
+            "databaseId": 30, "author": { "login": "chatgpt-codex-connector[bot]" },
+            "body": "A bug.", "url": "u30", "createdAt": "2026-12-11T11:20:00Z",
+            "originalCommit": { "oid": "0ff1ce0aa" },
+        }] } }]);
+    let greptile = |status: &str, title: &str| {
+        json!({ "databaseId": 40, "name": "Greptile Review", "status": status,
+                "conclusion": (status == "COMPLETED").then_some("SUCCESS"), "url": "u40",
+                "completedAt": (status == "COMPLETED").then_some("2026-12-11T11:10:00Z"),
+                "title": title, "summary": "" })
+    };
+    let commits = json!([
+        commit(
+            "0ff1ce0aa",
+            "greptile-apps",
+            &greptile("COMPLETED", "1 comment added")
+        ),
+        commit(HEAD, "greptile-apps", &greptile("IN_PROGRESS", "Reviewing")),
+    ]);
+    serve(&server, "octo/repo", [comments, reviews, threads, commits]).await;
+    let setup = Setup::new(&server.uri());
+    setup.configure(
+        "bots.greptile.enabled = true\nready.bots = [\"codex\", \"greptile\", \"sourcery\"]\n",
+    );
+    let pr: PrRef = "octo/repo#7".parse().unwrap();
+    setup.store().append(&pr, &rejected("31")).unwrap();
+    let text = setup.run(&["bots", "octo/repo#7"]).await.unwrap();
+    let active: Vec<&str> = text.lines().filter(|l| l.starts_with("ON ")).collect();
+    assert_eq!(
+        active,
+        [
+            "ON codex clean passed 2/3 pending 0 findings 2 open 1",
+            "ON greptile waiting passed 1/1 pending 1 findings 0 open 0",
+            "ON sourcery waiting passed 0/0 pending 1 findings 0 open 0",
+        ],
+        "{text}"
+    );
+    let json: Value =
+        serde_json::from_str(&setup.run(&["--json", "bots", "octo/repo#7"]).await.unwrap())
+            .unwrap();
+    let codex = json["bots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|bot| bot["bot"] == "codex")
+        .unwrap();
+    assert_eq!(
+        codex["review"],
+        json!({ "state": "clean",
+                "rounds": { "clean": 1, "findings": 1, "quota": 1, "error": 0, "declined": 0,
+                            "pending": 0 },
+                "findings": { "total": 2, "open": 1 } }),
+    );
+}
+
+/// A finding of codex that was rejected.
+fn rejected(id: &str) -> Entry {
+    Entry {
+        v: VERSION,
+        id: id.into(),
+        source: Source::Thread,
+        kind: Kind::Rejected,
+        bot: Some("codex".into()),
+        author: "chatgpt-codex-connector[bot]".into(),
+        url: format!("u{id}"),
+        path: Some("src/old.rs".into()),
+        line: Some(1),
+        commit: Some("old".into()),
+        finding: "Old.".into(),
+        reason: Some("Not a bug.".into()),
+        fixed_sha: None,
+        same_as: None,
+        rule: None,
+        at: "2026-12-11T10:00:00Z".parse().unwrap(),
+    }
 }

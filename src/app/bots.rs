@@ -6,9 +6,13 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
+use super::Ctx;
+use super::rounds::{self, Rounds};
+use super::status::{Progress, Snapshot, summarize};
 use crate::bots::Request;
 use crate::config::Config;
 use crate::config::active::{self, Source};
+use crate::forge::Forge;
 use crate::pr_ref::PrRef;
 
 /// The bots and whether each is active.
@@ -21,6 +25,9 @@ pub struct BotList {
     pub file: Option<PathBuf>,
     /// Every enabled bot, by name.
     pub bots: Vec<BotEntry>,
+    /// Why the reviews may be incomplete, if they are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// A bot and whether it is active.
@@ -30,6 +37,74 @@ pub struct BotEntry {
     pub active: Activity,
     /// Whether `rlp` can ask it for a review.
     pub can_request: bool,
+    /// How it reviewed the pull request, if one is given and the bot is
+    /// active or took part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
+}
+/// How a bot reviewed a pull request.
+#[derive(Debug, Serialize)]
+pub struct Review {
+    /// How far its review of the head is.
+    pub state: Progress,
+    /// What its reviews came to, one per commit.
+    pub rounds: Rounds,
+    pub findings: Findings,
+}
+
+/// The findings of a bot on a pull request.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Findings {
+    /// The recorded and the open findings.
+    pub total: usize,
+    /// The findings that are neither fixed nor rejected.
+    pub open: usize,
+}
+
+/// Adds to `list` how each bot that is active or took part reviewed the
+/// pull request of `ctx`.
+pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()> {
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(&ctx.config.bots, &snapshot);
+    // Only a token that may read the checks of the head reads those of the
+    // other commits; the warning of the status says so.
+    let earlier = if snapshot.checks.is_ok() {
+        ctx.forge.commit_checks(ctx.pr).await?
+    } else {
+        Vec::new()
+    };
+    let mut rounds = rounds::rounds(&ctx.config.bots, &snapshot, &earlier);
+    let report = super::report::report(ctx).await?;
+    for entry in &mut list.bots {
+        let name = entry.bot.as_str();
+        let state = match status.bots.iter().find(|b| b.bot == name) {
+            Some(bot) => bot.state,
+            None if entry.active == Activity::On || rounds.contains_key(name) => Progress::Waiting,
+            None => continue,
+        };
+        let mut rounds = rounds.remove(name).unwrap_or_default();
+        rounds.pending = u32::from(state == Progress::Waiting && entry.active != Activity::Off);
+        let open = report
+            .open
+            .iter()
+            .filter(|f| f.bot.as_deref() == Some(name))
+            .count();
+        let recorded = report
+            .entries
+            .iter()
+            .filter(|e| e.bot.as_deref() == Some(name))
+            .count();
+        entry.review = Some(Review {
+            state,
+            rounds,
+            findings: Findings {
+                total: recorded + open,
+                open,
+            },
+        });
+    }
+    list.warning = status.warning;
+    Ok(())
 }
 
 /// Whether a bot is active.
@@ -103,6 +178,7 @@ pub fn list(config: &Config, pr: Option<&PrRef>) -> Result<BotList> {
                 active: activity,
                 // A bot that reviews every push by itself is never asked.
                 can_request: !matches!(spec.request, Request::Auto | Request::Off),
+                review: None,
             }
         })
         .collect();
@@ -110,6 +186,7 @@ pub fn list(config: &Config, pr: Option<&PrRef>) -> Result<BotList> {
         source: active.source,
         file,
         bots,
+        warning: None,
     })
 }
 
