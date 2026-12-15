@@ -2,6 +2,70 @@
   {
     "annotations": {
       "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Lists the enabled bots and whether each is active: on (asked and waited for), off, or auto when none is chosen (counts if it takes part). With on, off or reset it first changes which bots are active, in the file of the checkout or in your configuration. Without pr it reads the checkout.",
+    "inputSchema": {
+      "$defs": {
+        "BotsScope": {
+          "description": "Where `rlp_bots` writes a change.",
+          "enum": [
+            "local",
+            "global"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "off": {
+          "default": [],
+          "description": "The bots to make inactive, by name.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "on": {
+          "default": [],
+          "description": "The bots to make active, by name.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.\nThe local file counts only if a remote of the checkout is its\nrepository. Default: the checkout.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reset": {
+          "default": false,
+          "description": "Remove the active bots from the file first, so the next one decides.",
+          "type": "boolean"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BotsScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where a change is written: local for review-loop.toml in the git\ndirectory of the checkout, which all its worktrees share, global for\nyour configuration. Default: the local file if there is one, else\nyour configuration."
+        }
+      },
+      "type": "object"
+    },
+    "name": "rlp_bots"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "openWorldHint": true,
       "readOnlyHint": false
     },
@@ -116,7 +180,7 @@
         },
         "bots": {
           "default": [],
-          "description": "The required bots, by name. Default: every bot that took part,\nunless its configuration says otherwise.",
+          "description": "The required bots, by name. Default: the active bots (see\n`rlp_bots`), else every bot that took part, unless its configuration\nsays otherwise.",
           "items": {
             "type": "string"
           },
@@ -182,7 +246,7 @@
       "properties": {
         "bots": {
           "default": [],
-          "description": "The required bots, by name. Default: every bot that took part,\nunless its configuration says otherwise.",
+          "description": "The required bots, by name. Default: the active bots (see\n`rlp_bots`), else every bot that took part, unless its configuration\nsays otherwise.",
           "items": {
             "type": "string"
           },
@@ -320,7 +384,7 @@
       "properties": {
         "bots": {
           "default": [],
-          "description": "The bots to ask, by name, like codex. Default: every bot that took\npart or is configured as required.",
+          "description": "The bots to ask, by name, like codex. Default: the active bots (see\n`rlp_bots`), else every bot that took part or is configured as\nrequired.",
           "items": {
             "type": "string"
           },
@@ -544,7 +608,7 @@
       "properties": {
         "bots": {
           "default": [],
-          "description": "The required bots, by name. Default: every bot that took part,\nunless its configuration says otherwise.",
+          "description": "The required bots, by name. Default: the active bots (see\n`rlp_bots`), else every bot that took part, unless its configuration\nsays otherwise.",
           "items": {
             "type": "string"
           },

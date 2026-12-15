@@ -429,3 +429,26 @@ async fn a_declined_bot_can_be_skipped() {
         )
     );
 }
+
+/// `ready.bots` chooses the bots to wait for, instead of those that took
+/// part; a bot there must be known.
+#[tokio::test]
+async fn waits_for_the_active_bots() {
+    let server = serve(Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    setup.configure("ready.bots = [\"codex\"]\n");
+    let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "HEAD {HEAD}\nBOT codex ready clean 1/1 {}\nREADY\n",
+            url(12)
+        )
+    );
+    setup.configure("bots.codex.enabled = false\n");
+    let err = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
+    assert_eq!(
+        format!("{err:#}"),
+        "ready.bots of the user configuration: unknown bot codex"
+    );
+}

@@ -9,6 +9,9 @@
 //!    must not decide which commands `rlp` runs or what and where it writes.
 //!    What only `rlp gate` reads from it, `ready` and the keys of a bot that
 //!    decide that, is left out.
+//!
+//! Which bots are active can also be chosen for one checkout; see
+//! [`active`].
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -21,8 +24,11 @@ use toml::{Table, Value};
 
 use crate::bots::{self, BotSpec};
 use crate::forge::{MergeMethod, Pull};
+use crate::pr_ref::PrRef;
 use crate::replies::Replies;
 use crate::rules::{self, Scoped};
+
+pub mod active;
 
 const DEFAULTS: &str = include_str!("defaults.toml");
 
@@ -51,6 +57,9 @@ pub struct Config {
     /// Where the rules are.
     #[serde(skip)]
     pub rule_files: rules::Files,
+    /// Where the active bots are read from.
+    #[serde(skip)]
+    pub active_files: active::Files,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -135,6 +144,9 @@ impl std::str::FromStr for MergeChoice {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReadyConfig {
+    /// The active bots: those `ready` waits for and `request` asks. Empty:
+    /// the bots that took part, and those configured as required.
+    pub bots: Vec<String>,
     /// The label that waives a bot for a pull request; `{bot}` is the name
     /// of the bot. Empty: labels waive no bot.
     pub waive_label: String,
@@ -244,6 +256,11 @@ impl Config {
             repo: root,
         };
         config.rules = config.rule_files.load()?;
+        config.active_files = active::Files {
+            git_dir: config.rule_files.repo.as_deref().and_then(active::git_dir),
+            user: user_path.map(Path::to_path_buf),
+            loaded: None,
+        };
         Ok(config)
     }
 
@@ -260,7 +277,14 @@ impl Config {
             only_keys(&repo, BASE_KEYS, &origin)?;
             merge(&mut table, repo);
         }
-        Self::parse(table)
+        let mut config = Self::parse(table)?;
+        config.active_files.loaded = Some(active::Source::Repo);
+        Ok(config)
+    }
+
+    /// The active bots for `pr`, read again from their files.
+    pub fn active_bots(&self, pr: Option<&PrRef>) -> Result<active::Active> {
+        self.active_files.active(&self.ready.bots, pr)
     }
 
     fn parse(table: Table) -> Result<Self> {

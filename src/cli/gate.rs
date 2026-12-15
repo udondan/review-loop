@@ -17,8 +17,9 @@ use crate::store::Store;
 pub struct GateArgs {
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
     pub pr: PrRef,
-    /// The required bots, by name. Default: every bot that took part,
-    /// unless its configuration says otherwise.
+    /// The required bots, by name. Default: ready.bots of the repository
+    /// configuration, else every bot that took part, unless its
+    /// configuration says otherwise.
     #[arg(long, value_delimiter = ',')]
     pub bot: Vec<String>,
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.

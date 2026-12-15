@@ -204,3 +204,24 @@ async fn asks_the_named_bots() {
         .unwrap_err();
     assert_eq!(err.to_string(), "unknown bot nobody");
 }
+
+/// Without `--bot`, the active bots of the checkout are asked: here those
+/// in the file of its git directory.
+#[tokio::test]
+async fn asks_the_active_bots() {
+    let server = serve(0).await;
+    let setup = setup(&server);
+    let git = setup.dir.path().join(".git");
+    std::fs::create_dir(&git).unwrap();
+    std::fs::write(
+        git.join("config"),
+        "[remote \"origin\"]\n\turl = git@github.com:octo/repo.git\n",
+    )
+    .unwrap();
+    std::fs::write(git.join("review-loop.toml"), "ready.bots = [\"gemini\"]\n").unwrap();
+    let out = setup
+        .run(&["request", "octo/repo#7", "--dry-run"])
+        .await
+        .unwrap();
+    assert_eq!(out, "WOULD_REQUEST gemini comment /gemini review\n");
+}
