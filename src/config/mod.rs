@@ -269,16 +269,25 @@ impl Config {
     /// set every key of a bot and `ready`. The gate needs no rules.
     pub fn load_for_gate(user: UserFile<'_>, base: Option<(&str, &str)>) -> Result<Self> {
         let (_, mut table) = with_user(user)?;
+        // Without a list in the base branch, the one there comes from the user.
+        let mut source = active::Source::User;
         if let Some((name, text)) = base {
             let origin = format!("{REPO_FILE} of {name}");
             let repo: Table = text
                 .parse()
                 .with_context(|| format!("can't parse {origin}"))?;
             only_keys(&repo, BASE_KEYS, &origin)?;
+            if repo
+                .get("ready")
+                .and_then(Value::as_table)
+                .is_some_and(|ready| ready.contains_key("bots"))
+            {
+                source = active::Source::Repo;
+            }
             merge(&mut table, repo);
         }
         let mut config = Self::parse(table)?;
-        config.active_files.loaded = Some(active::Source::Repo);
+        config.active_files.loaded = Some(source);
         Ok(config)
     }
 
@@ -531,8 +540,15 @@ mod tests {
         assert_eq!(config.ready.waive_label, "skip:{bot}");
         assert_eq!(config.bots["codex"].ids, [1]);
         assert_eq!(config.bots["codex"].ready.clean_streak, 2);
+        assert_eq!(config.active_files.loaded, Some(active::Source::User));
         let plain = Config::load_for_gate(UserFile::Default(None), None).unwrap();
         assert_eq!(plain.bots["codex"].ids, [199_175_422]);
+        let listed = Config::load_for_gate(
+            UserFile::Default(None),
+            Some(("main", "ready.bots = [\"codex\"]\n")),
+        )
+        .unwrap();
+        assert_eq!(listed.active_files.loaded, Some(active::Source::Repo));
 
         let err =
             Config::load_for_gate(UserFile::Default(None), Some(("main", "llm.model = \"m\"")))
