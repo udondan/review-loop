@@ -552,11 +552,12 @@ each new finding and stop when it is ready. The instructions for that are in
 ### Claude Code plugin
 
 The plugin brings the skill, a line above the prompt for each open pull
-request the session works on, and a pane, "Review bots". A line shows what
-`rlp ready` says of the pull request (ready, or its failed and running checks,
-open threads, a conflict), then its active bots with their state for its head
-and their open findings: green when done, yellow while waiting, red when
-something failed. The session works on a pull request once a call of `rlp` names it;
+request the session works on, and a pane, "Review bots". A line has two
+parts. After `merge`, what `rlp ready` says of the pull request: ready, or its
+failed and running checks, open threads, a conflict. After `reviews`, each
+active bot with its state for the head and its open findings, for example
+`codex: ✓ no findings` or `codex: ✗ 2 open`: green when done, yellow while
+waiting, red when something failed. The session works on a pull request once a call of `rlp` names it;
 until one does, the line is the pull request of `gh pr view` in its folder. A
 merged or closed pull request leaves the band. In an interactive session, the
 lines refresh every minute and after every call of `rlp`, with `rlp ready --max-age 120`: while an
