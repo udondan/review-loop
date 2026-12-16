@@ -1,76 +1,18 @@
-import type { Bot, BotList, Entry, View } from '../types'
+import type { Bot, BotList, Entry, Readiness, Review } from '../types'
 
-// A pull request as rlp takes it: its URL, owner/repo#123 or
-// github:owner/repo#123. Each is turned into owner/repo#123.
-const PR =
-  /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)|(?:github:)?([\w.-]+\/[\w.-]+)#(\d+)/
+/** A run of text and its color, a theme key. */
+export type Part = { text: string; color?: 'success' | 'warning' | 'error' | 'subtle' }
 
-export function prOf(text: string): string | null {
-  const found = text.match(PR)
-  if (!found) return null
+type Tone = Part['color']
 
-  return found[1] ? `${found[1]}#${found[2]}` : `${found[3]}#${found[4]}`
-}
-
-// A call of rlp in a shell command: as a word at the start or after a pipe,
-// `&&`, `;` or a path.
-const RLP = /(?:^|[\s;&|(/])rlp\s/g
-
-// A quoted argument that is just a pull request.
-const QUOTED_PR = new RegExp(`^(?:${PR.source})$`)
-
-// The pull request the last call of rlp in a shell command names, leaving
-// out quoted text such as a reason unless it is just a pull request: null if
-// it names none, undefined if it runs no rlp.
-export function commandPr(command: string): string | null | undefined {
-  // Quoted text is an argument, never a command: drop it before looking for
-  // calls, but keep a quoted pull request.
-  const bare = command.replace(
-    /"((?:[^"\\]|\\.)*)"|'([^']*)'/g,
-    (_, double?: string, single?: string) => {
-      const inner = double ?? single ?? ''
-
-      return QUOTED_PR.test(inner) ? inner : ''
-    },
-  )
-  const calls = [...bare.matchAll(RLP)]
-  const last = calls.at(-1)
-  if (last === undefined) return undefined
-  const call = bare.slice(last.index + last[0].indexOf('rlp')).split(/&&|\|\||[;|\n]/)[0] ?? ''
-
-  return prOf(call)
-}
-
-// The pull requests the band shows: those named, or else the checkout's.
-export function shown(v: View): string[] {
-  if (v.named.length > 0) return v.named
-  return v.checkout === null ? [] : [v.checkout]
-}
-
-// The pull request the pane shows: the one chosen, or else the last shown.
-export function paneShows(v: View): string | null {
-  const prs = shown(v)
-  if (v.selected !== null && prs.includes(v.selected)) return v.selected
-
-  return prs.at(-1) ?? null
-}
-
-// One line per bot in the pane: whether it is on, its state, how many of its
-// reviews passed, how many are pending and how many findings it raised.
-export function row(bot: Bot): string {
-  const mark = bot.active === 'on' ? '●' : bot.active === 'off' ? '○' : '◌'
-  const parts = [`${mark} ${bot.bot}`]
-  const review = bot.review
-  if (review !== undefined) {
-    const { rounds, findings } = review
-    const passed = rounds.clean + rounds.findings
-    const done = passed + rounds.quota + rounds.error + rounds.declined
-    parts.push(review.state, `passed ${passed}/${done}`)
-    if (rounds.pending > 0) parts.push(`${rounds.pending} pending`)
-    parts.push(`findings ${findings.total} (${findings.open} open)`)
-  }
-
-  return parts.join('  ')
+const TONE: Record<string, Tone> = {
+  clean: 'success',
+  waiting: 'warning',
+  reviewing: 'warning',
+  quota: 'error',
+  error: 'error',
+  declined: 'subtle',
+  unknown: 'subtle',
 }
 
 const MARK: Record<string, string> = {
@@ -84,27 +26,106 @@ const MARK: Record<string, string> = {
   declined: '–',
 }
 
-// A bot in the band: its state for the head, and its open findings.
-export function brief(bot: Bot): string {
-  const review = bot.review
-  if (review === undefined) return `${bot.bot} …`
-  const open = review.findings.open > 0 ? ` ${review.findings.open} open` : ''
+// How a bot stands for the head: green when it is done without open
+// findings, yellow while it works, red when it has open findings or can't
+// review.
+function tone(review: Review | undefined): Tone {
+  if (review === undefined) return 'warning'
+  if (review.state === 'findings') return review.findings.open > 0 ? 'error' : 'success'
 
-  const mark = MARK[review.state]
-
-  return `${bot.bot} ${mark === undefined ? "" : `${mark} `}${review.state}${open}`
+  return TONE[review.state]
 }
 
-// The line of a pull request in the band: the bots that count for it.
-export function line(pr: string, entry: Entry | undefined): string {
-  if (entry === undefined || (entry.list === null && entry.error === null)) return `${pr}  …`
-  if (entry.list === null) return `${pr}  ${entry.error}`
-  const bots = entry.list.bots.filter(
+// A bot in the band: its state for the head, and its open findings.
+export function brief(bot: Bot): Part {
+  const review = bot.review
+  if (review === undefined) return { text: `${bot.bot} …`, color: 'warning' }
+  const mark = MARK[review.state]
+  const open = review.findings.open > 0 ? ` ${review.findings.open} open` : ''
+
+  return {
+    text: `${bot.bot} ${mark === undefined ? '' : `${mark} `}${review.state}${open}`,
+    color: tone(review),
+  }
+}
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+// What keeps a pull request from being ready, as far as it is not its bots:
+// checks, open threads, a conflict, a base it lags behind.
+export function status(ready: Readiness): Part[] {
+  if (ready.ready) return [{ text: '✓ ready', color: 'success' }]
+  const failed = ready.checks.filter(c => c.state === 'failure').length
+  const running = ready.checks.filter(c => c.state === 'pending').length
+  const parts: Part[] = []
+  if (failed > 0) parts.push({ text: `✗ ${plural(failed, 'check')} failed`, color: 'error' })
+  if (running > 0) parts.push({ text: `… ${plural(running, 'check')} running`, color: 'warning' })
+  if (ready.open_threads.length > 0) {
+    parts.push({ text: plural(ready.open_threads.length, 'open thread'), color: 'error' })
+  }
+  if (ready.conflict) parts.push({ text: 'conflict', color: 'error' })
+  if (ready.behind) parts.push({ text: 'behind its base', color: 'warning' })
+
+  return parts
+}
+
+// The bots that count for a pull request: those on, and those that take
+// part while none are chosen.
+export function counted(list: BotList): Bot[] {
+  return list.bots.filter(
     bot => bot.active === 'on' || (bot.active === 'auto' && bot.review !== undefined),
   )
-  const text = bots.length > 0 ? bots.map(brief).join(' · ') : 'no active bot'
+}
 
-  return `${pr}  ${text}`
+// The line of a pull request in the band, after its name: its state, then
+// the bots that count for it.
+export function line(entry: Entry | undefined): Part[] {
+  if (entry === undefined || (entry.list === null && entry.error === null)) return [{ text: '…' }]
+  if (entry.list === null) return [{ text: entry.error ?? '', color: 'error' }]
+  const head = entry.ready === null ? [] : status(entry.ready)
+  const bots = counted(entry.list)
+
+  return [...head, ...(bots.length > 0 ? bots.map(brief) : [{ text: 'no active bot', color: 'subtle' as const }])]
+}
+
+// The color of a pull request's name: green when ready, red when something
+// failed, yellow while it waits.
+export function prTone(entry: Entry | undefined): Tone {
+  if (entry?.ready?.ready === true) return 'success'
+  if (line(entry).some(part => part.color === 'error')) return 'error'
+
+  return 'warning'
+}
+
+// The ends of a bot's review rounds, and how the pane names them.
+const ROUND = [
+  ['clean', 'clean'],
+  ['findings', 'with findings'],
+  ['quota', 'over quota'],
+  ['error', 'failed'],
+  ['declined', 'declined'],
+] as const
+
+// A bot in the pane: whether it is on, its state, its review rounds on the
+// pull request and the findings it raised.
+export function row(bot: Bot): Part[] {
+  const mark = bot.active === 'on' ? '●' : bot.active === 'off' ? '○' : '◌'
+  const off = bot.active === 'off'
+  const parts: Part[] = [{ text: `${mark} ${bot.bot}`, color: off ? 'subtle' : undefined }]
+  const review = bot.review
+  if (review === undefined) return parts
+  parts.push({ text: review.state, color: off ? 'subtle' : tone(review) })
+  const { rounds, findings } = review
+  const counts = ROUND.filter(([key]) => rounds[key] > 0).map(([key, name]) => `${rounds[key]} ${name}`)
+  const total = ROUND.reduce((sum, [key]) => sum + rounds[key], 0)
+  const details = [`${plural(total, 'review')}${counts.length > 0 ? `: ${counts.join(', ')}` : ''}`]
+  if (rounds.pending > 0) details.push(`${rounds.pending} pending`)
+  if (findings.total > 0) details.push(`${plural(findings.total, 'finding')} (${findings.open} open)`)
+  parts.push({ text: details.join(' · '), color: 'subtle' })
+
+  return parts
 }
 
 export const SOURCE: Record<BotList['source'], string> = {
@@ -112,36 +133,4 @@ export const SOURCE: Record<BotList['source'], string> = {
   user: 'chosen in your configuration',
   repo: 'chosen by the repository',
   default: 'none chosen: a bot counts if it takes part',
-}
-
-/** What a refresh read of a pull request. */
-export type Read = { pr: string; closed: boolean; entry: Entry }
-
-// The view after a refresh: merged and closed pull requests leave it, and
-// one rlp can't read keeps the bots it read before. A pull request named
-// while the refresh ran keeps its entry.
-export function merged(
-  old: View,
-  results: Read[],
-  checkout: string | null,
-  plain: Entry | null,
-): View {
-  const closed = new Set(results.filter(r => r.closed).map(r => r.pr))
-  const entries: Record<string, Entry> = {}
-  for (const pr of old.named) {
-    const kept = old.entries[pr]
-    if (kept !== undefined) entries[pr] = kept
-  }
-  for (const { pr, entry } of results) {
-    if (closed.has(pr)) delete entries[pr]
-    else entries[pr] = { list: entry.list ?? old.entries[pr]?.list ?? null, error: entry.error }
-  }
-
-  return {
-    ...old,
-    named: old.named.filter(pr => !closed.has(pr)),
-    checkout: checkout !== null && closed.has(checkout) ? null : checkout,
-    entries,
-    plain: plain ?? old.plain,
-  }
 }

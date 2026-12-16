@@ -28,9 +28,26 @@ export type BotList = {
   warning?: string
 }
 
-/** The bots of one pull request, and why they could not be read last time. */
+/** A check that did not pass, as `rlp --json ready` prints it. */
+export type Check = { name: string; state: 'pending' | 'success' | 'failure'; url?: string | null }
+
+/** What `rlp --json ready <pr>` prints, as far as the plugin reads it. */
+export type Readiness = {
+  ready: boolean
+  open_threads: unknown[]
+  checks: Check[]
+  conflict: boolean
+  behind: boolean
+  closed: boolean
+}
+
+/**
+ * The bots of one pull request, whether it is ready, and why the bots could
+ * not be read last time.
+ */
 export type Entry = {
   list: BotList | null
+  ready: Readiness | null
   error: string | null
 }
 

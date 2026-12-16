@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { brief, prTone, status } from './text'
+
 const PANE = {
   plugin: 'review-loop',
   component: 'Pane',
@@ -46,6 +48,15 @@ const LIST = {
   ],
 }
 
+const READY = {
+  ready: false,
+  open_threads: [],
+  checks: [{ name: 'build', state: 'pending' }],
+  conflict: false,
+  behind: false,
+  closed: false,
+}
+
 type Run = { argv: readonly string[] }
 
 type Answer = { exitCode: number; stdout: string; stderr: string }
@@ -66,6 +77,7 @@ function engine(
     ran = Promise.resolve(),
     closed = new Set<string>(),
     opened = [] as string[],
+    ready = READY as object,
   } = {},
 ) {
   on('command.register', () => ({ value: { command: 'review-bots' } }))
@@ -84,13 +96,6 @@ function engine(
   })
   on('process.run', (_: unknown, e: Run) => {
     runs.push([...e.argv])
-    if (e.argv[0] === 'gh' && e.argv[7] === 'state') {
-      const pr = `${e.argv[5]}#${e.argv[3]}`
-
-      return {
-        value: { exitCode: gh, stdout: closed.has(pr) ? 'MERGED\n' : 'OPEN\n', stderr: '' },
-      }
-    }
     if (e.argv[0] === 'gh') {
       const number = checkout.length > 1 ? checkout.shift() : checkout[0]
 
@@ -104,6 +109,12 @@ function engine(
     }
     const answered = answer(e.argv)
     if (answered !== null) return 'deny' in answered ? answered : { value: answered }
+    if (e.argv[2] === 'ready') {
+      const pr = e.argv[3] ?? ''
+      const told = { ...ready, closed: closed.has(pr) }
+
+      return { value: { exitCode: told.ready ? 0 : 1, stdout: JSON.stringify(told), stderr: '' } }
+    }
 
     return { value: { exitCode: 0, stdout: JSON.stringify(list), stderr: '' } }
   })
@@ -125,7 +136,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     )
     expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42'])
     expect((await ui.find({ type: 'Button', key: 'codex' }))?.text).toBe(
-      '● codex  reviewing  passed 3/4  1 pending  findings 3 (1 open)',
+      '● codex  reviewing  4 reviews: 2 clean, 1 with findings, 1 over quota · 1 pending · 3 findings (1 open)',
     )
     expect((await ui.find({ type: 'Button', key: 'sourcery' }))?.text).toBe('○ sourcery')
     await ui.unmount()
@@ -322,9 +333,9 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   await $.tool.call({ tool: 'Bash', command: 'rlp watch other/repo#5' })
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe(
-    'owner/repo#42  codex ⟳ reviewing 1 open',
-  )
+  expect((await band.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe('owner/repo#42')
+  expect((await band.find({ type: 'Text', text: /^codex/ }))?.text).toBe('codex ⟳ reviewing 1 open')
+  expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe('… 1 check running')
   expect(await band.find({ type: 'Text', text: /other\/repo#5/ })).toBeDefined()
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual(['review-bots'])
@@ -372,8 +383,9 @@ test('the band says when the bots of a pull request can not be read', async ($, 
   await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
   await $.tool.call({ tool: 'Bash', command: 'rlp status a/b#1' })
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ type: 'Text', text: /x\/y#9/ }))?.text).toBe('x/y#9  rlp: no access')
-  expect((await band.find({ type: 'Text', text: /a\/b#1/ }))?.text).toBe('a/b#1  no active bot')
+  expect(await band.find({ type: 'Text', text: 'x/y#9' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: 'rlp: no access' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: 'no active bot' })).toBeDefined()
   await band.unmount()
 })
 
@@ -388,4 +400,50 @@ test('when every pull request is closed, the pane still lists the bots', async (
   expect(runs).toContainEqual(['rlp', '--json', 'bots'])
   expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()
   await ui.unmount()
+})
+
+test('the state of a pull request and its bots has a color', async () => {
+  const ready = { ...READY, checks: [] }
+  expect(status({ ...ready, ready: true })).toEqual([{ text: '✓ ready', color: 'success' }])
+  expect(
+    status({
+      ...ready,
+      checks: [
+        { name: 'a', state: 'failure' },
+        { name: 'b', state: 'failure' },
+        { name: 'c', state: 'pending' },
+      ],
+      open_threads: [{}],
+      conflict: true,
+      behind: true,
+    }),
+  ).toEqual([
+    { text: '✗ 2 checks failed', color: 'error' },
+    { text: '… 1 check running', color: 'warning' },
+    { text: '1 open thread', color: 'error' },
+    { text: 'conflict', color: 'error' },
+    { text: 'behind its base', color: 'warning' },
+  ])
+  const review = (state: string, open: number) => ({
+    bot: 'codex',
+    active: 'on' as const,
+    can_request: true,
+    review: {
+      state,
+      rounds: { clean: 0, findings: 0, quota: 0, error: 0, declined: 0, pending: 0 },
+      findings: { total: open, open },
+    },
+  })
+  expect(brief(review('clean', 0))).toEqual({ text: 'codex ✓ clean', color: 'success' })
+  expect(brief(review('findings', 2))).toEqual({ text: 'codex ✗ findings 2 open', color: 'error' })
+  expect(brief(review('findings', 0)).color).toBe('success')
+  expect(brief(review('quota', 0)).color).toBe('error')
+  expect(brief({ bot: 'qodo', active: 'on', can_request: true })).toEqual({
+    text: 'qodo …',
+    color: 'warning',
+  })
+  const list = { source: 'user' as const, bots: [review('clean', 0)] }
+  expect(prTone({ list, ready: { ...ready, ready: true }, error: null })).toBe('success')
+  expect(prTone({ list, ready: { ...ready, conflict: true }, error: null })).toBe('error')
+  expect(prTone({ list, ready, error: null })).toBe('warning')
 })
