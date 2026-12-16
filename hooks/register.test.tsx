@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { failure } from './read'
 import { brief, prTone, status } from './text'
 
 declare function setTimeout(run: () => void, ms: number): unknown
@@ -102,6 +103,9 @@ function engine(
   })
   on('process.run', (_: unknown, e: Run) => {
     runs.push([...e.argv])
+    if (e.argv[0] === 'gh' && e.argv[1] === 'repo') {
+      return { value: { exitCode: gh, stdout: 'owner/repo\n', stderr: '' } }
+    }
     if (e.argv[0] === 'gh') {
       const number = checkout.length > 1 ? checkout.shift() : checkout[0]
 
@@ -126,9 +130,15 @@ function engine(
   })
 }
 
+// Lets the refreshes the plugin started without waiting for them finish.
+async function settle() {
+  await new Promise<void>(resolve => setTimeout(resolve, 20))
+}
+
 // Opens the pane, as /review-bots does: only then are the bots read.
 async function open($: any) {
   await $.command.run({ command: 'review-bots', args: '' } as never)
+  await settle()
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
@@ -221,17 +231,49 @@ test('an error of rlp is shown', async ($, on) => {
   await ui.unmount()
 })
 
-test('a bot chosen outside this checkout is switched in the user configuration', async ($, on) => {
+test('a bot of another repository is switched in the user configuration', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs, 0, { list: { ...LIST, source: 'user', file: undefined } })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // The checkout's own repository: the user's choice stays as it is.
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  expect(await ui.find({ type: 'Button', key: 'reset' })).toBeUndefined()
+
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await settle()
   await ui.press({ key: 'codex' })
   expect(runs).toContainEqual(['rlp', 'bots', 'off', '--global', 'codex'])
-  expect(await ui.find({ type: 'Button', key: 'reset' })).toBeUndefined()
+  await settle()
   await ui.unmount()
+})
+
+test('a watch in the Monitor tool names its pull request', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Monitor', command: 'rlp watch owner/repo#5 2>&1' } as never)
+  await settle()
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#5', '--max-age', '120'])
+})
+
+test('a session nobody looks at asks nothing', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
+  await settle()
+  expect(runs).toEqual([])
+})
+
+test('an error shows the line that says what went wrong', async () => {
+  const clap = "error: unexpected argument '--max-age' found\n\nUsage: rlp ready <PR>\n\nFor more information, try '--help'.\n"
+  expect(failure(clap, 'x')).toBe("error: unexpected argument '--max-age' found")
+  expect(failure('rlp: no access\n', 'x')).toBe('rlp: no access')
+  expect(failure('something\nelse\n', 'x')).toBe('else')
+  expect(failure('', 'x')).toBe('x')
 })
 
 test('the pull request is the one the last call of rlp names', async ($, on) => {
@@ -492,6 +534,7 @@ test('the band shows what rlp watch read last, and asks for the bots only for th
   engine(on, runs, 0, { opened })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await settle()
   expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
   expect(runs).not.toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42'])
   expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42'])
@@ -501,6 +544,7 @@ test('the band shows what rlp watch read last, and asks for the bots only for th
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // A switch shows its effect at once, not what a watch read before it.
   await pane.press({ key: 'codex' })
+  await settle()
   expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42'])
   await pane.unmount()
 
@@ -508,6 +552,7 @@ test('the band shows what rlp watch read last, and asks for the bots only for th
   opened.length = 0
   runs.length = 0
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  await settle()
   expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
   expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42'])
 })

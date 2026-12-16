@@ -13,10 +13,13 @@ export async function rlp($: EngineInterface, argv: string[]) {
   return $.process.run(['rlp', ...argv], { timeoutMs: 60_000 })
 }
 
+// The line of stderr that says what went wrong: the one rlp or its argument
+// parser marks as the error, or else the last one.
 export function failure(stderr: string, fallback: string): string {
-  const line = stderr.trim().split('\n').pop()
+  const lines = stderr.split('\n').map(l => l.trim()).filter(l => l !== '')
+  const marked = lines.find(l => /^(?:error|rlp):/i.test(l))
 
-  return line ? line : fallback
+  return marked ?? lines.at(-1) ?? fallback
 }
 
 type Ran = { exitCode: number; stdout: string; stderr: string }
@@ -47,6 +50,15 @@ export async function checkoutPr($: EngineInterface): Promise<string | null> {
     .catch(() => null)
 
   return found && found.exitCode === 0 ? prOf(found.stdout) : null
+}
+
+// The repository of the checkout, as gh finds it: owner/repo.
+export async function checkoutRepo($: EngineInterface): Promise<string | null> {
+  const found = await $.process
+    .run(['gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'])
+    .catch(() => null)
+
+  return found && found.exitCode === 0 ? found.stdout.trim() || null : null
 }
 
 // The bots rlp lists, for a pull request or none: without one, rlp reads

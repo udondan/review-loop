@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Bot, BotList, View } from '../types'
 
 import { commandPr, prOf } from './pr'
-import { checkoutPr, failure, readBots, readPr, rlp } from './read'
+import { checkoutPr, checkoutRepo, failure, readBots, readPr, rlp } from './read'
 import { drawBand, drawPane } from './draw'
 import { EMPTY, merged, paneShows, shown } from './view'
 
@@ -59,15 +59,18 @@ async function write($: EngineInterface, argv: string[], done: string): Promise<
   }
   if (failed === null) $.ui.toast(done)
   await update($, view, old => ({ ...old, failed }))
-  await refresh($, true)
+  // A press has a few seconds; reading GitHub again may take longer.
+  void refresh($, true)
 }
 
-// The choice of this checkout only counts for its own repository, so a bot
-// of another pull request is switched in the user configuration.
+// A bot of a pull request of the checkout's repository is switched for this
+// checkout alone, starting from the bots active without it; only a bot of
+// another repository is switched in the user configuration, for every one.
 async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void> {
   const verb = bot.active === 'on' ? 'off' : 'on'
-  const scope = list.source === 'local' ? '--local' : '--global'
-  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`)
+  const pr = paneShows(await read($, view))
+  const own = list.source === 'local' || (pr !== null && pr.split('#')[0] === (await checkoutRepo($)))
+  await write($, [verb, own ? '--local' : '--global', bot.bot], `${bot.bot} ${verb}`)
 }
 
 async function reset($: EngineInterface): Promise<void> {
@@ -77,12 +80,12 @@ async function reset($: EngineInterface): Promise<void> {
 async function openPane($: EngineInterface, pr: string | null): Promise<void> {
   if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
   await $.ui.open({ id: PANE, title: TITLE })
-  await refresh($)
+  void refresh($)
 }
 
 async function select($: EngineInterface, pr: string): Promise<void> {
   await update($, view, old => ({ ...old, selected: pr }))
-  await refresh($)
+  void refresh($)
 }
 
 export const register: Register = on => {
@@ -91,8 +94,11 @@ export const register: Register = on => {
       name: COMMAND,
       description: 'Show the review bots of rlp and switch them on or off',
     })
-    $.clock.every(EVERY_MS, () => refresh($))
-    void refresh($)
+    // A session nobody looks at, such as claude -p, asks GitHub nothing.
+    if (e.isInteractive) {
+      $.clock.every(EVERY_MS, () => refresh($))
+      void refresh($)
+    }
 
     return next(e)
   })
@@ -108,8 +114,10 @@ export const register: Register = on => {
   // so a long one such as rlp watch shows it while it runs.
   on('tool.call', async ($, e, next) => {
     let named: string | null | undefined
-    if (e.tool === 'Bash') {
-      named = commandPr(e.command)
+    if (e.tool === 'Bash' || e.tool === 'Monitor') {
+      // A watch often runs in the Monitor tool, a line at a time.
+      const command = (e as { command?: unknown }).command
+      named = typeof command === 'string' ? commandPr(command) : undefined
     } else if (e.tool.startsWith('mcp__') && /rlp_/.test(e.tool)) {
       const pr = (e as { pr?: unknown }).pr
       named = typeof pr === 'string' ? prOf(pr) : null
@@ -124,7 +132,8 @@ export const register: Register = on => {
       void refresh($)
     }
     const ran = await next(e)
-    if (named !== undefined) await refresh($)
+    // The call's result does not wait for GitHub.
+    if (named !== undefined) void refresh($)
 
     return ran
   })

@@ -558,8 +558,8 @@ open threads, a conflict), then its active bots with their state for its head
 and their open findings: green when done, yellow while waiting, red when
 something failed. The session works on a pull request once a call of `rlp` names it;
 until one does, the line is the pull request of `gh pr view` in its folder. A
-merged or closed pull request leaves the band. The lines refresh every minute
-and after every call of `rlp`, with `rlp ready --max-age 120`: while an
+merged or closed pull request leaves the band. In an interactive session, the
+lines refresh every minute and after every call of `rlp`, with `rlp ready --max-age 120`: while an
 `rlp watch` polls the pull request, they show what it read and don't ask
 GitHub again.
 
@@ -569,7 +569,11 @@ its review rounds and how each ended (clean, with findings, over quota,
 failed, declined), how many are pending, and how many findings it raised.
 It reads them with `rlp bots <pr>` only while it is open. A press on a bot
 switches it on or off with `rlp bots on` or `rlp bots off`, and a running
-`rlp watch` follows at its next poll. The plugin needs `rlp` with
+`rlp watch` follows at its next poll. For a pull request of the checkout's
+repository, the press writes the local file (`--local`), starting from the
+bots active without it, so other repositories keep their bots. For a pull
+request of another repository, it writes your configuration (`--global`),
+which counts for every repository without a choice of its own. The plugin needs `rlp` with
 `ready --max-age` and `gh` on the `PATH`.
 
 ```text
