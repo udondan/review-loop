@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use serde::{Serialize, Serializer};
 
 use super::Ctx;
-use crate::bots::{BotSpec, Bots, ReportedIn, State};
+use crate::bots::{BotSpec, Bots, ReportedIn, State, Verdict};
 use crate::forge::{Check, Comment, Forbidden, Forge, Pull, Thread};
 
 /// How many calls for earlier commits run at the same time: enough to save
@@ -194,12 +194,25 @@ impl<'a> Seen<'a> {
 
     /// Reads the result `comment` reports, if it reports one.
     fn read(&mut self, place: ReportedIn, comment: &'a Comment) {
-        let Some((name, spec)) = self.bot(comment) else {
-            return;
-        };
-        let Some(verdict) = spec.verdict(place, &comment.body) else {
-            return;
-        };
+        if let Some((name, spec)) = self.bot(comment)
+            && let Some(verdict) = spec.verdict(place, &comment.body)
+        {
+            self.count(name, spec, comment, &verdict);
+        }
+    }
+
+    /// Reads the result the check run `check` reports, if it reports one.
+    fn read_check(&mut self, check: &'a Check) {
+        if let Some(report) = &check.report
+            && let Some((name, spec)) = self.bot(report)
+            && let Some(verdict) = spec.check_verdict(&check.name, check.skipped, &report.body)
+        {
+            self.count(name, spec, report, &verdict);
+        }
+    }
+
+    /// Counts the result `verdict` that `comment` of the bot `name` reports.
+    fn count(&mut self, name: &'a str, spec: &'a BotSpec, comment: &'a Comment, verdict: &Verdict) {
         let (head, since, same) = (self.head, self.since, self.same);
         let track = self.track(name, spec);
         let earlier = match verdict.commit.as_deref().or(comment.commit.as_deref()) {
@@ -256,7 +269,10 @@ impl Snapshot {
         let pull = ctx.forge.pull(ctx.pr).await?;
         let checks = async {
             match ctx.forge.checks(ctx.pr, &pull.head).await {
-                Ok(checks) => Ok(Ok(checks)),
+                Ok(mut checks) => {
+                    claim(ctx, &mut checks).await?;
+                    Ok(Ok(checks))
+                }
                 Err(err) => err.downcast::<Forbidden>().map(Err),
             }
         };
@@ -337,7 +353,10 @@ impl Snapshot {
         let read: Vec<Vec<Check>> = stream::iter(heads)
             .map(|commit| async move {
                 match ctx.forge.checks(ctx.pr, &commit).await {
-                    Ok(checks) => Ok(checks),
+                    Ok(mut checks) => {
+                        claim(ctx, &mut checks).await?;
+                        Ok(checks)
+                    }
                     // The checks of the head already warn of it.
                     Err(err) => err.downcast::<Forbidden>().map(|_| Vec::new()),
                 }
@@ -366,6 +385,37 @@ impl Snapshot {
             })
             .collect()
     }
+}
+
+/// Gives each check run that a bot claims by its name to that bot, as if
+/// the bot had run it, with the messages of its annotations at the end of
+/// what it says: an app such as GitHub Actions runs it for the bot.
+pub(super) async fn claim<F: Forge>(ctx: &Ctx<'_, F>, checks: &mut [Check]) -> Result<()> {
+    let bots = Bots::new(&ctx.config.bots);
+    for check in checks {
+        let Some(login) = bots
+            .claimer(&check.name)
+            .and_then(|(_, spec)| spec.logins.first())
+        else {
+            continue;
+        };
+        for comment in [&mut check.report, &mut check.running]
+            .into_iter()
+            .flatten()
+        {
+            comment.author = Some(login.clone());
+            comment.author_id = None;
+        }
+        if let Some(report) = &mut check.report
+            && check.annotations > 0
+        {
+            for message in ctx.forge.annotations(ctx.pr, report.id).await? {
+                report.body.push('\n');
+                report.body.push_str(&message);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Where the review of the pull request stands.
@@ -415,8 +465,8 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
     // app also runs checks that are no review.
     let checks = snapshot.checks.iter().flatten();
     let checks = checks.chain(&snapshot.earlier_checks);
-    for report in checks.filter_map(|c| c.report.as_ref()) {
-        seen.read(ReportedIn::Checks, report);
+    for check in checks {
+        seen.read_check(check);
     }
     for running in snapshot
         .checks

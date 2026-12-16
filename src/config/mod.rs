@@ -342,7 +342,8 @@ fn only_keys(repo: &Table, allowed: &[&str], origin: &str) -> Result<()> {
 
 /// The keys of a bot that only you can set: who the bot is, how its results
 /// look, whether `ready` waits for it and what `request` writes.
-const TRUSTED_BOT_KEYS: [&str; 8] = [
+const TRUSTED_BOT_KEYS: [&str; 9] = [
+    "checks",
     "enabled",
     "ids",
     "logins",
@@ -617,6 +618,7 @@ mod tests {
              ready.waive_authors = [\"renovate[bot]\"]\n\
              [bots.codex]\n\
              enabled = false\n\
+             checks = [\"build\"]\n\
              ids = [1]\n\
              logins = []\n\
              outcome = []\n\
@@ -634,6 +636,7 @@ mod tests {
         let (codex, default) = (&config.bots["codex"], &builtin.bots["codex"]);
         assert!(codex.enabled);
         assert_eq!(codex.ids, default.ids);
+        assert_eq!(codex.checks, default.checks);
         assert_eq!(codex.logins, default.logins);
         assert_eq!(codex.ready.clean_streak, default.ready.clean_streak);
         assert_eq!(codex.request, default.request);

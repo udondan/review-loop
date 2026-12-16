@@ -359,8 +359,12 @@ from `gh auth token`.
   on the repository and a token from `claude setup-token` in the secret
   `CLAUDE_CODE_OAUTH_TOKEN`. The action only reviews while the workflow file
   of the pull request is the same as on the default branch: on a pull
-  request that adds or changes it, the run succeeds without a review, so
-  `rlp` keeps waiting for Claude there.
+  request that adds or changes it, the run succeeds without a review and
+  says so in an annotation. The adapter counts the job "Claude review" of
+  the workflow as Claude's check, so `rlp` reads that annotation and shows
+  Claude as `declined` there, and also where the job was skipped, such as
+  on a draft or a pull request from a fork. A workflow whose job has
+  another name sets it in `checks` of `[bots.claude]`.
 
 Both review every push by themselves, so `rlp request` does not ask Claude.
 
@@ -670,7 +674,7 @@ key by key:
    given with `--config`,
 3. `.github/review-loop.toml` in the repository you run `rlp` in. It may only
    set `bots`, `replies` and `ready`. `rlp` leaves out `ready` and of a bot
-   `enabled`, `logins`, `ids`, `outcome`, `working`, `took_part`, `ready` and `request`:
+   `enabled`, `logins`, `ids`, `checks`, `outcome`, `working`, `took_part`, `ready` and `request`:
    only `rlp gate` reads them, from the base branch, see above. So a
    repository can't choose the command that prints your token, what
    `request` writes, or when `ready` counts a bot as done.
@@ -756,6 +760,12 @@ ids = [123456789]
 # Only for an app that also comments for other reasons: the comments and
 # reviews that show that it reviews the pull request. Default: all.
 took_part = { body_regex = "<!-- my-review -->" }
+# Check runs that report for the bot although another app runs them, such
+# as the job of a workflow that runs the bot in GitHub Actions: they count
+# as the bot's checks, the messages of their annotations at the end of
+# their summary. Such a run that was skipped means that the bot declined
+# to review the commit.
+checks = ["My Review"]
 [bots.my-reviewer.issue_comments]
 # Comments of the bot that match are no findings.
 not_finding = { any = [{ body_regex = "^## Summary" }] }

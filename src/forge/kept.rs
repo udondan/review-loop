@@ -47,6 +47,10 @@ struct KeptCheck {
     check: Check,
     report: Option<Comment>,
     running: Option<Comment>,
+    #[serde(default)]
+    skipped: bool,
+    #[serde(default)]
+    annotations: u32,
 }
 
 impl From<Check> for KeptCheck {
@@ -54,6 +58,8 @@ impl From<Check> for KeptCheck {
         Self {
             report: check.report.clone(),
             running: check.running.clone(),
+            skipped: check.skipped,
+            annotations: check.annotations,
             check,
         }
     }
@@ -64,6 +70,8 @@ impl From<KeptCheck> for Check {
         Self {
             report: kept.report,
             running: kept.running,
+            skipped: kept.skipped,
+            annotations: kept.annotations,
             ..kept.check
         }
     }
@@ -191,6 +199,13 @@ impl<F: Forge> Forge for Kept<F> {
         };
         let kept = self.part(pr, &checks_of(sha), read).await?;
         Ok(kept.into_iter().map(Check::from).collect())
+    }
+
+    async fn annotations(&self, pr: &PrRef, run: u64) -> Result<Vec<String>> {
+        // Only those of a completed check run are read, and they stay.
+        let name = format!("annotations-{run}");
+        self.lasting(pr, &name, self.inner.annotations(pr, run))
+            .await
     }
 
     async fn changes(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Option<String>> {

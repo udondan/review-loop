@@ -156,13 +156,15 @@ pub(super) async fn earlier_checks<F: Forge>(
     let mut earlier = Vec::new();
     if snapshot.checks.is_ok() {
         earlier = ctx.forge.commit_checks(ctx.pr).await?;
+        super::status::claim(ctx, &mut earlier).await?;
         // A head that a force push replaced is no longer a commit of the
         // pull request, but its reviews count all the same.
         let heads: BTreeSet<String> = ctx.forge.earlier_heads(ctx.pr).await?.into_iter().collect();
         for head in heads {
             // A head that GitHub no longer has counts no review: at worst the
             // bot gets one more.
-            if let Ok(checks) = ctx.forge.checks(ctx.pr, &head).await {
+            if let Ok(mut checks) = ctx.forge.checks(ctx.pr, &head).await {
+                super::status::claim(ctx, &mut checks).await?;
                 earlier.extend(checks);
             }
         }
