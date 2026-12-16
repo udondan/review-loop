@@ -64,6 +64,11 @@ cd "$dir"
 url="https://github.com/$ACTION_REPOSITORY/releases/download/$version"
 for file in "$archive" SHA256SUMS.txt SHA256SUMS.txt.asc; do
 	curl --fail --location --silent --show-error --retry 3 --connect-timeout 20 --max-time 300 --output "$file" "$url/$file"
+	# Some curl versions end with success on an HTTP error when they retry.
+	if [[ ! -s $file ]]; then
+		echo "::error::$file of $version could not be downloaded."
+		exit 1
+	fi
 done
 
 # Only the release key is in this keyring, and the signature must come from
