@@ -85,36 +85,37 @@ export async function switchScope(
 }
 
 // The bots rlp lists, for a pull request or none: without one, rlp reads
-// only the configuration; with one, it asks GitHub how each reviewed.
+// only the configuration; with one, how each reviewed, from what any rlp
+// command read of it at most MAX_AGE_S ago, and from GitHub the rest.
 export async function readBots(
   $: EngineInterface,
   pr: string | null,
 ): Promise<{ list: BotList | null; error: string | null }> {
-  const argv = pr === null ? ['--json', 'bots'] : ['--json', 'bots', pr]
+  const argv = pr === null ? ['--json', 'bots'] : ['--json', 'bots', pr, '--max-age', String(MAX_AGE_S)]
   const { value, error } = parsed<BotList>(await run($, argv), [0])
 
   return { list: value, error }
 }
 
 // Whether the pull request is ready, as rlp ready tells: it exits with 1
-// when it is not, and prints it all the same. Unless `live`, it shows what
-// a watch read at most MAX_AGE_S ago.
+// when it is not, and prints it all the same. rlp works it out from what
+// any rlp command read at most MAX_AGE_S ago, and from GitHub the rest, so
+// a switch of the bots shows at once without asking GitHub.
 async function readReady(
   $: EngineInterface,
   pr: string,
-  live: boolean,
 ): Promise<{ value: Readiness | null; error: string | null }> {
-  const argv = ['--json', 'ready', pr, ...(live ? [] : ['--max-age', String(MAX_AGE_S)])]
+  const argv = ['--json', 'ready', pr, '--max-age', String(MAX_AGE_S)]
 
   return parsed<Readiness>(await run($, argv), [0, 1])
 }
 
-/** What a refresh reads: the readiness live, and the bots too. */
-export type Want = { live: boolean; bots: boolean }
+/** What a refresh reads, besides the readiness: the bots too. */
+export type Want = { bots: boolean }
 
 export async function readPr($: EngineInterface, pr: string, want: Want): Promise<Read> {
   const [ready, bots] = await Promise.all([
-    readReady($, pr, want.live),
+    readReady($, pr),
     want.bots ? readBots($, pr) : null,
   ])
 

@@ -64,3 +64,27 @@ export function merged(old: View, results: Read[], checkout: string | null, plai
     plain: plain === null ? old.plain : { ...EMPTY, list: plain.list ?? old.plain.list, listError: plain.error },
   }
 }
+
+/** The bots the pane lists, why they could not be read, and whether their reviews are still read. */
+export type PaneList = { list: BotList | null; error: string | null; reading: boolean }
+
+// The bots the pane lists for a pull request. For one of a remote of the
+// checkout, whether each bot is on comes from the configuration alone, which
+// rlp reads at once, and how it reviewed follows once GitHub answered: so a
+// switch shows right away, and no press acts on a state read before it.
+export function paneList(v: View, pr: string | null): PaneList {
+  const entry = pr === null ? v.plain : v.entries[pr]
+  const own = pr !== null && v.repos.includes(pr.split('#')[0]?.toLowerCase() ?? '')
+  const local = v.plain.list
+  if (!own || local === null) {
+    return { list: entry?.list ?? null, error: entry?.listError ?? null, reading: false }
+  }
+  const reviewed = entry?.list?.bots ?? []
+  const bots = local.bots.map(bot => {
+    const review = reviewed.find(other => other.bot === bot.bot)?.review
+
+    return review === undefined ? bot : { ...bot, review }
+  })
+
+  return { list: { ...local, bots }, error: entry?.listError ?? null, reading: entry?.list == null }
+}

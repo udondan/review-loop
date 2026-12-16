@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { failure } from './read'
-import { brief, prTone, status } from './text'
+import { brief, prTone, row, status } from './text'
 
 declare function setTimeout(run: () => void, ms: number): unknown
 
@@ -47,6 +47,16 @@ const LIST = {
         findings: { total: 3, open: 1 },
       },
     },
+    {
+      bot: 'graphite',
+      active: 'off',
+      can_request: false,
+      review: {
+        state: 'findings',
+        rounds: { clean: 0, findings: 3, quota: 0, error: 0, declined: 0, pending: 0 },
+        findings: { total: 1, open: 0 },
+      },
+    },
     { bot: 'sourcery', active: 'off', can_request: true },
   ],
 }
@@ -69,7 +79,7 @@ type Answer = { exitCode: number; stdout: string; stderr: string }
 // `answer` answers for it, gh with the pull request of the checkout, the
 // first of `checkout` each time, or with MERGED for a pull request in
 // `closed`. Every program run is kept in `runs`, every pane opened in
-// `opened`.
+// `opened`. A run that `hold` gives a promise for waits for it first.
 function engine(
   on: any,
   runs: string[][],
@@ -82,6 +92,7 @@ function engine(
     closed = new Set<string>(),
     opened = [] as string[],
     ready = READY as object,
+    hold = (_: readonly string[]): Promise<void> | null => null,
   } = {},
 ) {
   on('command.register', () => ({ value: { command: 'review-bots' } }))
@@ -89,6 +100,11 @@ function engine(
     opened.push(e.id)
 
     return { value: { isPlaced: true } }
+  })
+  on('ui.close', (_: unknown, e: { id: string }) => {
+    opened.splice(opened.indexOf(e.id), 1)
+
+    return { value: undefined }
   })
   on('ui.toast', () => ({ value: undefined }))
   on('ui.panes', () => ({
@@ -101,8 +117,9 @@ function engine(
 
     return { result: {} }
   })
-  on('process.run', (_: unknown, e: Run) => {
+  on('process.run', async (_: unknown, e: Run) => {
     runs.push([...e.argv])
+    await hold(e.argv)
     const answered = answer(e.argv)
     if (answered !== null) return 'deny' in answered ? answered : { value: answered }
     if (e.argv[0] === 'git' && e.argv[1] === 'remote') {
@@ -158,13 +175,22 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect((await ui.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe(
       'owner/repo#42',
     )
-    expect((await ui.find({ type: 'Text', text: /checkout/ }))?.text).toBe(
-      'chosen for this checkout',
-    )
-    expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42'])
+    // A choice for the checkout alone says so, by the button that undoes it.
+    expect((await ui.find({ type: 'Text', text: /checkout/ }))?.text).toBe('(this checkout only)')
+    expect((await ui.find({ type: 'Button', key: 'reset' }))?.text).toBe(' ↺ reset ')
+    expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
     expect((await ui.find({ type: 'Button', key: 'codex' }))?.text).toBe(
-      '● codex  reviewing  4 reviews: 2 clean, 1 with findings, 1 over quota · 1 pending · 3 findings (1 open)',
+      '● codex  reviewing  4 reviews · 1 pending · 3 findings, 1 open',
     )
+    // Off: a bot that reviewed shows its state, in the columns of its part;
+    // the others share a line.
+    expect(await ui.find({ type: 'Text', text: 'ACTIVE' })).toBeDefined()
+    // The bots that are off show once unfolded.
+    expect((await ui.find({ type: 'Button', key: 'fold' }))?.text).toBe('▸ OFF (2)')
+    expect(await ui.find({ type: 'Button', key: 'sourcery' })).toBeUndefined()
+    await ui.press({ key: 'fold' })
+    expect((await ui.find({ type: 'Button', key: 'fold' }))?.text).toBe('▾ OFF (2)')
+    expect((await ui.find({ type: 'Button', key: 'graphite' }))?.text).toBe('○ graphite  resolved')
     expect((await ui.find({ type: 'Button', key: 'sourcery' }))?.text).toBe('○ sourcery')
     await ui.unmount()
   })
@@ -178,6 +204,7 @@ test('a press switches the bot', async ($, on) => {
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'codex' })
+  await ui.press({ key: 'fold' })
   await ui.press({ key: 'sourcery' })
   await ui.press({ key: 'reset' })
   expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
@@ -384,6 +411,7 @@ test('a failed switch stays shown until one succeeds', async ($, on) => {
   await ui.press({ key: 'reset' })
   expect((await ui.find({ type: 'Text', text: /can't/ }))?.text).toBe("rlp: can't reset")
   fail = false
+  await ui.press({ key: 'fold' })
   await ui.press({ key: 'sourcery' })
   expect(await ui.find({ type: 'Text', text: /can't/ })).toBeUndefined()
   await ui.unmount()
@@ -417,7 +445,7 @@ test('a running rlp call already shows its pull request', async ($, on) => {
   await open($)
   const call = $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#9' })
   await new Promise<void>(resolve => setTimeout(resolve, 20))
-  expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#9'])
+  expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#9', '--max-age', '120'])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /owner\/repo#9/ }))?.text).toBe('owner/repo#9')
   done()
@@ -449,10 +477,15 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   await $.tool.call({ tool: 'Bash', command: 'rlp watch other/repo#5' })
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe('owner/repo#42')
+  // A pull request of a remote of the checkout is named by its number alone.
+  expect((await band.find({ type: 'Link', text: '#42' }))?.props).toMatchObject({
+    href: 'https://github.com/owner/repo/pull/42',
+  })
+  expect((await band.find({ type: 'Link', text: 'other/repo#5' }))?.props).toMatchObject({
+    href: 'https://github.com/other/repo/pull/5',
+  })
   expect((await band.find({ type: 'Text', text: /codex/ }))?.text).toBe(' codex: ⟳ reviewing, 1 open ')
   expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe(' … 1 check running ')
-  expect(await band.find({ type: 'Text', text: /other\/repo#5/ })).toBeDefined()
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual(['review-bots'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -460,6 +493,15 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   await pane.press({ key: 'pr:other/repo#5' })
   expect((await pane.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('other/repo#5')
   await pane.unmount()
+  // The button of another pull request switches the open pane to it; the
+  // button of the one it shows closes it, and the next opens it again.
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual(['review-bots', 'review-bots'])
+  opened.length = 1
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual([])
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual(['review-bots'])
   await band.unmount()
 })
 
@@ -475,7 +517,6 @@ test('a merged pull request leaves the band', async ($, on) => {
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await band.find({ type: 'Text', text: /owner\/repo#42/ })).toBeUndefined()
-  expect(await band.find({ type: 'Text', text: /other\/repo#5/ })).toBeDefined()
   await band.unmount()
 })
 
@@ -550,6 +591,20 @@ test('the state of a pull request and its bots has a color', async () => {
   expect(brief({ ...bot('new'), bot: 'qodo' }, 0)).toEqual({ text: 'qodo: new', color: undefined })
   expect(brief({ ...bot('clean'), passes: 1, needed: 2 }, 0).text).toBe('codex: ✓ no findings, 1 of 2 reviews')
   expect(brief({ ...bot('clean'), ready: true, passes: 2, needed: 2 }, 0).text).toBe('codex: ✓ no findings')
+  // The pane names the last review of the head: clean, the findings still
+  // open, or resolved; the counts after it are of the whole pull request.
+  const rounds = { clean: 0, findings: 1, quota: 0, error: 0, declined: 0, pending: 0 }
+  const said = (state: string, open: number) =>
+    row({
+      bot: 'codex',
+      active: 'on',
+      can_request: true,
+      review: { state, rounds, findings: { total: 2, open } },
+    } as never)[1]
+  expect(said('clean', 0)).toEqual({ text: 'clean', color: 'success' })
+  expect(said('findings', 2)).toEqual({ text: '2 open', color: 'error' })
+  expect(said('findings', 0)).toEqual({ text: 'resolved', color: 'success' })
+  expect(said('quota', 0)?.text).toBe('over quota')
   const entry = { list: null, listError: null, error: null }
   expect(prTone({ ...entry, ready: { ...ready, ready: true } })).toBe('success')
   expect(prTone({ ...entry, ready: { ...ready, conflict: true } })).toBe('error')
@@ -581,16 +636,18 @@ test('the band shows what rlp watch read last, and asks for the bots only for th
   await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
   await settle()
   expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
-  expect(runs).not.toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42'])
-  expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42'])
+  expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
 
   await open($)
-  expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42'])
+  expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  // A switch shows its effect at once, not what a watch read before it.
+  // A switch takes what rlp read lately too: rlp works the readiness out
+  // anew from it, for the bots now active.
+  runs.length = 0
   await pane.press({ key: 'codex' })
   await settle()
-  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42'])
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
+  expect(runs).not.toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42'])
   await pane.unmount()
 
   // Closed, the pane no longer asks.
@@ -599,7 +656,7 @@ test('the band shows what rlp watch read last, and asks for the bots only for th
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
   await settle()
   expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
-  expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42'])
+  expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
 })
 
 test('the pane waits for the bots it has not read yet', async ($, on) => {
@@ -609,6 +666,33 @@ test('the pane waits for the bots it has not read yet', async ($, on) => {
   await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await pane.find({ type: 'Text', text: /^…$/ }))?.text).toBe('…')
+  await pane.unmount()
+})
+
+test('the pane shows which bot is on before GitHub answers, and the bot a press switches', async ($, on) => {
+  const runs: string[][] = []
+  let release = () => {}
+  const github = new Promise<void>(resolve => (release = resolve))
+  let finish = () => {}
+  const switching = new Promise<void>(resolve => (finish = resolve))
+  engine(on, runs, 0, {
+    hold: argv =>
+      argv[2] === 'bots' && argv[3] === 'me/repo#42' ? github : argv[1] === 'bots' && argv[2] === 'off' ? switching : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).toMatch(/^● codex/)
+  expect(await pane.find({ type: 'Text', text: 'reading the reviews from GitHub…' })).toBeDefined()
+  const pressed = pane.press({ key: 'codex' })
+  await settle()
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).toBe('◌ codex  switching…')
+  finish()
+  release()
+  await pressed
+  await settle()
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).not.toMatch(/switching/)
   await pane.unmount()
 })
 

@@ -124,39 +124,38 @@ export function prTone(entry: Entry | undefined): Tone {
   return 'warning'
 }
 
-// The ends of a bot's review rounds, and how the pane names them.
-const ROUND = [
-  ['clean', 'clean'],
-  ['findings', 'with findings'],
-  ['quota', 'over quota'],
-  ['error', 'failed'],
-  ['declined', 'declined'],
-] as const
+// The pane's word for the bot's last review of the head: `clean`, the
+// findings still open, or `resolved` once none is.
+function last(state: string, open: number): string {
+  if (state === 'clean') return 'clean'
+  if (state === 'findings') return open > 0 ? `${open} open` : 'resolved'
 
-// A bot in the pane: whether it is on, its state, its review rounds on the
-// pull request and the findings it raised.
-export function row(bot: Bot): Part[] {
+  return SAY[state] ?? state
+}
+
+// The ends of a bot's review rounds.
+const ROUND = ['clean', 'findings', 'quota', 'error', 'declined'] as const
+
+// A bot in the pane: whether it is on, its state and, while it is on, its
+// reviews of the pull request and the findings it raised; `busy` while a
+// press switches it.
+export function row(bot: Bot, busy = false): Part[] {
+  if (busy) return [{ text: `◌ ${bot.bot}` }, { text: 'switching…', color: 'subtle' }]
   const mark = bot.active === 'on' ? '●' : bot.active === 'off' ? '○' : '◌'
   const off = bot.active === 'off'
   const parts: Part[] = [{ text: `${mark} ${bot.bot}`, color: off ? 'subtle' : undefined }]
   const review = bot.review
   if (review === undefined) return parts
   const color = off ? 'subtle' : tone(review.state, review.findings.open)
-  parts.push({ text: SAY[review.state] ?? review.state, color })
+  parts.push({ text: last(review.state, review.findings.open), color })
+  if (off) return parts
   const { rounds, findings } = review
-  const counts = ROUND.filter(([key]) => rounds[key] > 0).map(([key, name]) => `${rounds[key]} ${name}`)
-  const total = ROUND.reduce((sum, [key]) => sum + rounds[key], 0)
-  const details = [`${plural(total, 'review')}${counts.length > 0 ? `: ${counts.join(', ')}` : ''}`]
+  const total = ROUND.reduce((sum, key) => sum + rounds[key], 0)
+  const details = [plural(total, 'review')]
   if (rounds.pending > 0) details.push(`${rounds.pending} pending`)
-  if (findings.total > 0) details.push(`${plural(findings.total, 'finding')} (${findings.open} open)`)
+  if (findings.total > 0) details.push(`${plural(findings.total, 'finding')}, ${findings.open} open`)
   parts.push({ text: details.join(' · '), color: 'subtle' })
 
   return parts
 }
 
-export const SOURCE: Record<BotList['source'], string> = {
-  local: 'chosen for this checkout',
-  user: 'chosen in your configuration',
-  repo: 'chosen by the repository',
-  default: 'none chosen: a bot counts if it takes part',
-}

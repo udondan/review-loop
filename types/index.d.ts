@@ -73,15 +73,21 @@ export type Entry = {
  * What the band and the pane show: the open pull requests the session's calls
  * of rlp named, in the order they were first named; the pull request of the
  * checkout, used while no call named one; the bots of each; the bots without
- * a pull request; the pull request the pane shows; why the last switch failed.
+ * a pull request; the pull request the pane shows; why the last switch failed;
+ * the repositories of the checkout's remotes, lowercased owner/repo; the bot
+ * a press is switching right now.
  */
 export type View = {
   named: string[]
   checkout: string | null
+  repos: string[]
   entries: Record<string, Entry>
   plain: Entry
   selected: string | null
   failed: string | null
+  busy: string | null
+  /** Whether the pane lists the bots that are off. */
+  offOpen: boolean
 }
 
 declare module 'claude-code' {
