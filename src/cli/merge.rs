@@ -22,7 +22,7 @@ pub struct MergeArgs {
     pub method: Option<MergeChoice>,
     /// The subject of the merge commit. Default: the forge's. Not with
     /// rebase.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub subject: Option<String>,
     /// Read the body of the merge commit from this file. Default: the
     /// forge's. Not with rebase.

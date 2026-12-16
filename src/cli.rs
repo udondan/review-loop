@@ -58,7 +58,7 @@ pub struct Fix {
     #[arg(long)]
     sha: Option<String>,
     /// A note to add to the reply.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     note: Option<String>,
     /// Correct the commit of a finding recorded as fixed, with a reply that
     /// says so.
@@ -87,6 +87,7 @@ pub enum Command {
         /// Why the finding is rejected.
         #[arg(
             long,
+            allow_hyphen_values = true,
             required_unless_present = "reason_file",
             conflicts_with = "reason_file"
         )]
@@ -116,7 +117,7 @@ pub enum Command {
         #[arg(required = true)]
         ids: Vec<FindingId>,
         /// The reason. Default for a review thread: your last reply in it.
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         reason: Option<String>,
     },
     /// Find the findings that repeat a rejected one, answer them like it,
@@ -1028,6 +1029,42 @@ mod tests {
             format!("{github:?}"),
             r#"GitHub { api_url: "https://api.github.com", .. }"#
         );
+    }
+
+    #[test]
+    fn takes_texts_that_start_with_a_hyphen() {
+        let text = "--max-age comes later";
+        let parse = |args: &[&str]| Cli::try_parse_from(["rlp"].iter().chain(args)).unwrap();
+        let cli = parse(&["reject", "o/r#1", "2", "--reason", text]);
+        assert!(
+            matches!(&cli.command, Some(Command::Reject { reason: Some(r), .. }) if r == text),
+            "{cli:?}"
+        );
+        parse(&["fixed", "o/r#1", "2", "--note", text]);
+        parse(&["record", "o/r#1", "2", "--reason", text]);
+        parse(&["merge", "o/r#1", "--subject", text]);
+        parse(&[
+            "rule",
+            "add",
+            "x",
+            "--description",
+            text,
+            "--reply",
+            text,
+            "--example",
+            text,
+        ]);
+        parse(&[
+            "rule",
+            "promote",
+            "o/r#1",
+            "2",
+            "x",
+            "--description",
+            text,
+            "--reply",
+            text,
+        ]);
     }
 
     #[tokio::test]
