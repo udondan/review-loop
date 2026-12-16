@@ -1,11 +1,12 @@
 //! The results the built-in bot adapters read from the texts the bots use,
 //! also those that no recorded pull request holds.
 
+use review_loop::bots::CommentKind;
 use review_loop::bots::ReportedIn::{self, Checks, IssueComments, Reviews};
 use review_loop::config::{Config, UserFile};
 
 /// The bot, where it writes, what it writes and the state that means.
-const TEXTS: [(&str, ReportedIn, &str, Option<&str>); 50] = [
+const TEXTS: [(&str, ReportedIn, &str, Option<&str>); 53] = [
     (
         "claude",
         Checks,
@@ -47,6 +48,24 @@ const TEXTS: [(&str, ReportedIn, &str, Option<&str>); 50] = [
         Reviews,
         "**Code review skipped:** your organization has reached its monthly spend limit",
         Some("quota"),
+    ),
+    (
+        "claude",
+        IssueComments,
+        "Looks good.\n\nReview result: no issues found in 0123abc\n",
+        Some("clean"),
+    ),
+    (
+        "claude",
+        IssueComments,
+        "Two problems, see the inline comments.\n\nReview result: 2 issues found in 0123abc",
+        Some("findings"),
+    ),
+    (
+        "claude",
+        IssueComments,
+        "Review result: no issues found in the latest commit",
+        None,
     ),
     (
         "coderabbit",
@@ -306,4 +325,21 @@ fn built_in_adapters_read_the_results() {
         let verdict = config.bots[bot].verdict(place, text);
         assert_eq!(verdict.map(|v| v.state.as_str()), state, "{bot}: {text}");
     }
+}
+
+#[test]
+fn claude_reads_the_result_line_of_the_github_action() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
+    let claude = &config.bots["claude"];
+    let summary = "All fine.\n\nReview result: no issues found in 0123abcdef\n";
+    let verdict = claude.verdict(IssueComments, summary).unwrap();
+    assert_eq!(verdict.commit.as_deref(), Some("0123abcdef"));
+    assert!(claude.takes_part(summary));
+    assert_eq!(
+        claude.classify_issue_comment(summary),
+        CommentKind::NotFinding
+    );
+    assert!(claude.is_working(IssueComments, "Claude Code is working…"));
+    assert!(!claude.takes_part("Thanks for the pull request!"));
 }
