@@ -19,14 +19,14 @@ pub enum RuleCommand {
         /// The ID of the rule: letters, digits, '-', '_' and '.'.
         id: String,
         /// What the findings the rule covers are about.
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         description: String,
         /// What they are answered with.
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         reply: String,
         /// A finding the rule covers. One with the same text matches without
         /// asking the language model.
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         example: Option<String>,
         #[command(flatten)]
         only: Only,
@@ -57,10 +57,10 @@ pub struct PromoteArgs {
     /// The ID of the rule: letters, digits, '-', '_' and '.'.
     pub(crate) id: String,
     /// What the findings the rule covers are about. Default: the reason.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) description: Option<String>,
     /// What they are answered with. Default: the reason.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) reply: Option<String>,
     /// Cover the findings of every bot.
     #[arg(long, conflicts_with = "bot")]
