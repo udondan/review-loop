@@ -331,7 +331,10 @@ from `gh auth token`.
   [claude-review.yml](https://github.com/udondan/review-loop/blob/main/.github/workflows/claude-review.yml)
   of this repository does that on every push. It needs the Claude GitHub App
   on the repository and a token from `claude setup-token` in the secret
-  `CLAUDE_CODE_OAUTH_TOKEN`.
+  `CLAUDE_CODE_OAUTH_TOKEN`. The action only reviews while the workflow file
+  of the pull request is the same as on the default branch: on a pull
+  request that adds or changes it, the run succeeds without a review, so
+  `rlp` keeps waiting for Claude there.
 
 Both review every push by themselves, so `rlp request` does not ask Claude.
 
