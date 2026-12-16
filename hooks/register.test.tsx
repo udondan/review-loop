@@ -710,11 +710,12 @@ test('a readiness that is no JSON is shown as an error', async ($, on) => {
   await band.unmount()
 })
 
-test('a switch shows at once in every pull request shown', () => {
+test('a switch shows at once in the pull request it was made for', () => {
   const list = { ...LIST, bots: LIST.bots.map(bot => ({ ...bot, active: 'on' as const })) }
-  const entries = { 'x/y#9': { list }, 'x/y#8': { list: null } } as never
-  const after = flipped(entries, { bot: 'codex', verb: 'off' }) as Record<string, { list: typeof list | null }>
+  const entries = { 'x/y#9': { list }, 'x/y#8': { list: null }, 'a/b#1': { list } } as never
+  const after = flipped(entries, { pr: 'x/y#9', bot: 'codex', verb: 'off' }) as Record<string, { list: typeof list | null }>
   expect(after['x/y#9']?.list?.bots.find(bot => bot.bot === 'codex')?.active).toBe('off')
   expect(after['x/y#9']?.list?.bots.find(bot => bot.bot === 'sourcery')?.active).toBe('on')
   expect(after['x/y#8']?.list).toBeNull()
+  expect(after['a/b#1']?.list?.bots.find(bot => bot.bot === 'codex')?.active).toBe('on')
 })

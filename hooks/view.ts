@@ -92,12 +92,16 @@ export function paneList(v: View, pr: string | null): PaneList {
   return { list: { ...local, bots, ...(warning === undefined ? {} : { warning }) }, error: entry?.listError ?? null, reading: entry?.list == null }
 }
 
-// The entries with `bot` switched `verb` in each list of bots.
-export function flipped(entries: View['entries'], { bot, verb }: { bot: string; verb: 'on' | 'off' }): View['entries'] {
+// The entries with `bot` switched `verb` for the pull request `pr` alone:
+// another one may take its bots from another configuration.
+export function flipped(
+  entries: View['entries'],
+  { pr: switched, bot, verb }: { pr: string | null; bot: string; verb: 'on' | 'off' },
+): View['entries'] {
   return Object.fromEntries(
     Object.entries(entries).map(([pr, entry]) => {
       const list = entry.list
-      if (list == null) return [pr, entry]
+      if (list == null || pr !== switched) return [pr, entry]
       const bots = list.bots.map(b => (b.bot === bot ? { ...b, active: verb } : b))
 
       return [pr, { ...entry, list: { ...list, bots } }]

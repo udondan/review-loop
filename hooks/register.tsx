@@ -64,7 +64,7 @@ async function refresh($: EngineInterface): Promise<void> {
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
-async function write($: EngineInterface, argv: string[], done: string, flip?: { bot: string; verb: 'on' | 'off' }): Promise<void> {
+async function write($: EngineInterface, argv: string[], done: string, flip?: { pr: string | null; bot: string; verb: 'on' | 'off' }): Promise<void> {
   let failed: string | null
   try {
     const ran = await rlp($, ['bots', ...argv])
@@ -76,8 +76,8 @@ async function write($: EngineInterface, argv: string[], done: string, flip?: { 
   if (failed === null) $.ui.toast(done)
   // Which bots are on shows at once; how they reviewed follows.
   const plain = await readBots($, null)
-  // The pull requests shown take the switch at once too, so no press acts on
-  // a state read before it, even while GitHub is not read again.
+  // The pull request it was switched for takes the switch at once too, so no
+  // press acts on a state read before it, even while GitHub is not read again.
   const switched = failed === null && flip !== undefined ? flip : null
   await update($, view, old => ({
     ...old,
@@ -105,7 +105,7 @@ async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void
     await update($, view, old => ({ ...old, failed, busy: null }))
     return
   }
-  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`, { bot: bot.bot, verb })
+  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`, { pr: paneShows(v), bot: bot.bot, verb })
 }
 
 async function reset($: EngineInterface): Promise<void> {
