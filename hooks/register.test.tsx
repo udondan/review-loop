@@ -104,7 +104,7 @@ function engine(
   on('process.run', (_: unknown, e: Run) => {
     runs.push([...e.argv])
     if (e.argv[0] === 'gh' && e.argv[1] === 'repo') {
-      return { value: { exitCode: gh, stdout: 'owner/repo\n', stderr: '' } }
+      return { value: { exitCode: 0, stdout: 'owner/repo\n', stderr: '' } }
     }
     if (e.argv[0] === 'gh') {
       const number = checkout.length > 1 ? checkout.shift() : checkout[0]
@@ -203,6 +203,19 @@ test('without a pull request, the pane still lists the bots', async ($, on) => {
     'No pull request yet',
   )
   expect(runs).toContainEqual(['rlp', '--json', 'bots'])
+  await ui.unmount()
+})
+
+test('without a pull request, a bot is switched for the checkout', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 1, { list: { ...LIST, source: 'user', file: undefined } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  await settle()
   await ui.unmount()
 })
 

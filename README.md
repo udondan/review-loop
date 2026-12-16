@@ -569,11 +569,11 @@ its review rounds and how each ended (clean, with findings, over quota,
 failed, declined), how many are pending, and how many findings it raised.
 It reads them with `rlp bots <pr>` only while it is open. A press on a bot
 switches it on or off with `rlp bots on` or `rlp bots off`, and a running
-`rlp watch` follows at its next poll. For a pull request of the checkout's
-repository, the press writes the local file (`--local`), starting from the
-bots active without it, so other repositories keep their bots. For a pull
-request of another repository, it writes your configuration (`--global`),
-which counts for every repository without a choice of its own. The plugin needs `rlp` with
+`rlp watch` follows at its next poll. In a checkout, the press writes the
+local file (`--local`), starting from the bots active without it, so other
+repositories keep their bots. For a pull request of another repository, or
+outside a checkout, it writes your configuration (`--global`), which counts
+for every repository without a choice of its own. The plugin needs `rlp` with
 `ready --max-age` and `gh` on the `PATH`.
 
 ```text

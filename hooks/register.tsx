@@ -63,14 +63,17 @@ async function write($: EngineInterface, argv: string[], done: string): Promise<
   void refresh($, true)
 }
 
-// A bot of a pull request of the checkout's repository is switched for this
-// checkout alone, starting from the bots active without it; only a bot of
-// another repository is switched in the user configuration, for every one.
+// In a checkout, a bot is switched for this checkout alone, starting from the
+// bots active without it, unless the pane shows a pull request of another
+// repository; that one, and any outside a checkout, is switched in the user
+// configuration, for every repository.
 async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void> {
   const verb = bot.active === 'on' ? 'off' : 'on'
   const pr = paneShows(await read($, view))
   const repo = (await checkoutRepo($))?.toLowerCase()
-  const own = list.source === 'local' || (pr !== null && pr.split('#')[0]?.toLowerCase() === repo)
+  const own =
+    list.source === 'local' ||
+    (repo !== undefined && (pr === null || pr.split('#')[0]?.toLowerCase() === repo))
   await write($, [verb, own ? '--local' : '--global', bot.bot], `${bot.bot} ${verb}`)
 }
 
