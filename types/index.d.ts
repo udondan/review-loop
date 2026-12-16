@@ -37,6 +37,10 @@ export type ReadyBot = {
   ready: boolean
   waived: boolean
   state: string
+  /** How many reviews of the head came out clean or with findings. */
+  passes?: number
+  /** How many it needs. */
+  needed?: number
 }
 
 /** An open review thread, as `rlp --json ready` prints it. */

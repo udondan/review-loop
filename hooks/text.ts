@@ -39,7 +39,10 @@ function tone(state: string, open: number): Tone {
 export function brief(bot: ReadyBot, open: number): Part {
   const mark = MARK[bot.state]
   const count = open > 0 ? ` ${open} open` : ''
-  const text = `${bot.bot} ${mark === undefined ? '' : `${mark} `}${bot.state}${count}`
+  // A clean streak waits for more reviews of the head than the bot has.
+  const more = !bot.ready && (bot.needed ?? 0) > (bot.passes ?? 0) && (bot.passes ?? 0) > 0
+  const streak = more ? ` ${bot.passes}/${bot.needed}` : ''
+  const text = `${bot.bot} ${mark === undefined ? '' : `${mark} `}${bot.state}${streak}${count}`
   if (bot.waived) return { text: `${text} (waived)`, color: 'subtle' }
 
   return { text, color: tone(bot.state, open) }

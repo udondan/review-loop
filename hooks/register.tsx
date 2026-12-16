@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Bot, BotList, View } from '../types'
 
 import { toolPr } from './pr'
-import { checkoutPr, checkoutRepo, failure, readBots, readPr, rlp } from './read'
+import { checkoutPr, failure, readBots, readPr, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { EMPTY, merged, paneShows, shown } from './view'
 
@@ -63,18 +63,18 @@ async function write($: EngineInterface, argv: string[], done: string): Promise<
   void refresh($, true)
 }
 
-// In a checkout, a bot is switched for this checkout alone, starting from the
-// bots active without it, unless the pane shows a pull request of another
-// repository; that one, and any outside a checkout, is switched in the user
-// configuration, for every repository.
+// A bot is switched for this checkout alone, starting from the bots active
+// without it, unless the pane shows a pull request of another repository:
+// that one is switched in the user configuration, for every repository.
 async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void> {
   const verb = bot.active === 'on' ? 'off' : 'on'
-  const pr = paneShows(await read($, view))
-  const repo = (await checkoutRepo($))?.toLowerCase()
-  const own =
-    list.source === 'local' ||
-    (repo !== undefined && (pr === null || pr.split('#')[0]?.toLowerCase() === repo))
-  await write($, [verb, own ? '--local' : '--global', bot.bot], `${bot.bot} ${verb}`)
+  const scope = await switchScope($, paneShows(await read($, view)), list.source)
+  if (scope === null) {
+    const failed = "can't tell the repository of the checkout: gh repo view failed"
+    await update($, view, old => ({ ...old, failed }))
+    return
+  }
+  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`)
 }
 
 async function reset($: EngineInterface): Promise<void> {

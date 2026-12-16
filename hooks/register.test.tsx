@@ -103,6 +103,8 @@ function engine(
   })
   on('process.run', (_: unknown, e: Run) => {
     runs.push([...e.argv])
+    const answered = answer(e.argv)
+    if (answered !== null) return 'deny' in answered ? answered : { value: answered }
     if (e.argv[0] === 'gh' && e.argv[1] === 'repo') {
       return { value: { exitCode: 0, stdout: 'owner/repo\n', stderr: '' } }
     }
@@ -117,8 +119,6 @@ function engine(
         },
       }
     }
-    const answered = answer(e.argv)
-    if (answered !== null) return 'deny' in answered ? answered : { value: answered }
     if (e.argv[2] === 'ready') {
       const pr = e.argv[3] ?? ''
       const told = { ...(ready as { ready: boolean }), closed: closed.has(pr) }
@@ -269,6 +269,22 @@ test('a bot of another repository is switched in the user configuration', async 
   await ui.press({ key: 'codex' })
   expect(runs).toContainEqual(['rlp', 'bots', 'off', '--global', 'codex'])
   await settle()
+  await ui.unmount()
+})
+
+test('a bot is not switched while the repository of the checkout is unknown', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    list: { ...LIST, source: 'user', file: undefined },
+    answer: argv => (argv[1] === 'repo' ? { exitCode: 1, stdout: '', stderr: 'offline\n' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'codex' })
+  expect(runs.some(argv => argv[1] === 'bots' && argv[2] === 'off')).toBe(false)
+  expect(await ui.find({ type: 'Text', text: /gh repo view failed/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -527,6 +543,8 @@ test('the state of a pull request and its bots has a color', async () => {
   expect(brief(bot('quota'), 0).color).toBe('error')
   expect(brief(bot('waiting', true), 0)).toEqual({ text: 'codex … waiting (waived)', color: 'subtle' })
   expect(brief({ ...bot('new'), bot: 'qodo' }, 0)).toEqual({ text: 'qodo new', color: undefined })
+  expect(brief({ ...bot('clean'), passes: 1, needed: 2 }, 0).text).toBe('codex ✓ clean 1/2')
+  expect(brief({ ...bot('clean'), ready: true, passes: 2, needed: 2 }, 0).text).toBe('codex ✓ clean')
   const entry = { list: null, listError: null, error: null }
   expect(prTone({ ...entry, ready: { ...ready, ready: true } })).toBe('success')
   expect(prTone({ ...entry, ready: { ...ready, conflict: true } })).toBe('error')

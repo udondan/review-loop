@@ -61,6 +61,23 @@ export async function checkoutRepo($: EngineInterface): Promise<string | null> {
   return found && found.exitCode === 0 ? found.stdout.trim() || null : null
 }
 
+// Where a switch of a bot is written: `--local` for the checkout's own pull
+// request, or any while none is shown or a local choice exists; `--global` for
+// a pull request of another repository; null while gh can't tell the
+// checkout's repository, so no configuration of unknown reach is written.
+export async function switchScope(
+  $: EngineInterface,
+  pr: string | null,
+  source: string,
+): Promise<'--local' | '--global' | null> {
+  if (source === 'local') return '--local'
+  const repo = (await checkoutRepo($))?.toLowerCase()
+  if (repo === undefined) return null
+  const same = pr === null || pr.split('#')[0]?.toLowerCase() === repo
+
+  return same ? '--local' : '--global'
+}
+
 // The bots rlp lists, for a pull request or none: without one, rlp reads
 // only the configuration; with one, it asks GitHub how each reviewed.
 export async function readBots(
