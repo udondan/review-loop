@@ -4,3 +4,8 @@
 # Pull requests of Renovate and the release pull request wait for no bot.
 waive_authors = ["renovate[bot]"]
 waive_branches = ["release-please--branches--main--components--review-loop"]
+
+# Claude reviews in a workflow with secrets, which pull requests from forks
+# don't get, so they don't wait for it.
+[bots.claude.ready]
+waive_forks = true
