@@ -44,8 +44,8 @@ jobs:
     steps:
       - uses: udondan/review-loop@v0
         with:
-          # Every pull request waits for Codex, except the release pull
-          # request and those of Renovate (.github/review-loop.toml).
-          bot: codex
+          # Every pull request waits for Codex and Claude, except the release
+          # pull request and those of Renovate (.github/review-loop.toml).
+          bot: codex,claude
           pull-request: ${{ inputs.pull-request }}
           all-open: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.pull-request) }}
