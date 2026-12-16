@@ -42,7 +42,7 @@ jobs:
       checks: read
       statuses: write
     steps:
-      - uses: udondan/review-loop@c5ed5c72e7b2555043951a44b9ebdad11a0eb44a # v0
+      - uses: udondan/review-loop@v0
         with:
           # Every pull request waits for Codex and Claude, except the release
           # pull request and those of Renovate (.github/review-loop.toml).
