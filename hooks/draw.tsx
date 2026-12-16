@@ -49,7 +49,7 @@ export function drawPane(el: Elements, v: View, act: Actions) {
   const pr = paneShows(v)
   const entry = pr === null ? v.plain : v.entries[pr]
   const list = entry?.list ?? null
-  const error = entry?.error ?? null
+  const error = entry?.listError ?? null
 
   return (
     <Box flexDirection="column">
@@ -71,6 +71,7 @@ export function drawPane(el: Elements, v: View, act: Actions) {
         </Text>
         {entry?.ready != null && parts(el, status(entry.ready), 'status')}
       </Box>
+      {list === null && error === null && <Text dimColor>…</Text>}
       {list !== null && <Text dimColor>{SOURCE[list.source]}</Text>}
       {list?.bots.map(bot => (
         <Button key={bot.bot} onPress={() => act.toggle(bot, list)}>

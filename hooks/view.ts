@@ -1,4 +1,4 @@
-import type { Entry, View } from '../types'
+import type { BotList, Entry, Readiness, View } from '../types'
 
 // The pull requests the band shows: those named, or else the checkout's.
 export function shown(v: View): string[] {
@@ -14,35 +14,45 @@ export function paneShows(v: View): string | null {
   return prs.at(-1) ?? null
 }
 
-/** What a refresh read of a pull request. */
-export type Read = { pr: string; closed: boolean; entry: Entry }
+/** The bots rlp listed, or why it could not. */
+export type Bots = { list: BotList | null; error: string | null }
 
-// The view after a refresh: merged and closed pull requests leave it, and
-// one rlp can't read keeps the bots it read before, but not whether it was
-// ready. A pull request named
-// while the refresh ran keeps its entry.
-export function merged(
-  old: View,
-  results: Read[],
-  checkout: string | null,
-  plain: Entry | null,
-): View {
+/**
+ * What a refresh read of a pull request: its readiness, and its bots if the
+ * pane is open on it.
+ */
+export type Read = {
+  pr: string
+  closed: boolean
+  ready: Readiness | null
+  error: string | null
+  bots: Bots | null
+}
+
+export const EMPTY: Entry = { ready: null, error: null, list: null, listError: null }
+
+// The view after a refresh: merged and closed pull requests leave it. One
+// whose bots were not read, or could not be, keeps the bots read before, but
+// never an old readiness, which would claim a state the head may no longer
+// have. A pull request named while the refresh ran keeps its entry.
+export function merged(old: View, results: Read[], checkout: string | null, plain: Bots | null): View {
   const closed = new Set(results.filter(r => r.closed).map(r => r.pr))
   const entries: Record<string, Entry> = {}
   for (const pr of old.named) {
     const kept = old.entries[pr]
     if (kept !== undefined) entries[pr] = kept
   }
-  for (const { pr, entry } of results) {
-    if (closed.has(pr)) delete entries[pr]
-    else {
-      const before = old.entries[pr]
-      entries[pr] = {
-        list: entry.list ?? before?.list ?? null,
-        // An old readiness would claim a state the head may no longer have.
-        ready: entry.ready,
-        error: entry.error,
-      }
+  for (const { pr, ready, error, bots } of results) {
+    if (closed.has(pr)) {
+      delete entries[pr]
+      continue
+    }
+    const before = old.entries[pr] ?? EMPTY
+    entries[pr] = {
+      ready,
+      error,
+      list: bots?.list ?? before.list,
+      listError: bots === null ? before.listError : bots.error,
     }
   }
 
@@ -51,6 +61,6 @@ export function merged(
     named: old.named.filter(pr => !closed.has(pr)),
     checkout: checkout !== null && closed.has(checkout) ? null : checkout,
     entries,
-    plain: plain ?? old.plain,
+    plain: plain === null ? old.plain : { ...EMPTY, list: plain.list ?? old.plain.list, listError: plain.error },
   }
 }

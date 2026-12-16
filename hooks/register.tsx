@@ -6,7 +6,7 @@ import type { Bot, BotList, View } from '../types'
 import { commandPr, prOf } from './pr'
 import { checkoutPr, failure, readBots, readPr, rlp } from './read'
 import { drawBand, drawPane } from './draw'
-import { merged, shown } from './view'
+import { EMPTY, merged, paneShows, shown } from './view'
 
 const PANE = 'review-bots'
 const TITLE = 'Review bots'
@@ -19,23 +19,28 @@ const view = atom(
     named: [],
     checkout: null,
     entries: {},
-    plain: { list: null, ready: null, error: null },
+    plain: EMPTY,
     selected: null,
     failed: null,
   } as View,
-  { shape: 'view-4' },
+  { shape: 'view-5' },
 )
 
 // Each refresh has a number; only the latest one saves what it read, so a
 // slow one can't bring back an older state.
 let latest = 0
 
-async function refresh($: EngineInterface): Promise<void> {
+// The band shows what a running rlp watch read last, so it asks GitHub only
+// when no watch did lately, or, `live`, after a switch. The bots of a pull
+// request, which take more calls to GitHub, are read only for an open pane.
+async function refresh($: EngineInterface, live = false): Promise<void> {
   const mine = ++latest
-  const { named } = await read($, view)
-  const checkout = named.length === 0 ? await checkoutPr($) : null
-  const prs = named.length > 0 ? named : checkout === null ? [] : [checkout]
-  const results = await Promise.all(prs.map(async pr => readPr($, pr)))
+  const v = await read($, view)
+  const checkout = v.named.length === 0 ? await checkoutPr($) : null
+  const prs = shown({ ...v, checkout })
+  const open = (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
+  const pane = open ? paneShows({ ...v, checkout }) : null
+  const results = await Promise.all(prs.map(async pr => readPr($, pr, { live, bots: pr === pane })))
   // Without an open pull request, the pane still lists the bots.
   const plain = results.every(r => r.closed) ? await readBots($, null) : null
   if (mine !== latest) return
@@ -54,7 +59,7 @@ async function write($: EngineInterface, argv: string[], done: string): Promise<
   }
   if (failed === null) $.ui.toast(done)
   await update($, view, old => ({ ...old, failed }))
-  await refresh($)
+  await refresh($, true)
 }
 
 // The choice of this checkout only counts for its own repository, so a bot
@@ -72,6 +77,12 @@ async function reset($: EngineInterface): Promise<void> {
 async function openPane($: EngineInterface, pr: string | null): Promise<void> {
   if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
   await $.ui.open({ id: PANE, title: TITLE })
+  await refresh($)
+}
+
+async function select($: EngineInterface, pr: string): Promise<void> {
+  await update($, view, old => ({ ...old, selected: pr }))
+  await refresh($)
 }
 
 export const register: Register = on => {
@@ -88,7 +99,6 @@ export const register: Register = on => {
 
   on('command.run', { command: COMMAND }, async $ => {
     await openPane($, null)
-    await refresh($)
 
     return { text: 'Review bots pane opened.' }
   })
@@ -131,7 +141,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     return drawPane($.ui.resolve(e), await read($, view), {
-      select: pr => update($, view, old => ({ ...old, selected: pr })),
+      select: pr => select($, pr),
       toggle: (bot, list) => toggle($, bot, list),
       reset: () => reset($),
     })

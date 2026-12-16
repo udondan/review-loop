@@ -559,14 +559,18 @@ and their open findings: green when done, yellow while waiting, red when
 something failed. The session works on a pull request once a call of `rlp` names it;
 until one does, the line is the pull request of `gh pr view` in its folder. A
 merged or closed pull request leaves the band. The lines refresh every minute
-and after every call of `rlp`.
+and after every call of `rlp`, with `rlp ready --max-age 120`: while an
+`rlp watch` polls the pull request, they show what it read and don't ask
+GitHub again.
 
 The button `[bots]` of a line, or `/review-bots`, opens the pane. It lists
 every bot with how it reviewed the pull request: whether it is on, its state,
 its review rounds and how each ended (clean, with findings, over quota,
-failed, declined), how many are pending, and how many findings it raised. A press on a bot switches it on or off with `rlp bots on` or
-`rlp bots off`, and a running `rlp watch` follows at its next poll. The plugin
-needs `rlp` and `gh` on the `PATH`.
+failed, declined), how many are pending, and how many findings it raised.
+It reads them with `rlp bots <pr>` only while it is open. A press on a bot
+switches it on or off with `rlp bots on` or `rlp bots off`, and a running
+`rlp watch` follows at its next poll. The plugin needs `rlp` with
+`ready --max-age` and `gh` on the `PATH`.
 
 ```text
 /plugin install review-loop --marketplace udondan/review-loop

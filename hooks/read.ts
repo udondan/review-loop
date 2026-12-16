@@ -1,9 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { BotList, Entry, Readiness } from '../types'
+import type { BotList, Readiness } from '../types'
 
 import { prOf } from './pr'
 import type { Read } from './view'
+
+// How old a readiness may be that `rlp watch` or an earlier `rlp ready`
+// read, so the band does not ask GitHub what a running watch already asks.
+export const MAX_AGE_S = 120
 
 export async function rlp($: EngineInterface, argv: string[]) {
   return $.process.run(['rlp', ...argv], { timeoutMs: 60_000 })
@@ -15,6 +19,27 @@ export function failure(stderr: string, fallback: string): string {
   return line ? line : fallback
 }
 
+type Ran = { exitCode: number; stdout: string; stderr: string }
+
+async function run($: EngineInterface, argv: string[]): Promise<Ran> {
+  return rlp($, argv).catch((error: unknown) => ({
+    exitCode: 127,
+    stdout: '',
+    stderr: error instanceof Error ? error.message : String(error),
+  }))
+}
+
+// What rlp printed as JSON, if it ran with one of the exit codes `ok`.
+function parsed<T>(ran: Ran, ok: number[]): { value: T | null; error: string | null } {
+  const error = failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
+  if (!ok.includes(ran.exitCode)) return { value: null, error }
+  try {
+    return { value: JSON.parse(ran.stdout) as T, error: null }
+  } catch {
+    return { value: null, error }
+  }
+}
+
 // The pull request of the checkout, as gh finds it for its branch.
 export async function checkoutPr($: EngineInterface): Promise<string | null> {
   const found = await $.process
@@ -24,35 +49,45 @@ export async function checkoutPr($: EngineInterface): Promise<string | null> {
   return found && found.exitCode === 0 ? prOf(found.stdout) : null
 }
 
-// The bots rlp lists, for a pull request or none.
-export async function readBots($: EngineInterface, pr: string | null): Promise<Entry> {
+// The bots rlp lists, for a pull request or none: without one, rlp reads
+// only the configuration; with one, it asks GitHub how each reviewed.
+export async function readBots(
+  $: EngineInterface,
+  pr: string | null,
+): Promise<{ list: BotList | null; error: string | null }> {
   const argv = pr === null ? ['--json', 'bots'] : ['--json', 'bots', pr]
-  const ran = await rlp($, argv).catch((error: unknown) => ({
-    exitCode: 127,
-    stdout: '',
-    stderr: String(error),
-  }))
-  if (ran.exitCode === 0) {
-    return { list: JSON.parse(ran.stdout) as BotList, ready: null, error: null }
-  }
+  const { value, error } = parsed<BotList>(await run($, argv), [0])
 
-  return { list: null, ready: null, error: failure(ran.stderr, `rlp exited with ${ran.exitCode}`) }
+  return { list: value, error }
 }
 
 // Whether the pull request is ready, as rlp ready tells: it exits with 1
-// when it is not, and prints it all the same.
-async function readReady($: EngineInterface, pr: string): Promise<Readiness | null> {
-  const ran = await rlp($, ['--json', 'ready', pr]).catch(() => null)
-  if (ran === null || (ran.exitCode !== 0 && ran.exitCode !== 1)) return null
-  try {
-    return JSON.parse(ran.stdout) as Readiness
-  } catch {
-    return null
-  }
+// when it is not, and prints it all the same. Unless `live`, it shows what
+// a watch read at most MAX_AGE_S ago.
+async function readReady(
+  $: EngineInterface,
+  pr: string,
+  live: boolean,
+): Promise<{ value: Readiness | null; error: string | null }> {
+  const argv = ['--json', 'ready', pr, ...(live ? [] : ['--max-age', String(MAX_AGE_S)])]
+
+  return parsed<Readiness>(await run($, argv), [0, 1])
 }
 
-export async function readPr($: EngineInterface, pr: string): Promise<Read> {
-  const [entry, ready] = await Promise.all([readBots($, pr), readReady($, pr)])
+/** What a refresh reads: the readiness live, and the bots too. */
+export type Want = { live: boolean; bots: boolean }
 
-  return { pr, closed: ready?.closed === true, entry: { ...entry, ready } }
+export async function readPr($: EngineInterface, pr: string, want: Want): Promise<Read> {
+  const [ready, bots] = await Promise.all([
+    readReady($, pr, want.live),
+    want.bots ? readBots($, pr) : null,
+  ])
+
+  return {
+    pr,
+    closed: ready.value?.closed === true,
+    ready: ready.value,
+    error: ready.error,
+    bots,
+  }
 }

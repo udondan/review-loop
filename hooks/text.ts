@@ -1,4 +1,4 @@
-import type { Bot, BotList, Entry, Readiness, Review } from '../types'
+import type { Bot, BotList, Entry, Readiness, ReadyBot } from '../types'
 
 /** A run of text and its color, a theme key. */
 export type Part = { text: string; color?: 'success' | 'warning' | 'error' | 'subtle' }
@@ -29,24 +29,20 @@ const MARK: Record<string, string> = {
 // How a bot stands for the head: green when it is done without open
 // findings, yellow while it works, red when it has open findings or can't
 // review.
-function tone(review: Review | undefined): Tone {
-  if (review === undefined) return 'warning'
-  if (review.state === 'findings') return review.findings.open > 0 ? 'error' : 'success'
+function tone(state: string, open: number): Tone {
+  if (state === 'findings') return open > 0 ? 'error' : 'success'
 
-  return TONE[review.state]
+  return TONE[state]
 }
 
 // A bot in the band: its state for the head, and its open findings.
-export function brief(bot: Bot): Part {
-  const review = bot.review
-  if (review === undefined) return { text: `${bot.bot} …`, color: 'warning' }
-  const mark = MARK[review.state]
-  const open = review.findings.open > 0 ? ` ${review.findings.open} open` : ''
+export function brief(bot: ReadyBot, open: number): Part {
+  const mark = MARK[bot.state]
+  const count = open > 0 ? ` ${open} open` : ''
+  const text = `${bot.bot} ${mark === undefined ? '' : `${mark} `}${bot.state}${count}`
+  if (bot.waived) return { text: `${text} (waived)`, color: 'subtle' }
 
-  return {
-    text: `${bot.bot} ${mark === undefined ? '' : `${mark} `}${review.state}${open}`,
-    color: tone(review),
-  }
+  return { text, color: tone(bot.state, open) }
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -71,23 +67,16 @@ export function status(ready: Readiness): Part[] {
   return parts
 }
 
-// The bots that count for a pull request: those on, and those that take
-// part while none are chosen.
-export function counted(list: BotList): Bot[] {
-  return list.bots.filter(
-    bot => bot.active === 'on' || (bot.active === 'auto' && bot.review !== undefined),
-  )
-}
-
 // The line of a pull request in the band, after its name: its state, then
-// the bots that count for it.
+// the bots it waits for.
 export function line(entry: Entry | undefined): Part[] {
-  if (entry === undefined || (entry.list === null && entry.error === null)) return [{ text: '…' }]
-  if (entry.list === null) return [{ text: entry.error ?? '', color: 'error' }]
-  const head = entry.ready === null ? [] : status(entry.ready)
-  const bots = counted(entry.list)
+  if (entry === undefined || (entry.ready === null && entry.error === null)) return [{ text: '…' }]
+  if (entry.ready === null) return [{ text: entry.error ?? '', color: 'error' }]
+  const { ready } = entry
+  const open = (bot: string) => ready.open_threads.filter(thread => thread.bot === bot).length
+  const bots = ready.bots.map(bot => brief(bot, open(bot.bot)))
 
-  return [...head, ...(bots.length > 0 ? bots.map(brief) : [{ text: 'no active bot', color: 'subtle' as const }])]
+  return [...status(ready), ...(bots.length > 0 ? bots : [{ text: 'no active bot', color: 'subtle' as const }])]
 }
 
 // The color of a pull request's name: green when ready, red when something
@@ -116,7 +105,7 @@ export function row(bot: Bot): Part[] {
   const parts: Part[] = [{ text: `${mark} ${bot.bot}`, color: off ? 'subtle' : undefined }]
   const review = bot.review
   if (review === undefined) return parts
-  parts.push({ text: review.state, color: off ? 'subtle' : tone(review) })
+  parts.push({ text: review.state, color: off ? 'subtle' : tone(review.state, review.findings.open) })
   const { rounds, findings } = review
   const counts = ROUND.filter(([key]) => rounds[key] > 0).map(([key, name]) => `${rounds[key]} ${name}`)
   const total = ROUND.reduce((sum, [key]) => sum + rounds[key], 0)
