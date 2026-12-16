@@ -18,7 +18,8 @@ export function paneShows(v: View): string | null {
 export type Read = { pr: string; closed: boolean; entry: Entry }
 
 // The view after a refresh: merged and closed pull requests leave it, and
-// one rlp can't read keeps the bots it read before. A pull request named
+// one rlp can't read keeps the bots it read before, but not whether it was
+// ready. A pull request named
 // while the refresh ran keeps its entry.
 export function merged(
   old: View,
@@ -38,7 +39,8 @@ export function merged(
       const before = old.entries[pr]
       entries[pr] = {
         list: entry.list ?? before?.list ?? null,
-        ready: entry.ready ?? before?.ready ?? null,
+        // An old readiness would claim a state the head may no longer have.
+        ready: entry.ready,
         error: entry.error,
       }
     }

@@ -447,3 +447,20 @@ test('the state of a pull request and its bots has a color', async () => {
   expect(prTone({ list, ready: { ...ready, conflict: true }, error: null })).toBe('error')
   expect(prTone({ list, ready, error: null })).toBe('warning')
 })
+
+test('a readiness rlp can no longer read is not shown', async ($, on) => {
+  const runs: string[][] = []
+  let fail = false
+  engine(on, runs, 0, {
+    ready: { ...READY, ready: true, checks: [] },
+    answer: argv => (fail && argv[2] === 'ready' ? { exitCode: 2, stdout: '', stderr: 'rlp: timeout\n' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: '✓ ready' })).toBeDefined()
+  fail = true
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  expect(await band.find({ type: 'Text', text: '✓ ready' })).toBeUndefined()
+  await band.unmount()
+})
