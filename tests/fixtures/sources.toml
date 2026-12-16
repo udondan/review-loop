@@ -240,13 +240,13 @@ results = { "6346171831" = "findings", "6346181066" = "findings", "6346220972" =
 pr = "udondan/review-loop#49"
 bots = ["coderabbit", "codex", "sourcery"]
 purpose = "the summary comment and the check when the review limit is reached"
-results = { "152379686231" = "quota", "7727305731" = "quota", "7727309150" = "quota", "7727353503" = "clean", "7728575352" = "quota" }
+results = { "152379654627" = "quota", "152379686231" = "quota", "7727305731" = "quota", "7727309150" = "quota", "7727353503" = "clean", "7728575352" = "quota" }
 
 [[pr]]
 pr = "udondan/review-loop#52"
 bots = ["codex", "coderabbit", "greptile", "sourcery"]
 purpose = "the summary of a security review, which is no finding"
-results = { "152782147697" = "quota", "152782331108" = "clean", "7728962367" = "clean", "7728970701" = "quota", "7729000093" = "clean", "7745051405" = "clean" }
+results = { "152782147697" = "quota", "152782318167" = "quota", "152782331108" = "clean", "7728962367" = "clean", "7728970701" = "quota", "7729000093" = "clean", "7745051405" = "clean" }
 
 [[pr]]
 pr = "xberg-io/xberg#4411"
@@ -267,4 +267,4 @@ pr = "udondan/review-loop#63"
 bots = ["coderabbit", "codex", "greptile", "sourcery"]
 purpose = "a review skipped because the organization has run out of review credits"
 parts = { "6360788432" = 2 }
-results = { "153175211213" = "quota", "6360788432" = "findings", "6365068526" = "findings", "7750500425" = "quota", "7750500736" = "quota", "7750503764" = "quota" }
+results = { "153175180860" = "quota", "153175211213" = "quota", "6360788432" = "findings", "6365068526" = "findings", "7750500425" = "quota", "7750500736" = "quota", "7750503764" = "quota" }

@@ -42,6 +42,13 @@ in = "issue_comments"
 when = { body_regex = "(?i)^Sorry @[^,]+, Sourcery didn't review this pull request\\. [^\\n]*reviewed lines" }
 state = "quota"
 
+# The review limit of the account is reached for now: the check of the
+# review was skipped.
+[[outcome]]
+in = "checks"
+when = { body_regex = "^Sourcery review\n[^\n]*\nSourcery has reached its review limit" }
+state = "quota"
+
 # Sourcery reviews up to 300 changed files.
 [[outcome]]
 in = "reviews"
