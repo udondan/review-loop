@@ -411,10 +411,8 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
         } => {
             let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            let requests =
-                app::request::request(&ctx, (bot, max_reviews), (*again, *dry_run)).await?;
-            warn(requests.warning.as_deref());
-            print_asked(&requests.asked, cli.json, out)?;
+            let flags = (*again, *dry_run);
+            request(&ctx, (bot, max_reviews), flags, cli.json, out).await?;
             (pr, None)
         }
         Command::Check { pr, ids, dry_run } => {
@@ -460,6 +458,19 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
         Some(entries) => print(&store.load(pr)?, Some(&entries), cli.json, out),
         None => Ok(()),
     }
+}
+
+/// Runs `rlp request` and prints the bots it asked.
+async fn request(
+    ctx: &Ctx<'_, GitHub>,
+    asks: (&[String], &app::ready::PerBot),
+    flags: (bool, bool),
+    json: bool,
+    out: &mut (dyn Write + Send),
+) -> Result<()> {
+    let requests = app::request::request(ctx, asks, flags).await?;
+    warn(requests.warning.as_deref());
+    print_asked(&requests.asked, json, out)
 }
 
 /// The configuration: the file `file`, or the user configuration, and the

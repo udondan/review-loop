@@ -314,6 +314,17 @@ async fn skips_a_bot_at_its_limit() {
         } })))
         .mount(&server)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("HEAD_REF_FORCE_PUSHED_EVENT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "timelineItems": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [],
+            } } }
+        } })))
+        .mount(&server)
+        .await;
     let setup = setup(&server);
     setup.configure("bots.codex.ready.max_reviews = 2\n");
     let args = [

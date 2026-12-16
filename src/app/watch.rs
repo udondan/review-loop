@@ -106,6 +106,18 @@ pub enum End {
     Paused,
 }
 
+/// What was reported of a bot: ready, waived, progress, passes, the commit
+/// of its result, its reviews of the pull request and their limit.
+type SeenBot = (
+    bool,
+    bool,
+    Progress,
+    u32,
+    Option<String>,
+    Option<u32>,
+    Option<u32>,
+);
+
 /// What a watch reported so far, so [`resume`] reports only what changed
 /// since.
 #[derive(Debug, Default)]
@@ -122,7 +134,7 @@ pub struct Seen {
     /// The bots asked for a review of the head, with how many reviews of
     /// the head they had then come to a result, and when.
     requested: BTreeMap<String, (u32, Instant)>,
-    bots: BTreeMap<String, (bool, bool, Progress, u32, Option<String>)>,
+    bots: BTreeMap<String, SeenBot>,
     threads: BTreeSet<u64>,
     /// Whether the pull request conflicts with its base.
     conflict: bool,
@@ -252,6 +264,8 @@ async fn poll<F: Forge, L: LlmBackend>(
             bot.state,
             bot.passes,
             bot.commit.clone(),
+            bot.reviews,
+            bot.max_reviews,
         );
         if seen.bots.insert(bot.bot.clone(), now.clone()) != Some(now) {
             emit(&Event::Bot(bot))?;

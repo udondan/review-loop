@@ -223,7 +223,7 @@ fn verdict(readiness: &Readiness, number: u64, twins: &[OpenPull]) -> (CheckStat
     let declined: Vec<&str> = readiness
         .bots
         .iter()
-        .filter(|b| !b.waived && b.state == Progress::Done(State::Declined))
+        .filter(|b| !b.waived && !b.ready && b.state == Progress::Done(State::Declined))
         .map(|b| b.bot.as_str())
         .collect();
     // The status is the twin's as well, so it says nothing about either.

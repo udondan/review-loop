@@ -389,12 +389,9 @@ impl Server {
     async fn rlp_request(&self, Parameters(query): Parameters<RequestQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
             let limits = streaks(&query.max_reviews);
-            let requests = app::request::request(
-                ctx,
-                (&query.bots, &limits),
-                (query.again, query.dry_run),
-            )
-            .await?;
+            let requests =
+                app::request::request(ctx, (&query.bots, &limits), (query.again, query.dry_run))
+                    .await?;
             Ok(Warned {
                 value: serde_json::json!({ "asked": requests.asked }),
                 warning: requests.warning,

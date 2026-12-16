@@ -423,3 +423,51 @@ async fn compares_with_a_branch_anew() {
         .count();
     assert_eq!(compares, 2);
 }
+
+/// A review of a head that a force push replaced counts toward
+/// `max_reviews`, even if that head changed something else.
+#[tokio::test]
+async fn reviews_of_replaced_heads_count_toward_the_limit() {
+    let server = serve(Pull {
+        old: compared(&patch(4, "resolved")),
+        compares: 2,
+        ..Pull::default()
+    })
+    .await;
+    let empty = json!({ "check_runs": [], "statuses": [] });
+    for name in [
+        format!("commits/{OTHER}/check-runs"),
+        format!("commits/{OTHER}/status"),
+    ] {
+        get(&name)
+            .and(query_param("page", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(empty.clone()))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("checkSuites"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "commits": { "nodes": [] } } }
+        } })))
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let text = setup
+        .run(&[
+            "--json",
+            "ready",
+            "octo/repo#7",
+            "--bot",
+            "claude",
+            "--max-reviews",
+            "claude=1",
+        ])
+        .await
+        .unwrap();
+    let readiness: Value = serde_json::from_str(&text).unwrap();
+    let claude = &readiness["bots"][0];
+    assert_eq!(claude["reviews"], 1, "{text}");
+    assert_eq!(claude["ready"], true, "{text}");
+}

@@ -584,8 +584,20 @@ fn earlier_reviews() -> Value {
     json!([codex(40, "aaa1111"), codex(41, "bbb2222")])
 }
 
-/// Serves the checks of the commits of the pull request: none.
+/// Serves the checks of the commits of the pull request and the heads force
+/// pushes replaced: none.
 async fn serve_commit_checks(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("HEAD_REF_FORCE_PUSHED_EVENT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "timelineItems": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [],
+            } } }
+        } })))
+        .mount(server)
+        .await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("checkSuites"))

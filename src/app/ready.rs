@@ -1,7 +1,7 @@
 //! Whether a pull request is ready to merge: every required bot is done with
 //! its head, no review thread is open, every check passed and it is open.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -132,17 +132,23 @@ pub(super) fn max_reviews(spec: &BotSpec, overrides: &[(String, u32)], name: &st
 }
 
 /// How many reviews of the pull request came to `clean` or `findings` for
-/// each bot, one per commit, by name. Only a token that may read the checks
-/// of the head reads those of the other commits.
+/// each bot, one per commit, by name, the heads a force push replaced
+/// included. Only a token that may read the checks of the head reads those
+/// of the other commits.
 pub(super) async fn reviews<F: Forge>(
     ctx: &Ctx<'_, F>,
     snapshot: &Snapshot,
 ) -> Result<BTreeMap<String, u32>> {
-    let earlier = if snapshot.checks.is_ok() {
-        ctx.forge.commit_checks(ctx.pr).await?
-    } else {
-        Vec::new()
-    };
+    let mut earlier = Vec::new();
+    if snapshot.checks.is_ok() {
+        earlier = ctx.forge.commit_checks(ctx.pr).await?;
+        // A head that a force push replaced is no longer a commit of the
+        // pull request, but its reviews count all the same.
+        let heads: BTreeSet<String> = ctx.forge.earlier_heads(ctx.pr).await?.into_iter().collect();
+        for head in heads {
+            earlier.extend(ctx.forge.checks(ctx.pr, &head).await?);
+        }
+    }
     Ok(rounds(&ctx.config.bots, snapshot, &earlier)
         .into_iter()
         .map(|(bot, rounds)| (bot, rounds.passed()))
