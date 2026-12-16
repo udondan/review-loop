@@ -257,9 +257,28 @@ async fn stops_when_closed() {
     };
     serve(&server, pull).await;
     let setup = Setup::new(&server.uri());
+    let pr: PrRef = "octo/repo#7".parse().unwrap();
+    setup
+        .store()
+        .save(&pr, "ready", &json!({ "ready": true }))
+        .unwrap();
     let (result, text) = setup.run_out(&["watch", "octo/repo#7"]).await;
     assert!(result.unwrap_err().is::<NotReady>());
     assert_eq!(text, "CLOSED\n");
+    // What it kept while the pull request was open is gone.
+    let hour = std::time::Duration::from_secs(3600);
+    assert_eq!(setup.store().saved::<Value>(&pr, "ready", hour), None);
+
+    // A directory where the file belongs can't be removed.
+    let setup = Setup::new(&server.uri());
+    let file = setup
+        .dir
+        .path()
+        .join("store/github/octo__repo__7.ready.json/x");
+    std::fs::create_dir_all(file).unwrap();
+    let (_, text) = setup.run_out(&["watch", "octo/repo#7"]).await;
+    assert!(text.starts_with("WARNING can't remove"), "{text}");
+    assert!(text.ends_with("CLOSED\n"), "{text}");
 }
 
 /// A thread a person opened keeps the pull request from getting ready; the

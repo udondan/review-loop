@@ -218,6 +218,9 @@ async fn poll<F: Forge, L: LlmBackend>(
 ) -> Result<Option<End>> {
     let pull = ctx.forge.pull(ctx.pr).await?;
     if !pull.open {
+        // A readiness kept before would still claim it open.
+        ready::forget(ctx, !options.dry_run)
+            .map_or(Ok(()), |message| emit(&Event::Warning { message }))?;
         emit(&Event::Closed)?;
         return Ok(Some(End::Closed));
     }

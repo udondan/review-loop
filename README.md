@@ -214,8 +214,8 @@ per pull request. `ready --max-age <seconds>` shows that instead of asking
 GitHub, as long as it is at most that old: a status line or an editor can
 show the pull request every few seconds while a `watch` polls it, without
 asking GitHub twice. It is what `ready` or `watch` waited for then, whatever
-`--bot`, `--clean-streak` and `--waive` say now. `watch --dry-run` keeps
-nothing.
+`--bot`, `--clean-streak` and `--waive` say now. When `watch` sees the pull
+request closed, it removes the file. `watch --dry-run` keeps nothing.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive

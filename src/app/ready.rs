@@ -75,6 +75,16 @@ pub fn keep<F>(ctx: &Ctx<'_, F>, readiness: &Readiness, keep: bool) -> Option<St
     kept.err().map(|err| format!("{err:#}"))
 }
 
+/// Removes the readiness [`keep`] kept, if `forget`; says why it could not.
+pub fn forget<F>(ctx: &Ctx<'_, F>, forget: bool) -> Option<String> {
+    let forgotten = if forget {
+        ctx.store.forget(ctx.pr, SAVED)
+    } else {
+        Ok(())
+    };
+    forgotten.err().map(|err| format!("{err:#}"))
+}
+
 /// The readiness of `pr` kept at most `max_age` seconds ago, if any.
 pub fn saved(store: &Store, pr: &PrRef, max_age: Option<u64>) -> Option<Readiness> {
     store.saved(pr, SAVED, Duration::from_secs(max_age?))

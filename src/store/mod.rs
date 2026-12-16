@@ -189,6 +189,17 @@ impl Store {
         write().with_context(|| format!("can't write {}", path.display()))
     }
 
+    /// Removes the value `name` of `pr`, if there is one.
+    pub fn forget(&self, pr: &PrRef, name: &str) -> Result<()> {
+        let path = self.saved_path(pr, name);
+        match fs::remove_file(&path) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                Err(err).with_context(|| format!("can't remove {}", path.display()))
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// The value `name` of `pr`, if one was saved within `max_age`. A file
     /// that can't be read counts as none: the value is read anew.
     pub fn saved<T: DeserializeOwned>(
@@ -280,6 +291,14 @@ mod tests {
         fs::write(dir.path().join("file"), "").unwrap();
         let err = blocked.save(&pr(), "ready", &1_u32).unwrap_err();
         assert!(err.to_string().starts_with("can't write"), "{err}");
+
+        // Forgotten, it is none; forgetting none is fine.
+        store.forget(&pr(), "ready").unwrap();
+        assert_eq!(store.saved::<u32>(&pr(), "ready", hour), None);
+        store.forget(&pr(), "ready").unwrap();
+        fs::create_dir_all(&file).unwrap();
+        let err = store.forget(&pr(), "ready").unwrap_err();
+        assert!(err.to_string().starts_with("can't remove"), "{err}");
     }
     #[tokio::test]
     async fn one_command_at_a_time_holds_the_lock() {
