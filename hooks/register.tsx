@@ -131,21 +131,30 @@ async function select($: EngineInterface, pr: string): Promise<void> {
   void refresh($)
 }
 
-export const register: Register = on => {
-  // Whether anybody looks at the session; set by session.start.
-  let interactive = false
+// Asks GitHub only while a surface draws the session: a terminal, VS Code,
+// the desktop or mobile app. A run nobody looks at, such as claude -p, has
+// none and asks nothing. The SDK, as VS Code uses it, starts a session that
+// is not interactive and attaches its surface later, so this is asked each
+// time and not once at the start.
+async function look($: EngineInterface): Promise<void> {
+  if ((await $.session.surfaces()).length > 0) await refresh($)
+}
 
+export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
       description: 'Show the review bots of rlp and switch them on or off',
     })
-    // A session nobody looks at, such as claude -p, asks GitHub nothing.
-    interactive = e.isInteractive
-    if (interactive) {
-      $.clock.every(EVERY_MS, () => refresh($))
-      void refresh($)
-    }
+    $.clock.every(EVERY_MS, () => look($))
+    void look($)
+
+    return next(e)
+  })
+
+  // A surface that joins later, such as VS Code, sees the state at once.
+  on('session.attach', async ($, e, next) => {
+    void look($)
 
     return next(e)
   })
@@ -160,7 +169,6 @@ export const register: Register = on => {
   // changed what it shows. The pull request is taken before the call runs,
   // so a long one such as rlp watch shows it while it runs.
   on('tool.call', async ($, e, next) => {
-    if (!interactive) return next(e)
     const named = toolPr(e as { tool: string; command?: unknown; pr?: unknown })
     if (named !== undefined && named !== null) {
       const pr = named
@@ -169,11 +177,11 @@ export const register: Register = on => {
         named: old.named.includes(pr) ? old.named : [...old.named, pr],
         selected: pr,
       }))
-      void refresh($)
+      void look($)
     }
     const ran = await next(e)
     // The call's result does not wait for GitHub.
-    if (named !== undefined) void refresh($)
+    if (named !== undefined) void look($)
 
     return ran
   })
