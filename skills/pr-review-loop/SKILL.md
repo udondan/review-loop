@@ -32,7 +32,8 @@ after each change; call it again until `end` is `ready`, `declined` or
    next poll. While no bot is chosen, `rlp` waits for the bots that already
    took part or are configured as required, so on a fresh pull request it
    asks only the latter. Pass `--bot` only if the user names bots for this
-   pull request: it replaces the active ones.
+   pull request: it replaces the active ones, so add the bots configured
+   with `ready.required = true`.
 
    It follows the pull request across pushes, asks the bots for a review of
    each new head, answers repeated findings on its own and prints one line
@@ -99,7 +100,8 @@ the reason with `--reason`.
   is ready, and only the head it checked. It prints `MERGED` and exits with 0,
   or `NOT_MERGED` with the reason and exits with 1. `--dry-run` checks only the readiness and the method; GitHub may still
   refuse the merge.
-- `rlp ready owner/repo#123` tells without merging. It
+- `rlp ready owner/repo#123` (with the same `--bot` as the watch, if it
+  has one) tells without merging. It
   prints `READY` and exits with 0 only if the pull request is open, every
   required bot is done with the head, no review thread is open, every check
   passed, there is no conflict with the base branch and it is not behind a

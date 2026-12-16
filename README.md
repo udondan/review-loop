@@ -557,7 +557,7 @@ on, its state, how many of its reviews passed, how many are pending and how
 many findings it raised. A press on a bot switches it on or off with
 `rlp bots on` or `rlp bots off`, and a running `rlp watch` follows at its
 next poll. The pane takes the pull request from the last call of `rlp` in the
-session, or else from `gh pr view` in its folder, and refreshes every minute
+session that named one, or else from `gh pr view` in its folder, and refreshes every minute
 and after every call of `rlp`. `/review-bots` opens it again. It needs `rlp`
 on the `PATH`.
 

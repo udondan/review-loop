@@ -104,14 +104,16 @@ async function refresh($: EngineInterface): Promise<void> {
 
 // Runs a switch; its failure stays shown until a switch succeeds.
 async function write($: EngineInterface, argv: string[], done: string): Promise<void> {
-  const ran = await rlp($, ['bots', ...argv])
-  if (ran.exitCode === 0) {
-    $.ui.toast(done)
-    await update($, view, old => ({ ...old, failed: null }))
-  } else {
-    const failed = failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
-    await update($, view, old => ({ ...old, failed }))
+  let failed: string | null
+  try {
+    const ran = await rlp($, ['bots', ...argv])
+    failed = ran.exitCode === 0 ? null : failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
+  } catch (error) {
+    // rlp did not start or ran out of time.
+    failed = error instanceof Error ? error.message : String(error)
   }
+  if (failed === null) $.ui.toast(done)
+  await update($, view, old => ({ ...old, failed }))
   await refresh($)
 }
 

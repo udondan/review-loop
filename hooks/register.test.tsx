@@ -46,7 +46,7 @@ function engine(
   {
     list = LIST as object,
     checkout = ['7'],
-    answer = (_: readonly string[]): Answer | null => null,
+    answer = (_: readonly string[]): Answer | { deny: string } | null => null,
     ran = Promise.resolve(),
   } = {},
 ) {
@@ -74,7 +74,7 @@ function engine(
       }
     }
     const answered = answer(e.argv)
-    if (answered !== null) return { value: answered }
+    if (answered !== null) return 'deny' in answered ? answered : { value: answered }
 
     return { value: { exitCode: 0, stdout: JSON.stringify(list), stderr: '' } }
   })
@@ -267,5 +267,17 @@ test('a running rlp call already shows its pull request', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /owner\/repo#9/ }))?.text).toBe('owner/repo#9')
   done()
   await call
+  await ui.unmount()
+})
+
+test('a switch whose rlp does not start shows why', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    answer: argv => (argv[2] === 'off' ? { deny: 'rlp timed out' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'codex' })
+  expect((await ui.find({ type: 'Text', text: /timed out/ }))?.text).toContain('rlp timed out')
   await ui.unmount()
 })
