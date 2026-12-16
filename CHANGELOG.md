@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.1.3](https://github.com/udondan/review-loop/compare/v0.1.2...v0.1.3) (2026-12-16)
+
+
+### Features
+
+* ask a bot again for the same head with rlp request --again ([#62](https://github.com/udondan/review-loop/issues/62)) ([d39e846](https://github.com/udondan/review-loop/commit/d39e84625716547a55f0a46afbd5a65ec43600ae))
+* ask the bots for a review from the gate ([#47](https://github.com/udondan/review-loop/issues/47)) ([873309e](https://github.com/udondan/review-loop/commit/873309eb75b21e0674674d7d77ee1a5d17d381e5))
+* choose the active bots globally or per repository ([#51](https://github.com/udondan/review-loop/issues/51)) ([8a33e65](https://github.com/udondan/review-loop/commit/8a33e651d64d4712d97a3fe0cd27dca4d8d973f3))
+* recognize reviews of the Claude Code GitHub Action ([#69](https://github.com/udondan/review-loop/issues/69)) ([21887e2](https://github.com/udondan/review-loop/commit/21887e273df5d01a1ec6ff13eaf5610378045b58))
+* show how each bot reviewed a pull request in rlp bots ([#57](https://github.com/udondan/review-loop/issues/57)) ([eeb6a92](https://github.com/udondan/review-loop/commit/eeb6a921d2f3bf238d90e757840edc64610fb193))
+* show when a bot is reviewing the head ([#59](https://github.com/udondan/review-loop/issues/59)) ([e092df8](https://github.com/udondan/review-loop/commit/e092df8e450ffb9f7cef35c8d164b98820a007d7))
+
+
+### Bug Fixes
+
+* ask a bot again that got no result after request.retry_secs ([#55](https://github.com/udondan/review-loop/issues/55)) ([fee5ff0](https://github.com/udondan/review-loop/commit/fee5ff01a2edab6e5f1026dd18230ce1650a41e6))
+* ask a bot again while its clean streak lacks reviews ([#49](https://github.com/udondan/review-loop/issues/49)) ([b5ce2e5](https://github.com/udondan/review-loop/commit/b5ce2e57131845f0343586d1f11f46d15cb54d47))
+* report a pull request that is behind a base that wants it up to date ([#56](https://github.com/udondan/review-loop/issues/56)) ([c7ea754](https://github.com/udondan/review-loop/commit/c7ea754b167ee7eaa122737bdeb3154f7ff58338))
+* show Greptile as reviewing while its check runs ([#60](https://github.com/udondan/review-loop/issues/60)) ([3816980](https://github.com/udondan/review-loop/commit/3816980f14ab72cb18be0917b1942b4790f04e1a))
+* treat the reply of Sourcery that too few reviewed lines are left as a quota ([#50](https://github.com/udondan/review-loop/issues/50)) ([16f2c1a](https://github.com/udondan/review-loop/commit/16f2c1a2ad338e5ac58fec9307f9003fe5d4b61d))
+* treat the summary comment of CodeRabbit that the review limit is reached as a quota ([#52](https://github.com/udondan/review-loop/issues/52)) ([b3c7beb](https://github.com/udondan/review-loop/commit/b3c7beb2b1e2889ddd4630ee94e239d18a438d59))
+* treat the summary of a Greptile security review as no finding ([#54](https://github.com/udondan/review-loop/issues/54)) ([50cbb81](https://github.com/udondan/review-loop/commit/50cbb8104c86e4c9ed564845b932c367dd72a37d))
+
 ## [0.1.2](https://github.com/udondan/review-loop/compare/v0.1.1...v0.1.2) (2026-12-14)
 
 
