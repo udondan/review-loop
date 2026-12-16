@@ -127,31 +127,42 @@ pub(super) fn max_reviews(spec: &BotSpec, overrides: &[(String, u32)], name: &st
         .rfind(|(bot, _)| bot == name)
         .map(|(_, n)| *n)
         .or(spec.ready.max_reviews)
-        // A bot that may not review at all is waived instead.
-        .map(|n| n.max(1))
 }
 
 /// How many reviews of the pull request came to `clean` or `findings` for
 /// each bot, one per commit, by name, the heads a force push replaced
 /// included. Only a token that may read the checks of the head reads those
-/// of the other commits.
+/// of the other commits. The heads a force push replaced are read only until
+/// every bot of `limits` has as many reviews as its limit.
 pub(super) async fn reviews<F: Forge>(
     ctx: &Ctx<'_, F>,
     snapshot: &Snapshot,
+    limits: &BTreeMap<&str, u32>,
 ) -> Result<BTreeMap<String, u32>> {
-    let earlier = earlier_checks(ctx, snapshot).await?;
-    Ok(rounds(&ctx.config.bots, snapshot, &earlier)
-        .into_iter()
-        .map(|(bot, rounds)| (bot, rounds.passed()))
-        .collect())
+    let count = |earlier: &[Check]| -> BTreeMap<String, u32> {
+        rounds(&ctx.config.bots, snapshot, earlier)
+            .into_iter()
+            .map(|(bot, rounds)| (bot, rounds.passed()))
+            .collect()
+    };
+    let enough = |earlier: &[Check]| {
+        let reviews = count(earlier);
+        limits
+            .iter()
+            .all(|(bot, max)| reviews.get(*bot).copied().unwrap_or(0) >= *max)
+    };
+    let earlier = earlier_checks(ctx, snapshot, enough).await?;
+    Ok(count(&earlier))
 }
 
 /// The checks of the other commits of the pull request and of the heads
 /// force pushes replaced. Only a token that may read the checks of the head
-/// reads them; the warning of the status says so.
+/// reads them; the warning of the status says so. Reading the replaced heads
+/// stops once the checks read are `enough`.
 pub(super) async fn earlier_checks<F: Forge>(
     ctx: &Ctx<'_, F>,
     snapshot: &Snapshot,
+    enough: impl Fn(&[Check]) -> bool,
 ) -> Result<Vec<Check>> {
     let mut earlier = Vec::new();
     if snapshot.checks.is_ok() {
@@ -161,6 +172,9 @@ pub(super) async fn earlier_checks<F: Forge>(
         // pull request, but its reviews count all the same.
         let heads: BTreeSet<String> = ctx.forge.earlier_heads(ctx.pr).await?.into_iter().collect();
         for head in heads {
+            if enough(&earlier) {
+                break;
+            }
             // A head that GitHub no longer has counts no review: at worst the
             // bot gets one more.
             if let Ok(mut checks) = ctx.forge.checks(ctx.pr, &head).await {
@@ -256,7 +270,7 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let reviews = if limits.is_empty() {
         BTreeMap::new()
     } else {
-        reviews(ctx, &snapshot).await?
+        reviews(ctx, &snapshot, &limits).await?
     };
 
     let bots: Vec<BotReady> = required

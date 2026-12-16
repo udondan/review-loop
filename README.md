@@ -235,7 +235,8 @@ one per commit it came to `clean` or `findings` for; `--max-reviews
 --request` no longer ask it, and `ready` no longer waits for its review of
 the head: the pull request is ready for it when none of its review threads
 is open and it isn't reviewing the head right then. Its line then ends with
-`max_reviews <reviews>/<max>`.
+`max_reviews <reviews>/<max>`. The limit is at least 1; to leave a bot out,
+switch it off with `rlp bots off`.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive
@@ -837,8 +838,8 @@ comment = "@my-reviewer review"
 
 # When `ready` waits for the bot. required: true or false; default: see
 # above. clean_streak: how many results for the head it needs (default 1).
-# max_reviews: how many reviews of the pull request it gets at most
-# (default: no limit).
+# max_reviews: how many reviews of the pull request it gets at most, at
+# least 1 (default: no limit).
 # on_declined: block (default) keeps the pull request from being ready when
 # the bot declined the head; skip leaves the bot out then. same_changes: a
 # result for an earlier commit that changes the same counts for the head

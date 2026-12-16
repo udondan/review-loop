@@ -483,3 +483,48 @@ async fn replaced_heads_count(gone: bool) {
     assert_eq!(claude["reviews"], 1, "{text}");
     assert_eq!(claude["ready"], true, "{text}");
 }
+
+/// Once every bot has as many reviews as its `max_reviews`, the checks of the
+/// heads that force pushes replaced are not read.
+#[tokio::test]
+async fn reads_no_replaced_heads_past_the_limit() {
+    let server = serve(Pull::default()).await;
+    get(&format!("commits/{HEAD}/check-runs"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(claude_check()))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("checkSuites"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "commits": { "nodes": [] } } }
+        } })))
+        .mount(&server)
+        .await;
+    for head in [OTHER] {
+        get(&format!("commits/{head}/check-runs"))
+            .respond_with(ResponseTemplate::new(500))
+            .with_priority(1)
+            .expect(0)
+            .mount(&server)
+            .await;
+    }
+    let setup = Setup::new(&server.uri());
+    let text = setup
+        .run(&[
+            "--json",
+            "ready",
+            "octo/repo#7",
+            "--bot",
+            "claude",
+            "--max-reviews",
+            "claude=1",
+        ])
+        .await
+        .unwrap();
+    let readiness: Value = serde_json::from_str(&text).unwrap();
+    // The head and the replaced head it changes the same as.
+    assert_eq!(readiness["bots"][0]["reviews"], 2, "{text}");
+}

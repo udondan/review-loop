@@ -1,6 +1,7 @@
 //! Command line parsing and output.
 
 pub(crate) mod bots;
+mod counts;
 pub(crate) mod gate;
 pub(crate) mod merge;
 mod offline;
@@ -29,6 +30,7 @@ use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
 pub use bots::{BotsArgs, BotsCommand};
+use counts::{limit, streak};
 pub use gate::GateArgs;
 pub use merge::{MergeArgs, NotMerged};
 pub use rule::RuleCommand;
@@ -161,7 +163,7 @@ pub enum Command {
         again: bool,
         /// How many reviews of the pull request a bot gets at most, as
         /// bot=n. Repeatable.
-        #[arg(long, value_parser = streak)]
+        #[arg(long, value_parser = limit)]
         max_reviews: Vec<(String, u32)>,
         /// Only report what would happen; write nothing.
         #[arg(long)]
@@ -234,7 +236,7 @@ pub struct ReadyArgs {
     pub clean_streak: Vec<(String, u32)>,
     /// How many reviews of the pull request a bot gets at most, as bot=n.
     /// Repeatable.
-    #[arg(long, value_parser = streak)]
+    #[arg(long, value_parser = limit)]
     pub max_reviews: Vec<(String, u32)>,
     /// The bots not to wait for, by name, for example one that declined to
     /// review the pull request.
@@ -270,7 +272,7 @@ pub struct WatchArgs {
     pub clean_streak: Vec<(String, u32)>,
     /// How many reviews of the pull request a bot gets at most, as bot=n.
     /// Repeatable.
-    #[arg(long, value_parser = streak)]
+    #[arg(long, value_parser = limit)]
     pub max_reviews: Vec<(String, u32)>,
     /// The bots not to wait for, by name, for example one that declined to
     /// review the pull request.
@@ -814,15 +816,6 @@ impl std::fmt::Display for NotReady {
 }
 
 impl std::error::Error for NotReady {}
-
-/// Parses `bot=n`.
-fn streak(text: &str) -> Result<(String, u32), String> {
-    let (bot, n) = text
-        .split_once('=')
-        .ok_or_else(|| format!("expected bot=n, got {text:?}"))?;
-    let n = n.parse().map_err(|_| format!("not a count: {n:?}"))?;
-    Ok((bot.to_owned(), n))
-}
 
 /// Prints whether a pull request is ready: its head, a line per required
 /// bot, per open thread and per check that did not pass, `CONFLICT` and

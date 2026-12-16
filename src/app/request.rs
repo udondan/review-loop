@@ -196,7 +196,7 @@ async fn at_limit<'a, F: Forge>(
     limits: &PerBot,
 ) -> Result<BTreeSet<&'a str>> {
     let specs = &ctx.config.bots;
-    let limited: Vec<(&str, u32)> = names
+    let limited: BTreeMap<&str, u32> = names
         .iter()
         .filter_map(|name| {
             Some((
@@ -208,7 +208,7 @@ async fn at_limit<'a, F: Forge>(
     if limited.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let reviews = super::ready::reviews(ctx, snapshot).await?;
+    let reviews = super::ready::reviews(ctx, snapshot, &limited).await?;
     Ok(limited
         .into_iter()
         .filter(|(name, max)| reviews.get(*name).copied().unwrap_or(0) >= *max)

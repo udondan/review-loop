@@ -576,6 +576,12 @@ mod tests {
         );
         let err = Config::load_for_gate(UserFile::Default(None), Some(("main", "["))).unwrap_err();
         assert!(format!("{err:#}").contains("can't parse .github/review-loop.toml of main"));
+        let none = "bots.codex.ready.max_reviews = 0\n";
+        let err = Config::load_for_gate(UserFile::Default(None), Some(("main", none))).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("max_reviews must be at least 1"),
+            "{err:#}"
+        );
     }
 
     #[test]

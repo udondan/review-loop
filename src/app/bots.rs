@@ -70,7 +70,7 @@ pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(&ctx.config.bots, &snapshot);
     // The same reviews `ready` counts toward `max_reviews`.
-    let earlier = super::ready::earlier_checks(ctx, &snapshot).await?;
+    let earlier = super::ready::earlier_checks(ctx, &snapshot, |_| false).await?;
     let mut rounds = rounds::rounds(&ctx.config.bots, &snapshot, &earlier);
     let report = super::report::report(ctx).await?;
     for entry in &mut list.bots {

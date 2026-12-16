@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result, anyhow, bail};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -392,7 +392,7 @@ impl Server {
     )]
     async fn rlp_request(&self, Parameters(query): Parameters<RequestQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
-            let limits = streaks(&query.max_reviews);
+            let limits = limits(&query.max_reviews)?;
             let requests =
                 app::request::request(ctx, (&query.bots, &limits), (query.again, query.dry_run))
                     .await?;
@@ -492,7 +492,7 @@ impl Server {
     )]
     async fn rlp_ready(&self, Parameters(query): Parameters<ReadyQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
-            let counts = (streaks(&query.clean_streak), streaks(&query.max_reviews));
+            let counts = (streaks(&query.clean_streak), limits(&query.max_reviews)?);
             let options = ready_options(&query, &counts);
             app::ready::ready(ctx, &options).await
         })
@@ -512,7 +512,7 @@ impl Server {
         self.with_pr(&query.ready.pr, async |ctx| {
             let counts = (
                 streaks(&query.ready.clean_streak),
-                streaks(&query.ready.max_reviews),
+                limits(&query.ready.max_reviews)?,
             );
             let method = match &query.method {
                 Some(method) => Some(method.parse().map_err(|e: String| anyhow!(e))?),
@@ -544,7 +544,7 @@ impl Server {
         self.with_pr(&query.ready.pr, async |ctx| {
             let counts = (
                 streaks(&query.ready.clean_streak),
-                streaks(&query.ready.max_reviews),
+                limits(&query.ready.max_reviews)?,
             );
             let config = ctx.config;
             let timeout = query
@@ -815,6 +815,14 @@ fn finding_ids(ids: &[String]) -> Result<Vec<FindingId>> {
 
 /// The clean streaks and the limits of the bots.
 type Counts = (Vec<(String, u32)>, Vec<(String, u32)>);
+
+/// The `max_reviews` of each bot, each at least 1.
+fn limits(limits: &BTreeMap<String, u32>) -> Result<Vec<(String, u32)>> {
+    if limits.values().any(|n| *n == 0) {
+        bail!(crate::bots::NO_REVIEWS);
+    }
+    Ok(streaks(limits))
+}
 
 fn streaks(streak: &BTreeMap<String, u32>) -> Vec<(String, u32)> {
     streak.iter().map(|(bot, n)| (bot.clone(), *n)).collect()
