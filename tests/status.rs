@@ -505,6 +505,12 @@ async fn warns_if_the_token_may_not_read_checks() {
         .assert()
         .success()
         .stdout("SKIPPED codex done\n")
+        .stderr(warning.clone());
+    // Its limit counts the reviews it can read.
+    rlp(&["request", "octo/repo#7", "--max-reviews", "codex=1"])
+        .assert()
+        .success()
+        .stdout("SKIPPED codex max_reviews\n")
         .stderr(warning);
     let err = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
     assert!(err.to_string().ends_with(refusal), "{err}");

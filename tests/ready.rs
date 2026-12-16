@@ -338,6 +338,7 @@ async fn rejects_unknown_bots_and_bad_streaks() {
         (["--bot", "nobody"], "unknown bot nobody"),
         (["--bot", "gemini"], "unknown bot gemini"),
         (["--clean-streak", "nobody=2"], "unknown bot nobody"),
+        (["--max-reviews", "nobody=2"], "unknown bot nobody"),
         (["--waive", "nobody"], "unknown bot nobody"),
         (["--clean-streak", "codex"], "expected bot=n, got \"codex\""),
         (["--clean-streak", "codex=x"], "not a count: \"x\""),
@@ -571,4 +572,118 @@ async fn takes_young_parts_from_the_store() {
     let (result, _) = setup.run_out(&args).await;
     let err = result.unwrap_err().to_string();
     assert!(err.contains("--max-age"), "{err}");
+}
+
+/// Codex reviewed two earlier commits and not the head.
+fn earlier_reviews() -> Value {
+    let codex = |id: u64, commit: &str| {
+        json!({ "id": id, "user": { "login": "chatgpt-codex-connector[bot]" },
+                "body": format!("Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `{commit}`"),
+                "html_url": url(id), "created_at": "2026-12-11T11:00:00Z" })
+    };
+    json!([codex(40, "aaa1111"), codex(41, "bbb2222")])
+}
+
+/// Serves the checks of the commits of the pull request and the heads force
+/// pushes replaced: none.
+async fn serve_commit_checks(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("HEAD_REF_FORCE_PUSHED_EVENT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "timelineItems": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [],
+            } } }
+        } })))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("checkSuites"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "commits": { "nodes": [] } } }
+        } })))
+        .mount(server)
+        .await;
+}
+
+/// A bot with as many reviews of the pull request as its `max_reviews` is
+/// not waited for, unless one of its threads is open or it reviews the head.
+#[tokio::test]
+async fn a_bot_at_its_limit_is_not_waited_for() {
+    let server = serve(Pull {
+        comments: earlier_reviews(),
+        ..Pull::default()
+    })
+    .await;
+    serve_commit_checks(&server).await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup
+        .run_out(&[
+            "ready",
+            "octo/repo#7",
+            "--bot",
+            "codex",
+            "--max-reviews",
+            "codex=3",
+        ])
+        .await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(
+        text,
+        format!("HEAD {HEAD}\nBOT codex waiting waiting 0/1 - max_reviews 2/3\nNOT_READY\n")
+    );
+    setup.configure("bots.codex.ready.max_reviews = 2\n");
+    let text = setup
+        .run(&["ready", "octo/repo#7", "--bot", "codex"])
+        .await
+        .unwrap();
+    assert_eq!(
+        text,
+        format!("HEAD {HEAD}\nBOT codex ready waiting 0/1 - max_reviews 2/2\nREADY\n")
+    );
+    let json = setup
+        .run(&["--json", "ready", "octo/repo#7", "--bot", "codex"])
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["bots"][0]["reviews"], 2);
+    assert_eq!(json["bots"][0]["max_reviews"], 2);
+}
+
+/// An open thread of a bot at its limit still blocks.
+#[tokio::test]
+async fn a_bot_at_its_limit_waits_for_its_threads() {
+    let open = json!({ "id": "T50", "isResolved": false, "path": "src/lib.rs",
+        "line": 5, "originalLine": 5, "comments": { "nodes": [{
+            "databaseId": 50, "author": { "login": "chatgpt-codex-connector[bot]" },
+            "body": "finding", "url": url(50), "createdAt": "2026-12-11T11:00:00Z",
+            "originalCommit": { "oid": "bbb2222" },
+        }] } });
+    let server = serve(Pull {
+        comments: earlier_reviews(),
+        threads: json!([open]),
+        ..Pull::default()
+    })
+    .await;
+    serve_commit_checks(&server).await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup
+        .run_out(&[
+            "ready",
+            "octo/repo#7",
+            "--bot",
+            "codex",
+            "--max-reviews",
+            "codex=1",
+        ])
+        .await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(
+        text.starts_with(&format!(
+            "HEAD {HEAD}\nBOT codex waiting waiting 0/1 - max_reviews 2/1\n"
+        )),
+        "{text}"
+    );
 }

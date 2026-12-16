@@ -115,6 +115,17 @@ async fn serve(server: &MockServer, state: &str, threads: &Value) {
         } })))
         .mount(server)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("HEAD_REF_FORCE_PUSHED_EVENT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "timelineItems": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [],
+            } } }
+        } })))
+        .mount(server)
+        .await;
     let codex = json!({ "id": 12, "user": { "login": "chatgpt-codex-connector[bot]" },
         "body": "Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** `abc123d`",
         "html_url": "https://github.com/octo/repo/pull/7#c12",

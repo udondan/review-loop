@@ -124,9 +124,10 @@ pub enum Command {
     },
     /// Ask the bots for a review of the head of a pull request, the way their
     /// configuration says. Bots that review every push by themselves, have as
-    /// many results for the head as their clean streak needs or were asked
-    /// since the head or their latest result are skipped; one asked by
-    /// comment is asked again after `request.retry_secs`.
+    /// many results for the head as their clean streak needs, as many
+    /// reviews of the pull request as their `max_reviews`, or were asked since
+    /// the head or their latest result are skipped; one asked by comment is
+    /// asked again after `request.retry_secs`.
     Request {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
@@ -139,6 +140,10 @@ pub enum Command {
         /// asked by label is not asked again while it has the label.
         #[arg(long)]
         again: bool,
+        /// How many reviews of the pull request a bot gets at most, as
+        /// bot=n. Repeatable.
+        #[arg(long, value_parser = streak)]
+        max_reviews: Vec<(String, u32)>,
         /// Only report what would happen; write nothing.
         #[arg(long)]
         dry_run: bool,
@@ -208,6 +213,10 @@ pub struct ReadyArgs {
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
     #[arg(long, value_parser = streak)]
     pub clean_streak: Vec<(String, u32)>,
+    /// How many reviews of the pull request a bot gets at most, as bot=n.
+    /// Repeatable.
+    #[arg(long, value_parser = streak)]
+    pub max_reviews: Vec<(String, u32)>,
     /// The bots not to wait for, by name, for example one that declined to
     /// review the pull request.
     #[arg(long, value_delimiter = ',')]
@@ -240,6 +249,10 @@ pub struct WatchArgs {
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
     #[arg(long, value_parser = streak)]
     pub clean_streak: Vec<(String, u32)>,
+    /// How many reviews of the pull request a bot gets at most, as bot=n.
+    /// Repeatable.
+    #[arg(long, value_parser = streak)]
+    pub max_reviews: Vec<(String, u32)>,
     /// The bots not to wait for, by name, for example one that declined to
     /// review the pull request.
     #[arg(long, value_delimiter = ',')]
@@ -393,13 +406,13 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             pr,
             bot,
             again,
+            max_reviews,
             dry_run,
         } => {
             let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            let requests = app::request::request(&ctx, bot, (*again, *dry_run)).await?;
-            warn(requests.warning.as_deref());
-            print_asked(&requests.asked, cli.json, out)?;
+            let flags = (*again, *dry_run);
+            request(&ctx, (bot, max_reviews), flags, cli.json, out).await?;
             (pr, None)
         }
         Command::Check { pr, ids, dry_run } => {
@@ -445,6 +458,19 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
         Some(entries) => print(&store.load(pr)?, Some(&entries), cli.json, out),
         None => Ok(()),
     }
+}
+
+/// Runs `rlp request` and prints the bots it asked.
+async fn request(
+    ctx: &Ctx<'_, Kept<GitHub>>,
+    asks: (&[String], &app::ready::PerBot),
+    flags: (bool, bool),
+    json: bool,
+    out: &mut (dyn Write + Send),
+) -> Result<()> {
+    let requests = app::request::request(ctx, asks, flags).await?;
+    warn(requests.warning.as_deref());
+    print_asked(&requests.asked, json, out)
 }
 
 /// The configuration: the file `file`, or the user configuration, and the
@@ -496,6 +522,7 @@ async fn ready(
     let options = app::ready::Options {
         bots: &args.bot,
         clean_streak: &args.clean_streak,
+        max_reviews: &args.max_reviews,
         waive: &args.waive,
         ..Default::default()
     };
@@ -541,6 +568,7 @@ async fn watch(
         ready: app::ready::Options {
             bots: &args.bot,
             clean_streak: &args.clean_streak,
+            max_reviews: &args.max_reviews,
             waive: &args.waive,
             ..Default::default()
         },
@@ -811,8 +839,12 @@ fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Re
 }
 
 fn bot_line(bot: &BotReady) -> String {
+    let limit = match bot.reviews.zip(bot.max_reviews) {
+        Some((reviews, max)) => format!(" max_reviews {reviews}/{max}"),
+        None => String::new(),
+    };
     one_line(&format!(
-        "BOT {} {} {} {}/{} {}",
+        "BOT {} {} {} {}/{} {}{limit}",
         bot.bot,
         match (bot.waived, bot.ready) {
             (true, _) => "waived",

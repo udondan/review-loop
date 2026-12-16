@@ -295,6 +295,18 @@ async fn serve(server: &MockServer, repo: &str, [comments, reviews, threads, com
         } })))
         .mount(server)
         .await;
+    // No force push replaced a head.
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("HEAD_REF_FORCE_PUSHED_EVENT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "timelineItems": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [],
+            } } }
+        } })))
+        .mount(server)
+        .await;
     let check_runs = format!("commits/{HEAD}/check-runs");
     let status = format!("commits/{HEAD}/status");
     for (name, body) in [
@@ -390,7 +402,8 @@ async fn shows_how_each_bot_reviewed_the_pull_request() {
     let setup = Setup::new(&server.uri());
     setup.configure(
         "bots.greptile.enabled = true\nready.bots = [\"codex\", \"greptile\", \"sourcery\"]\n\
-         bots.sourcery.working = [{ in = \"issue_comments\", when = { body_regex = \"under way\" } }]\n",
+         bots.sourcery.working = [{ in = \"issue_comments\", when = { body_regex = \"under way\" } }]\n\
+         bots.codex.ready.max_reviews = 3\n",
     );
     let pr: PrRef = "octo/repo#7".parse().unwrap();
     setup.store().append(&pr, &rejected("31")).unwrap();
@@ -402,7 +415,7 @@ async fn shows_how_each_bot_reviewed_the_pull_request() {
     assert_eq!(
         active,
         [
-            "ON codex clean passed 2/3 pending 0 findings 2 open 1",
+            "ON codex clean passed 2/3 pending 0 findings 2 open 1 max_reviews 3",
             "ON greptile waiting passed 1/1 pending 1 findings 0 open 0",
             "ON sourcery reviewing passed 0/0 pending 1 findings 0 open 0",
         ],
@@ -422,7 +435,7 @@ async fn shows_how_each_bot_reviewed_the_pull_request() {
         json!({ "state": "clean",
                 "rounds": { "clean": 1, "findings": 1, "quota": 1, "error": 0, "declined": 0,
                             "pending": 0 },
-                "findings": { "total": 2, "open": 1 } }),
+                "findings": { "total": 2, "open": 1 }, "max_reviews": 3 }),
     );
 }
 

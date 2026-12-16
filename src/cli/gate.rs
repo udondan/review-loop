@@ -25,6 +25,10 @@ pub struct GateArgs {
     /// How many reviews of the head a bot needs, as bot=n. Repeatable.
     #[arg(long, value_parser = streak)]
     pub clean_streak: Vec<(String, u32)>,
+    /// How many reviews of the pull request a bot gets at most, as bot=n.
+    /// Repeatable.
+    #[arg(long, value_parser = streak)]
+    pub max_reviews: Vec<(String, u32)>,
     /// The bots not to wait for, by name.
     #[arg(long, value_delimiter = ',')]
     pub waive: Vec<String>,
@@ -61,6 +65,7 @@ pub(super) async fn gate(
         ready: app::ready::Options {
             bots: &args.bot,
             clean_streak: &args.clean_streak,
+            max_reviews: &args.max_reviews,
             waive: &args.waive,
             ..Default::default()
         },

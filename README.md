@@ -223,6 +223,15 @@ line or an editor can show the pull request every few seconds while a
 pull request (a reply, a resolved thread, a comment, a label, a merge)
 drops the parts it changed. `merge` always asks GitHub.
 
+A bot that finds something in every push keeps a pull request in the loop.
+`ready.max_reviews` caps how many reviews of the pull request a bot gets,
+one per commit it came to `clean` or `findings` for; `--max-reviews
+<bot>=<n>` overrides it. Once a bot has that many, `request` and `watch
+--request` no longer ask it, and `ready` no longer waits for its review of
+the head: the pull request is ready for it when none of its review threads
+is open and it isn't reviewing the head right then. Its line then ends with
+`max_reviews <reviews>/<max>`.
+
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive
 <bot>` (comma-separated, like `--bot`) and the label `rlp-waive:<bot>` on
@@ -271,7 +280,7 @@ gives up with exit code 2. With `--request` (or `watch.request = true`), it
 asks each bot once for each head, like `request`, and again after each
 result while it has fewer than its `clean_streak` (a bot asked by label
 keeps its label and isn't asked again). It
-takes `--bot`, `--clean-streak` and `--waive` like `ready`. With `--json`, each line is
+takes `--bot`, `--clean-streak`, `--max-reviews` and `--waive` like `ready`. With `--json`, each line is
 a JSON object whose `event` says what it is.
 
 `report` prints `PR <url> open|merged|closed`, with the merge commit of a
@@ -498,7 +507,8 @@ check isn't listed to pick from.
 
 Inputs of the action, all optional:
 
-- `bot`, `waive`, `clean-streak`, `context`, `target-url` and `dry-run`:
+- `bot`, `waive`, `clean-streak`, `max-reviews`, `context`, `target-url`
+  and `dry-run`:
   like the options of `rlp gate`, lists comma-separated. `target-url`
   defaults to the workflow run.
 - `request: true`: ask the required bots that aren't done with the head for
@@ -747,6 +757,8 @@ comment = "@my-reviewer review"
 
 # When `ready` waits for the bot. required: true or false; default: see
 # above. clean_streak: how many results for the head it needs (default 1).
+# max_reviews: how many reviews of the pull request it gets at most
+# (default: no limit).
 # on_declined: block (default) keeps the pull request from being ready when
 # the bot declined the head; skip leaves the bot out then. same_changes: a
 # result for an earlier commit that changes the same counts for the head
@@ -754,6 +766,7 @@ comment = "@my-reviewer review"
 [bots.my-reviewer.ready]
 required = true
 clean_streak = 1
+# max_reviews = 3
 on_declined = "block"
 same_changes = true
 ```

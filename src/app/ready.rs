@@ -1,13 +1,14 @@
 //! Whether a pull request is ready to merge: every required bot is done with
 //! its head, no review thread is open, every check passed and it is open.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::Ctx;
-use super::status::{OpenThread, Progress, Snapshot, summarize};
+use super::rounds::rounds;
+use super::status::{OpenThread, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
 use crate::forge::{Check, CheckState, Forge};
 
@@ -56,7 +57,26 @@ pub struct BotReady {
     /// the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+    /// How many reviews of the pull request came to `clean` or `findings`,
+    /// one per commit, if the bot has a limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<u32>,
+    /// How many reviews of the pull request the bot gets at most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_reviews: Option<u32>,
 }
+
+impl BotReady {
+    /// Whether the bot had as many reviews of the pull request as it gets.
+    pub fn at_limit(&self) -> bool {
+        self.reviews
+            .zip(self.max_reviews)
+            .is_some_and(|(reviews, max)| reviews >= max)
+    }
+}
+
+/// A count for each bot, by name; the last one of a bot counts.
+pub type PerBot = [(String, u32)];
 
 /// What `ready` waits for, beyond the configuration.
 #[derive(Debug, Default, Clone, Copy)]
@@ -65,6 +85,8 @@ pub struct Options<'a> {
     pub bots: &'a [String],
     /// How many reviews of the head each named bot needs.
     pub clean_streak: &'a [(String, u32)],
+    /// How many reviews of the pull request each named bot gets at most.
+    pub max_reviews: &'a [(String, u32)],
     /// The bots the pull request does not wait for.
     pub waive: &'a [String],
     /// The only labels that may waive a bot. Default: every label.
@@ -79,6 +101,7 @@ impl Options<'_> {
         self.bots
             .iter()
             .chain(self.clean_streak.iter().map(|(bot, _)| bot))
+            .chain(self.max_reviews.iter().map(|(bot, _)| bot))
             .chain(self.waive)
     }
 }
@@ -96,6 +119,57 @@ pub fn known<'a>(
     Ok(())
 }
 
+/// How many reviews of the pull request the bot `name` gets at most: the
+/// last of `overrides` that names it, else its configuration.
+pub(super) fn max_reviews(spec: &BotSpec, overrides: &[(String, u32)], name: &str) -> Option<u32> {
+    overrides
+        .iter()
+        .rfind(|(bot, _)| bot == name)
+        .map(|(_, n)| *n)
+        .or(spec.ready.max_reviews)
+        // A bot that may not review at all is waived instead.
+        .map(|n| n.max(1))
+}
+
+/// How many reviews of the pull request came to `clean` or `findings` for
+/// each bot, one per commit, by name, the heads a force push replaced
+/// included. Only a token that may read the checks of the head reads those
+/// of the other commits.
+pub(super) async fn reviews<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    snapshot: &Snapshot,
+) -> Result<BTreeMap<String, u32>> {
+    let earlier = earlier_checks(ctx, snapshot).await?;
+    Ok(rounds(&ctx.config.bots, snapshot, &earlier)
+        .into_iter()
+        .map(|(bot, rounds)| (bot, rounds.passed()))
+        .collect())
+}
+
+/// The checks of the other commits of the pull request and of the heads
+/// force pushes replaced. Only a token that may read the checks of the head
+/// reads them; the warning of the status says so.
+pub(super) async fn earlier_checks<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    snapshot: &Snapshot,
+) -> Result<Vec<Check>> {
+    let mut earlier = Vec::new();
+    if snapshot.checks.is_ok() {
+        earlier = ctx.forge.commit_checks(ctx.pr).await?;
+        // A head that a force push replaced is no longer a commit of the
+        // pull request, but its reviews count all the same.
+        let heads: BTreeSet<String> = ctx.forge.earlier_heads(ctx.pr).await?.into_iter().collect();
+        for head in heads {
+            // A head that GitHub no longer has counts no review: at worst the
+            // bot gets one more.
+            if let Ok(checks) = ctx.forge.checks(ctx.pr, &head).await {
+                earlier.extend(checks);
+            }
+        }
+    }
+    Ok(earlier)
+}
+
 /// The bots chosen for the pull request: `explicit`, or else the active bots
 /// of the configuration. `None`: none is chosen, so the bots that took part
 /// count, and those configured as required.
@@ -109,18 +183,14 @@ pub(super) fn chosen<F>(ctx: &Ctx<'_, F>, explicit: &[String]) -> Result<Option<
     Ok((!active.bots.is_empty()).then_some(active.bots))
 }
 
-/// Whether the pull request is ready to merge. It never is while no bot is
-/// required, unless its author or branch waives every bot.
-pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
+/// The bots `ready` waits for: `explicit`, else the chosen ones, else those
+/// that took part, whose results rlp can read, or are configured as required.
+fn required<F>(ctx: &Ctx<'_, F>, explicit: &[String], status: &Status) -> Result<Vec<String>> {
     let specs = &ctx.config.bots;
-    known(specs, options.names())?;
-    let snapshot = Snapshot::read(ctx).await?;
-    let status = summarize(specs, &snapshot);
     let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
-
-    let chosen = chosen(ctx, options.bots)?;
-    let mut required: Vec<&str> = if let Some(chosen) = &chosen {
-        chosen.iter().map(String::as_str).collect()
+    let chosen = chosen(ctx, explicit)?;
+    let mut required: Vec<String> = if let Some(chosen) = chosen {
+        chosen
     } else {
         specs
             .iter()
@@ -133,16 +203,30 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
                             && took_part(name).is_some()
                     })
             })
-            .map(|(name, _)| name.as_str())
+            .map(|(name, _)| name.clone())
             .collect()
     };
     // A bot that declined the head drops out if its configuration says so.
     required.retain(|name| {
-        specs[*name].ready.on_declined == OnDeclined::Block
+        specs[name].ready.on_declined == OnDeclined::Block
             || took_part(name).is_none_or(|b| b.state != Progress::Done(State::Declined))
     });
     required.sort_unstable();
     required.dedup();
+    Ok(required)
+}
+
+/// Whether the pull request is ready to merge. It never is while no bot is
+/// required, unless its author or branch waives every bot.
+pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Readiness> {
+    let specs = &ctx.config.bots;
+    known(specs, options.names())?;
+    let snapshot = Snapshot::read(ctx).await?;
+    let status = summarize(specs, &snapshot);
+    let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
+
+    let names = required(ctx, options.bots, &status)?;
+    let required: Vec<&str> = names.iter().map(String::as_str).collect();
     let all_waived = ctx.config.ready.waiver(&snapshot.pull);
     let waived = |name: &str| {
         all_waived.is_some()
@@ -157,6 +241,20 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         .iter()
         .map(|(bot, n)| (bot.as_str(), *n))
         .collect();
+    let limits: BTreeMap<&str, u32> = required
+        .iter()
+        .filter_map(|name| {
+            Some((
+                *name,
+                max_reviews(&specs[*name], options.max_reviews, name)?,
+            ))
+        })
+        .collect();
+    let reviews = if limits.is_empty() {
+        BTreeMap::new()
+    } else {
+        reviews(ctx, &snapshot).await?
+    };
 
     let bots: Vec<BotReady> = required
         .into_iter()
@@ -176,7 +274,8 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
                 .iter()
                 .any(|t| t.bot.as_deref() == Some(name));
             let waived = waived(name);
-            BotReady {
+            let max_reviews = limits.get(name).copied();
+            let mut bot = BotReady {
                 bot: name.to_owned(),
                 // A later error or quota for the head ends the streak.
                 ready: waived
@@ -189,7 +288,13 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
                 needed,
                 url,
                 commit,
-            }
+                reviews: max_reviews.map(|_| reviews.get(name).copied().unwrap_or(0)),
+                max_reviews,
+            };
+            // A bot at its limit is no longer asked; its last review still
+            // counts while it runs, and its threads while they are open.
+            bot.ready |= bot.at_limit() && state != Progress::Reviewing && !open;
+            bot
         })
         .collect();
     // Without the checks, nothing is ready: some bots report only in them.

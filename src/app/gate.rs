@@ -164,7 +164,11 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
     let requested = if options.request && !waiting.is_empty() {
         request::request_except(
             ctx,
-            (&waiting, options.ready.clean_streak),
+            (
+                &waiting,
+                options.ready.clean_streak,
+                options.ready.max_reviews,
+            ),
             &BTreeMap::new(),
             options.dry_run,
         )
@@ -219,7 +223,7 @@ fn verdict(readiness: &Readiness, number: u64, twins: &[OpenPull]) -> (CheckStat
     let declined: Vec<&str> = readiness
         .bots
         .iter()
-        .filter(|b| !b.waived && b.state == Progress::Done(State::Declined))
+        .filter(|b| !b.waived && !b.ready && b.state == Progress::Done(State::Declined))
         .map(|b| b.bot.as_str())
         .collect();
     // The status is the twin's as well, so it says nothing about either.

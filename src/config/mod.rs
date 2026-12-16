@@ -546,11 +546,13 @@ mod tests {
     fn the_base_branch_may_set_bots_and_ready() {
         let text = "ready.waive_label = \"skip:{bot}\"\n\
                     bots.codex.ids = [1]\n\
-                    bots.codex.ready.clean_streak = 2\n";
+                    bots.codex.ready.clean_streak = 2\n\
+                    bots.codex.ready.max_reviews = 3\n";
         let config = Config::load_for_gate(UserFile::Default(None), Some(("main", text))).unwrap();
         assert_eq!(config.ready.waive_label, "skip:{bot}");
         assert_eq!(config.bots["codex"].ids, [1]);
         assert_eq!(config.bots["codex"].ready.clean_streak, 2);
+        assert_eq!(config.bots["codex"].ready.max_reviews, Some(3));
         assert_eq!(config.active_files.loaded, Some(active::Source::User));
         let plain = Config::load_for_gate(UserFile::Default(None), None).unwrap();
         assert_eq!(plain.bots["codex"].ids, [199_175_422]);

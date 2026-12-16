@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
 use super::Ctx;
+use super::ready::PerBot;
 use super::status::{BotStatus, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
 use crate::forge::{Comment, Forge};
@@ -58,22 +59,24 @@ impl Asking {
 /// results for the head as its clean streak needs, was asked since the head
 /// was committed or since its latest result, or shows since then that it
 /// reviews the head; with a comment, it is asked again after
-/// `request.retry_secs`. With `again`, a bot asked by comment or as a
-/// reviewer is asked even if it was asked or shows a review under way. With
-/// `dry_run`, nothing is written.
+/// `request.retry_secs`. A bot with as many reviews of the pull request as
+/// its `max_reviews`, from `limits` or else its configuration, is skipped.
+/// With `again`, a bot asked by comment or as a reviewer is asked even if it
+/// was asked or shows a review under way. With `dry_run`, nothing is written.
 pub async fn request<F: Forge>(
     ctx: &Ctx<'_, F>,
-    bots: &[String],
+    (bots, limits): (&[String], &PerBot),
     (again, dry_run): (bool, bool),
 ) -> Result<Requests> {
     super::ready::known(&ctx.config.bots, bots)?;
+    super::ready::known(&ctx.config.bots, limits.iter().map(|(bot, _)| bot))?;
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(&ctx.config.bots, &snapshot);
     Ok(Requests {
         asked: ask(
             ctx,
             (&snapshot, &status),
-            (bots, &[]),
+            (bots, &[], limits),
             &BTreeMap::new(),
             (again, dry_run),
         )
@@ -82,12 +85,12 @@ pub async fn request<F: Forge>(
     })
 }
 
-/// Like `request`, with the clean streaks in `streaks` before those of the
-/// configuration, but leaves out a bot in `except` while it has as many
+/// Like `request`, with the clean streaks in `streaks` and the limits in
+/// `limits` before those of the configuration, but leaves out a bot in `except` while it has as many
 /// passes as given there, and asks none if the token may not read the checks.
 pub async fn request_except<F: Forge>(
     ctx: &Ctx<'_, F>,
-    (bots, streaks): (&[String], &[(String, u32)]),
+    (bots, streaks, limits): (&[String], &PerBot, &PerBot),
     except: &BTreeMap<String, u32>,
     dry_run: bool,
 ) -> Result<Vec<Asked>> {
@@ -100,7 +103,7 @@ pub async fn request_except<F: Forge>(
     ask(
         ctx,
         (&snapshot, &status),
-        (bots, streaks),
+        (bots, streaks, limits),
         except,
         (false, dry_run),
     )
@@ -111,32 +114,17 @@ pub async fn request_except<F: Forge>(
 async fn ask<F: Forge>(
     ctx: &Ctx<'_, F>,
     (snapshot, status): (&Snapshot, &Status),
-    (bots, streaks): (&[String], &[(String, u32)]),
+    (bots, streaks, limits): (&[String], &PerBot, &PerBot),
     except: &BTreeMap<String, u32>,
     (again, dry_run): (bool, bool),
 ) -> Result<Vec<Asked>> {
     let specs = &ctx.config.bots;
     let now = Timestamp::now();
     let since = since(snapshot.since, ctx.config.request.retry_secs, now);
-    let chosen = super::ready::chosen(ctx, bots)?;
-    let mut names: Vec<&str> = if let Some(chosen) = &chosen {
-        chosen.iter().map(String::as_str).collect()
-    } else {
-        // The bots that took part, and those `ready` waits for in any case.
-        let required = specs
-            .iter()
-            .filter(|(_, spec)| spec.enabled && spec.ready.required == Some(true))
-            .map(|(name, _)| name.as_str());
-        let mut names: Vec<&str> = status.bots.iter().map(|b| b.bot.as_str()).collect();
-        names.extend(required);
-        names.sort_unstable();
-        names
-    };
-    // A bot named twice is asked once.
-    let mut seen = BTreeSet::new();
-    names.retain(|name| seen.insert(*name));
+    let names = names(ctx, bots, status)?;
+    let at_limit = at_limit(ctx, snapshot, &names, limits).await?;
     let mut asked = Vec::new();
-    for name in names {
+    for name in names.iter().map(String::as_str) {
         let spec = &specs[name];
         let bot = status.bots.iter().find(|b| b.bot == name);
         let passes = bot.map_or(0, |b| b.passes);
@@ -150,7 +138,12 @@ async fn ask<F: Forge>(
             .map_or(spec.ready.clean_streak, |(_, n)| *n)
             .max(1);
         let since = if again { now } else { since };
-        let (result, detail) = match plan(spec, bot, needed, snapshot, (since, again)) {
+        let planned = if at_limit.contains(name) {
+            Err("max_reviews")
+        } else {
+            plan(spec, bot, needed, snapshot, (since, again))
+        };
+        let (result, detail) = match planned {
             Err(reason) => (Asking::Skipped, reason.to_owned()),
             Ok((ask, _)) if dry_run => (Asking::WouldRequest, ask.describe()),
             Ok((ask, since)) => {
@@ -169,6 +162,58 @@ async fn ask<F: Forge>(
         });
     }
     Ok(asked)
+}
+
+/// The bots to ask: `bots`, else the chosen ones, else those that took part
+/// and those `ready` waits for in any case; each once.
+fn names<F>(ctx: &Ctx<'_, F>, bots: &[String], status: &Status) -> Result<Vec<String>> {
+    let mut names = if let Some(chosen) = super::ready::chosen(ctx, bots)? {
+        chosen
+    } else {
+        let required = ctx
+            .config
+            .bots
+            .iter()
+            .filter(|(_, spec)| spec.enabled && spec.ready.required == Some(true))
+            .map(|(name, _)| name.clone());
+        let mut names: Vec<String> = status.bots.iter().map(|b| b.bot.clone()).collect();
+        names.extend(required);
+        names.sort_unstable();
+        names
+    };
+    // A bot named twice is asked once.
+    let mut seen = BTreeSet::new();
+    names.retain(|name| seen.insert(name.clone()));
+    Ok(names)
+}
+
+/// The bots of `names` with as many reviews of the pull request as their
+/// `max_reviews`, from `limits` or else their configuration.
+async fn at_limit<'a, F: Forge>(
+    ctx: &Ctx<'_, F>,
+    snapshot: &Snapshot,
+    names: &'a [String],
+    limits: &PerBot,
+) -> Result<BTreeSet<&'a str>> {
+    let specs = &ctx.config.bots;
+    let limited: Vec<(&str, u32)> = names
+        .iter()
+        .filter_map(|name| {
+            Some((
+                name.as_str(),
+                super::ready::max_reviews(&specs[name], limits, name)?,
+            ))
+        })
+        .collect();
+    if limited.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let reviews = super::ready::reviews(ctx, snapshot).await?;
+    Ok(limited
+        .into_iter()
+        .filter(|(name, max)| reviews.get(*name).copied().unwrap_or(0) >= *max)
+        .map(|(name, _)| name)
+        .collect())
 }
 
 /// How a bot is asked for a review.

@@ -108,6 +108,10 @@ pub struct RequestQuery {
     /// by label is not asked again while it has the label.
     #[serde(default)]
     again: bool,
+    /// How many reviews of the pull request a bot gets at most, by bot
+    /// name, like {"codex": 3}.
+    #[serde(default)]
+    max_reviews: BTreeMap<String, u32>,
     /// Only report what would happen; write nothing.
     #[serde(default)]
     dry_run: bool,
@@ -182,6 +186,10 @@ pub struct ReadyQuery {
     /// {"codex": 2}.
     #[serde(default)]
     clean_streak: BTreeMap<String, u32>,
+    /// How many reviews of the pull request a bot gets at most, by bot
+    /// name, like {"codex": 3}.
+    #[serde(default)]
+    max_reviews: BTreeMap<String, u32>,
     /// The bots not to wait for, by name, for example one that declined to
     /// review the pull request.
     #[serde(default)]
@@ -380,8 +388,10 @@ impl Server {
     )]
     async fn rlp_request(&self, Parameters(query): Parameters<RequestQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
+            let limits = streaks(&query.max_reviews);
             let requests =
-                app::request::request(ctx, &query.bots, (query.again, query.dry_run)).await?;
+                app::request::request(ctx, (&query.bots, &limits), (query.again, query.dry_run))
+                    .await?;
             Ok(Warned {
                 value: serde_json::json!({ "asked": requests.asked }),
                 warning: requests.warning,
@@ -477,8 +487,8 @@ impl Server {
     )]
     async fn rlp_ready(&self, Parameters(query): Parameters<ReadyQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
-            let streak = streaks(&query.clean_streak);
-            let options = ready_options(&query, &streak);
+            let counts = (streaks(&query.clean_streak), streaks(&query.max_reviews));
+            let options = ready_options(&query, &counts);
             app::ready::ready(ctx, &options).await
         })
         .await
@@ -495,13 +505,16 @@ impl Server {
     )]
     async fn rlp_merge(&self, Parameters(query): Parameters<MergeQuery>) -> CallToolResult {
         self.with_pr(&query.ready.pr, async |ctx| {
-            let streak = streaks(&query.ready.clean_streak);
+            let counts = (
+                streaks(&query.ready.clean_streak),
+                streaks(&query.ready.max_reviews),
+            );
             let method = match &query.method {
                 Some(method) => Some(method.parse().map_err(|e: String| anyhow!(e))?),
                 None => None,
             };
             let options = app::merge::Options {
-                ready: ready_options(&query.ready, &streak),
+                ready: ready_options(&query.ready, &counts),
                 method,
                 message: MergeMessage {
                     subject: query.subject.as_deref(),
@@ -524,7 +537,10 @@ impl Server {
     )]
     async fn rlp_watch(&self, Parameters(query): Parameters<WatchQuery>) -> CallToolResult {
         self.with_pr(&query.ready.pr, async |ctx| {
-            let streak = streaks(&query.ready.clean_streak);
+            let counts = (
+                streaks(&query.ready.clean_streak),
+                streaks(&query.ready.max_reviews),
+            );
             let config = ctx.config;
             let timeout = query
                 .timeout_secs
@@ -532,7 +548,7 @@ impl Server {
                 .min(MAX_WATCH_TIMEOUT);
             let interval = query.interval_secs.unwrap_or(config.watch.interval_secs);
             let options = app::watch::Options {
-                ready: ready_options(&query.ready, &streak),
+                ready: ready_options(&query.ready, &counts),
                 interval: Duration::from_secs(interval),
                 timeout: Some(Duration::from_secs(timeout)),
                 request: query.request.unwrap_or(config.watch.request),
@@ -792,17 +808,21 @@ fn finding_ids(ids: &[String]) -> Result<Vec<FindingId>> {
     ids.iter().map(|id| finding_id(id)).collect()
 }
 
+/// The clean streaks and the limits of the bots.
+type Counts = (Vec<(String, u32)>, Vec<(String, u32)>);
+
 fn streaks(streak: &BTreeMap<String, u32>) -> Vec<(String, u32)> {
     streak.iter().map(|(bot, n)| (bot.clone(), *n)).collect()
 }
 
 fn ready_options<'a>(
     query: &'a ReadyQuery,
-    streak: &'a [(String, u32)],
+    (streak, limits): &'a Counts,
 ) -> app::ready::Options<'a> {
     app::ready::Options {
         bots: &query.bots,
         clean_streak: streak,
+        max_reviews: limits,
         waive: &query.waive,
         ..Default::default()
     }

@@ -300,3 +300,50 @@ async fn asks_again_when_told() {
          SKIPPED sourcery done\n"
     );
 }
+
+/// A bot with as many reviews of the pull request as its `max_reviews` is
+/// not asked again; one with fewer is.
+#[tokio::test]
+async fn skips_a_bot_at_its_limit() {
+    let server = serve(0, &recent()).await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("checkSuites"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "commits": { "nodes": [] } } }
+        } })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("HEAD_REF_FORCE_PUSHED_EVENT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "timelineItems": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [],
+            } } }
+        } })))
+        .mount(&server)
+        .await;
+    let setup = setup(&server);
+    setup.configure("bots.codex.ready.max_reviews = 2\n");
+    let args = [
+        "request",
+        "octo/repo#7",
+        "--bot",
+        "codex,sourcery",
+        "--max-reviews",
+        "sourcery=1",
+        "--dry-run",
+    ];
+    let out = setup.run(&args).await.unwrap();
+    assert_eq!(
+        out,
+        "WOULD_REQUEST codex comment @codex review\nSKIPPED sourcery max_reviews\n"
+    );
+    let err = setup
+        .run(&["request", "octo/repo#7", "--max-reviews", "nobody=1"])
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), "unknown bot nobody");
+}
