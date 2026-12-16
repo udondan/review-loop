@@ -269,6 +269,16 @@ async fn stops_when_closed() {
     let hour = std::time::Duration::from_secs(3600);
     assert_eq!(setup.store().saved::<Value>(&pr, "ready", hour), None);
 
+    // A dry run changes nothing.
+    let setup = Setup::new(&server.uri());
+    setup
+        .store()
+        .save(&pr, "ready", &json!({ "ready": true }))
+        .unwrap();
+    let (_, text) = setup.run_out(&["watch", "octo/repo#7", "--dry-run"]).await;
+    assert_eq!(text, "CLOSED\n");
+    assert!(setup.store().saved::<Value>(&pr, "ready", hour).is_some());
+
     // A directory where the file belongs can't be removed.
     let setup = Setup::new(&server.uri());
     let file = setup
