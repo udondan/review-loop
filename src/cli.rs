@@ -492,7 +492,7 @@ async fn ready(
     };
     // A misspelt bot fails alike, kept readiness or not.
     app::ready::known(&config.bots, options.names())?;
-    if let Some(readiness) = app::ready::saved(store, &args.pr, &options, cmd.max_age) {
+    if let Some(readiness) = app::ready::saved(store, config, &args.pr, &options, cmd.max_age) {
         return print_verdict(&readiness, json, out);
     }
     let forge = github(env, config).await?;

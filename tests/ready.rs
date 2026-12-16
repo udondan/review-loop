@@ -566,6 +566,10 @@ async fn shows_the_readiness_read_last() {
     ];
     let (result, _) = setup.run_out(&other).await;
     assert!(!result.unwrap_err().is::<NotReady>());
+    // So is one found before the active bots changed.
+    setup.configure("ready.bots = [\"codex\"]\n");
+    let (result, _) = setup.run_out(&args).await;
+    assert!(!result.unwrap_err().is::<NotReady>());
     // A misspelt bot fails before anything kept is shown.
     let typo = [
         "--json",

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::Ctx;
 use super::status::{OpenThread, Progress, Snapshot, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
+use crate::config::Config;
 use crate::forge::{Check, CheckState, Forge};
 use crate::pr_ref::PrRef;
 use crate::store::Store;
@@ -65,8 +66,8 @@ pub struct BotReady {
 /// request.
 pub const SAVED: &str = "ready";
 
-/// What a kept readiness was asked for: a later call with other options
-/// must not take it for its own.
+/// What a kept readiness was asked for: a later call with other options,
+/// or after the active bots changed, must not take it for its own.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Asked {
     bots: Vec<String>,
@@ -75,14 +76,21 @@ struct Asked {
     ignore_checks: bool,
 }
 
-impl From<&Options<'_>> for Asked {
-    fn from(options: &Options<'_>) -> Self {
-        Self {
-            bots: options.bots.to_vec(),
+impl Asked {
+    /// What `options` ask for `pr`, with the active bots of `config` when
+    /// they name none. `None`: the active bots can't be read.
+    fn new(config: &Config, pr: &PrRef, options: &Options<'_>) -> Option<Self> {
+        let bots = if options.bots.is_empty() {
+            config.active_bots(Some(pr)).ok()?.bots
+        } else {
+            options.bots.to_vec()
+        };
+        Some(Self {
+            bots,
             clean_streak: options.clean_streak.to_vec(),
             waive: options.waive.to_vec(),
             ignore_checks: options.ignore_checks,
-        }
+        })
     }
 }
 
@@ -101,15 +109,11 @@ pub fn keep<F>(
     readiness: &Readiness,
     keep: bool,
 ) -> Option<String> {
-    let kept = if keep {
-        let kept = Kept {
-            asked: options.into(),
-            readiness,
-        };
-        ctx.store.save(ctx.pr, SAVED, &kept)
-    } else {
-        Ok(())
-    };
+    // Active bots that can't be read fail `ready` before it gets here.
+    let asked = Asked::new(ctx.config, ctx.pr, options).filter(|_| keep);
+    let kept = asked.map_or(Ok(()), |asked| {
+        ctx.store.save(ctx.pr, SAVED, &Kept { asked, readiness })
+    });
     kept.err().map(|err| format!("{err:#}"))
 }
 
@@ -124,15 +128,16 @@ pub fn forget<F>(ctx: &Ctx<'_, F>, forget: bool) -> Option<String> {
 }
 
 /// The readiness of `pr` kept at most `max_age` seconds ago with the same
-/// `options`, if any.
+/// `options` and active bots of `config`, if any.
 pub fn saved(
     store: &Store,
+    config: &Config,
     pr: &PrRef,
     options: &Options<'_>,
     max_age: Option<u64>,
 ) -> Option<Readiness> {
     let kept: Kept<Readiness> = store.saved(pr, SAVED, Duration::from_secs(max_age?))?;
-    (kept.asked == options.into()).then_some(kept.readiness)
+    (Some(kept.asked) == Asked::new(config, pr, options)).then_some(kept.readiness)
 }
 
 /// What `ready` waits for, beyond the configuration.
