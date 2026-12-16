@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.5](https://github.com/udondan/review-loop/compare/v0.1.4...v0.1.5) (2026-12-16)
+
+
+### Features
+
+* Codex plugin with the skill and the MCP server ([#83](https://github.com/udondan/review-loop/issues/83)) ([ff4961a](https://github.com/udondan/review-loop/commit/ff4961a9b49fd31033f37700994cb78a296108ff))
+* count the check of a bot that another app runs as the bot's ([#89](https://github.com/udondan/review-loop/issues/89)) ([f59e2d5](https://github.com/udondan/review-loop/commit/f59e2d50414a7f554f884d3b9a2f2b92537c32de))
+* waive a bot for pull requests from forks ([#92](https://github.com/udondan/review-loop/issues/92)) ([c131b26](https://github.com/udondan/review-loop/commit/c131b26c5ccec99f8c1737d063fadd87aaf7f6bb))
+
+
+### Bug Fixes
+
+* check the commit of a fix and let a wrong one be corrected ([#93](https://github.com/udondan/review-loop/issues/93)) ([87aefe5](https://github.com/udondan/review-loop/commit/87aefe518ba865ad4c128798bbb308fb24aad097))
+* let a quota of an earlier head hold for later heads ([#91](https://github.com/udondan/review-loop/issues/91)) ([2df5d0f](https://github.com/udondan/review-loop/commit/2df5d0fe3de20a89f6c635a16f13f324748015d3))
+* read the parts of a pull request at the same time ([#86](https://github.com/udondan/review-loop/issues/86)) ([1b52ea6](https://github.com/udondan/review-loop/commit/1b52ea6c03db2ba2ac09abd4606d00338b56b71d))
+* read the review limit of Sourcery as a quota ([#90](https://github.com/udondan/review-loop/issues/90)) ([275e785](https://github.com/udondan/review-loop/commit/275e7857f6c6e1a524771fa5545944e3b7db91d4))
+* refuse a max_reviews of 0 and stop counting at the limit ([#95](https://github.com/udondan/review-loop/issues/95)) ([e937b3d](https://github.com/udondan/review-loop/commit/e937b3d006e2cb8c8ccc4a586ea2483a57bc6a22))
+* shorten the description of the action to fit the Marketplace ([#87](https://github.com/udondan/review-loop/issues/87)) ([869bdc2](https://github.com/udondan/review-loop/commit/869bdc2a98e11b7ea2cb08a952b7b39e6c81c1fd))
+* take free texts that start with a hyphen ([#94](https://github.com/udondan/review-loop/issues/94)) ([efb5e50](https://github.com/udondan/review-loop/commit/efb5e5057c5fafe8fc78b47f48718bc2473d8119))
+
 ## [0.1.4](https://github.com/udondan/review-loop/compare/v0.1.3...v0.1.4) (2026-12-16)
 
 
