@@ -139,6 +139,20 @@ pub(super) async fn reviews<F: Forge>(
     ctx: &Ctx<'_, F>,
     snapshot: &Snapshot,
 ) -> Result<BTreeMap<String, u32>> {
+    let earlier = earlier_checks(ctx, snapshot).await?;
+    Ok(rounds(&ctx.config.bots, snapshot, &earlier)
+        .into_iter()
+        .map(|(bot, rounds)| (bot, rounds.passed()))
+        .collect())
+}
+
+/// The checks of the other commits of the pull request and of the heads
+/// force pushes replaced. Only a token that may read the checks of the head
+/// reads them; the warning of the status says so.
+pub(super) async fn earlier_checks<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    snapshot: &Snapshot,
+) -> Result<Vec<Check>> {
     let mut earlier = Vec::new();
     if snapshot.checks.is_ok() {
         earlier = ctx.forge.commit_checks(ctx.pr).await?;
@@ -146,13 +160,14 @@ pub(super) async fn reviews<F: Forge>(
         // pull request, but its reviews count all the same.
         let heads: BTreeSet<String> = ctx.forge.earlier_heads(ctx.pr).await?.into_iter().collect();
         for head in heads {
-            earlier.extend(ctx.forge.checks(ctx.pr, &head).await?);
+            // A head that GitHub no longer has counts no review: at worst the
+            // bot gets one more.
+            if let Ok(checks) = ctx.forge.checks(ctx.pr, &head).await {
+                earlier.extend(checks);
+            }
         }
     }
-    Ok(rounds(&ctx.config.bots, snapshot, &earlier)
-        .into_iter()
-        .map(|(bot, rounds)| (bot, rounds.passed()))
-        .collect())
+    Ok(earlier)
 }
 
 /// The bots chosen for the pull request: `explicit`, or else the active bots

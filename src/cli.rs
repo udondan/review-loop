@@ -462,7 +462,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
 
 /// Runs `rlp request` and prints the bots it asked.
 async fn request(
-    ctx: &Ctx<'_, GitHub>,
+    ctx: &Ctx<'_, Kept<GitHub>>,
     asks: (&[String], &app::ready::PerBot),
     flags: (bool, bool),
     json: bool,

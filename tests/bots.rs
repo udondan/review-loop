@@ -295,6 +295,18 @@ async fn serve(server: &MockServer, repo: &str, [comments, reviews, threads, com
         } })))
         .mount(server)
         .await;
+    // No force push replaced a head.
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("HEAD_REF_FORCE_PUSHED_EVENT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "repository": { "pullRequest": { "timelineItems": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [],
+            } } }
+        } })))
+        .mount(server)
+        .await;
     let check_runs = format!("commits/{HEAD}/check-runs");
     let status = format!("commits/{HEAD}/status");
     for (name, body) in [

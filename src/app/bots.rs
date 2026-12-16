@@ -69,13 +69,8 @@ pub struct Findings {
 pub async fn review<F: Forge>(ctx: &Ctx<'_, F>, list: &mut BotList) -> Result<()> {
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(&ctx.config.bots, &snapshot);
-    // Only a token that may read the checks of the head reads those of the
-    // other commits; the warning of the status says so.
-    let earlier = if snapshot.checks.is_ok() {
-        ctx.forge.commit_checks(ctx.pr).await?
-    } else {
-        Vec::new()
-    };
+    // The same reviews `ready` counts toward `max_reviews`.
+    let earlier = super::ready::earlier_checks(ctx, &snapshot).await?;
     let mut rounds = rounds::rounds(&ctx.config.bots, &snapshot, &earlier);
     let report = super::report::report(ctx).await?;
     for entry in &mut list.bots {
