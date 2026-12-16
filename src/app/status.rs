@@ -99,9 +99,13 @@ struct Track<'a> {
     /// The latest result that only counts without a pass.
     fallback: Option<Reported<'a>>,
     passes: u32,
-    /// Whether the bot shows that it reviews the head.
     /// When it last showed that it reviews the head.
     working: Option<Timestamp>,
+    /// The latest quota of an earlier head: it holds for the head until the
+    /// bot reports or shows something else.
+    quota: Option<Reported<'a>>,
+    /// When it last reported something else than a quota for an earlier head.
+    resumed: Option<Timestamp>,
 }
 
 /// A result, and when it was reported.
@@ -135,6 +139,15 @@ impl Track<'_> {
             self.passes = u32::from(is_pass(fallback.state));
             keep_latest(&mut self.latest, fallback);
         }
+        if self.latest.is_none()
+            && let Some(quota) = self.quota
+            && self
+                .resumed
+                .max(self.working)
+                .is_none_or(|at| at < quota.at)
+        {
+            self.latest = Some(quota);
+        }
     }
 }
 
@@ -164,6 +177,8 @@ impl<'a> Seen<'a> {
             fallback: None,
             passes: 0,
             working: None,
+            quota: None,
+            resumed: None,
         })
     }
 
@@ -232,24 +247,38 @@ impl<'a> Seen<'a> {
         let (head, since, same) = (self.head, self.since, self.same);
         let track = self.track(name, spec);
         let earlier = match verdict.commit.as_deref().or(comment.commit.as_deref()) {
-            Some(commit) if head.starts_with(commit) => None,
-            Some(commit) if spec.ready.same_changes => match same.get(commit) {
-                Some(commit) => Some(commit.as_str()),
-                None => return,
-            },
-            None if comment.created_at >= since => None,
-            _ => return,
+            Some(commit) if head.starts_with(commit) => Some(None),
+            Some(commit) if spec.ready.same_changes => {
+                same.get(commit).map(|commit| Some(commit.as_str()))
+            }
+            None if comment.created_at >= since => Some(None),
+            _ => None,
+        };
+        // A comment that names its commit is edited for each review.
+        let at = if verdict.commit.is_some() {
+            comment.updated_at
+        } else {
+            comment.created_at
+        };
+        let Some(earlier) = earlier else {
+            if verdict.state == State::Quota {
+                let quota = Reported {
+                    commit: None,
+                    comment,
+                    state: verdict.state,
+                    at,
+                };
+                keep_latest(&mut track.quota, quota);
+            } else {
+                track.resumed = track.resumed.max(Some(at));
+            }
+            return;
         };
         let new = Reported {
             commit: earlier,
             comment,
             state: verdict.state,
-            // A comment that names its commit is edited for each review.
-            at: if verdict.commit.is_some() {
-                comment.updated_at
-            } else {
-                comment.created_at
-            },
+            at,
         };
         if verdict.fallback {
             keep_latest(&mut track.fallback, new);
