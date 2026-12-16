@@ -47,6 +47,7 @@ function engine(
     list = LIST as object,
     checkout = ['7'],
     answer = (_: readonly string[]): Answer | null => null,
+    ran = Promise.resolve(),
   } = {},
 ) {
   on('command.register', () => ({ value: { command: 'review-bots' } }))
@@ -54,7 +55,11 @@ function engine(
   on('ui.toast', () => ({ value: undefined }))
   on('clock.every', () => ({ value: { cancel: () => {} } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
-  on('tool.call', () => ({ result: {} }))
+  on('tool.call', async () => {
+    await ran
+
+    return { result: {} }
+  })
   on('process.run', (_: unknown, e: Run) => {
     runs.push([...e.argv])
     if (e.argv[0] === 'gh') {
@@ -244,5 +249,23 @@ test('the bots of a pull request rlp can not read are not shown', async ($, on) 
   await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
   expect((await ui.find({ type: 'Text', text: /no access/ }))?.text).toBe('rlp: no access')
   expect(await ui.find({ type: 'Button', key: 'codex' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a running rlp call already shows its pull request', async ($, on) => {
+  const runs: string[][] = []
+  let done = () => {}
+  const ran = new Promise<void>(resolve => {
+    done = resolve
+  })
+  engine(on, runs, 0, { ran })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const call = $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#9' })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#9'])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /owner\/repo#9/ }))?.text).toBe('owner/repo#9')
+  done()
+  await call
   await ui.unmount()
 })

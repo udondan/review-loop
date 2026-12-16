@@ -174,8 +174,9 @@ export const register: Register = on => {
 
   // A call of rlp names the pull request the session works on, and may have
   // changed what the pane shows.
+  // The pull request is taken before the call runs, so a long one such as
+  // rlp watch shows it while it runs.
   on('tool.call', async ($, e, next) => {
-    const ran = await next(e)
     let named: string | null | undefined
     if (e.tool === 'Bash') {
       named = commandPr(e.command)
@@ -183,10 +184,12 @@ export const register: Register = on => {
       const pr = (e as { pr?: unknown }).pr
       named = typeof pr === 'string' ? prOf(pr) : null
     }
-    if (named !== undefined) {
-      if (named !== null) await update($, view, old => ({ ...old, named }))
-      await refresh($)
+    if (named !== undefined && named !== null) {
+      await update($, view, old => ({ ...old, named }))
+      void refresh($)
     }
+    const ran = await next(e)
+    if (named !== undefined) await refresh($)
 
     return ran
   })
