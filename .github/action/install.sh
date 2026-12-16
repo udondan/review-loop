@@ -21,11 +21,23 @@ releases() {
 		sort -t. -k1,1nr -k2,2nr -k3,3nr | sed 's/^/v/'
 }
 
+# The newest of these tags whose release is published. A draft release
+# already has its tag, but its files can't be downloaded yet.
+published() {
+	local tag
+	while read -r tag; do
+		if curl --fail --location --silent --head --connect-timeout 20 --max-time 60 --output /dev/null \
+			"https://github.com/$ACTION_REPOSITORY/releases/download/$tag/SHA256SUMS.txt.asc"; then
+			echo "$tag"
+			return
+		fi
+	done
+}
+
 version=${VERSION:-}
-if [[ -z $version ]]; then
-	version=$(releases | awk 'NR == 1')
-elif [[ $version =~ ^v[0-9]+$ ]]; then
-	version=$(releases | awk -v major="$version" '!found && index($0, major ".") == 1 { found = 1; print }')
+if [[ -z $version || $version =~ ^v[0-9]+$ ]]; then
+	tags=$(releases | awk -v major="$version" 'major == "" || index($0, major ".") == 1')
+	version=$(published <<<"$tags")
 fi
 if [[ ! $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	echo "::error::No release of $ACTION_REPOSITORY matches '${VERSION:-latest}'."
