@@ -2,17 +2,18 @@
 //! run against a fake in tests.
 
 pub mod github;
+pub mod kept;
 
 use std::future::Future;
 
 use anyhow::Result;
 use jiff::Timestamp;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::pr_ref::PrRef;
 
 /// A comment on a pull request: in a review thread or on the conversation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Comment {
     pub id: u64,
     /// The login of the author; `None` for a deleted account.
@@ -32,7 +33,7 @@ pub struct Comment {
 }
 
 /// A review thread: comments on a line of a file, the first one opens it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Thread {
     /// The ID the thread is resolved with.
     pub id: String,
@@ -43,12 +44,16 @@ pub struct Thread {
 }
 
 /// The state of a pull request that requests depend on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pull {
     /// The commit at its head.
     pub head: String,
     /// The branch it is to be merged into.
     pub base: String,
+    /// The commit of that branch it was last compared with, which a later
+    /// commit of the branch doesn't change; empty when unknown.
+    #[serde(default)]
+    pub base_sha: String,
     /// The branch it comes from.
     pub branch: String,
     /// Whether it comes from another repository than its base, or from one
@@ -72,7 +77,7 @@ pub struct Pull {
 }
 
 /// A check of a commit: a check run or a commit status.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Check {
     pub name: String,
     pub state: CheckState,
@@ -88,7 +93,7 @@ pub struct Check {
 }
 
 /// Whether a check passed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckState {
     Pending,

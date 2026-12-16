@@ -534,3 +534,41 @@ async fn behind_only_where_the_rules_can_be_read() {
     let err = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
     assert!(err.to_string().contains("rules of main"), "{err}");
 }
+
+/// `--max-age` takes each part of the pull request that a command read that
+/// recently from the store, without asking GitHub, and works out the
+/// readiness from them anew; older parts are read again.
+#[tokio::test]
+async fn takes_young_parts_from_the_store() {
+    let server = serve(Pull {
+        threads: json!([thread(31, false)]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let (result, live) = setup.run_out(&["--json", "ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    server.reset().await;
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "600"];
+    let (result, kept) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(kept, live);
+    // With other bots active, it is worked out from the same parts.
+    setup.configure("ready.bots = [\"codex\"]\n");
+    let (result, other) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    let other: Value = serde_json::from_str(&other).unwrap();
+    let bots = other["bots"].as_array().unwrap();
+    assert!(bots.iter().all(|bot| bot["bot"] == "codex"), "{other}");
+    let status = ["status", "octo/repo#7", "--max-age", "600"];
+    assert!(setup.run(&status).await.unwrap().contains("31"));
+    // Too old: GitHub is asked.
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "0"];
+    let (result, _) = setup.run_out(&args).await;
+    assert!(!result.unwrap_err().is::<NotReady>());
+    // merge always asks GitHub, so it has no such option.
+    let args = ["merge", "octo/repo#7", "--max-age", "600"];
+    let (result, _) = setup.run_out(&args).await;
+    let err = result.unwrap_err().to_string();
+    assert!(err.contains("--max-age"), "{err}");
+}

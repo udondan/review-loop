@@ -22,6 +22,12 @@ pub struct BotsArgs {
     /// repository. With it, each bot that is active or took part also shows
     /// how it reviewed the pull request. Default: the checkout.
     pub pr: Option<PrRef>,
+    /// Take each part of the pull request that any rlp command read at most
+    /// this many seconds ago from the store, without asking GitHub: its state,
+    /// review threads, comments, reviews and checks. Older parts are read anew.
+    /// What depends on the active bots is worked out from them now.
+    #[arg(long, value_name = "SECONDS")]
+    pub max_age: Option<u64>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -95,7 +101,9 @@ pub async fn execute(
     }
     let mut list = bots::list(config, args.pr.as_ref())?;
     if let Some(pr) = &args.pr {
-        let forge = super::github(env, config).await?;
+        let forge = super::github(env, config, store)
+            .await?
+            .max_age(super::seconds(args.max_age));
         bots::review(&super::ctx(&forge, store, config, pr), &mut list).await?;
         super::warn(list.warning.as_deref());
     }

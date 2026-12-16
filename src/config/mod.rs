@@ -664,6 +664,7 @@ mod tests {
         let pull = |author: Option<&str>, branch: &str, fork: bool| Pull {
             head: "abc".into(),
             base: "main".into(),
+            base_sha: String::new(),
             branch: branch.into(),
             fork,
             author: author.map(Into::into),

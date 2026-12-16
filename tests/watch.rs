@@ -665,3 +665,16 @@ async fn reports_behind_its_base_once() {
     assert!(result.unwrap_err().is::<NotReady>());
     assert_eq!(text, format!("HEAD {HEAD}\n{BOTS_DONE}BEHIND\nTIMEOUT\n"));
 }
+
+/// What `watch` reads, `ready --max-age` shows without asking GitHub.
+#[tokio::test]
+async fn keeps_what_it_reads_for_other_commands() {
+    let server = MockServer::start().await;
+    serve(&server, Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["watch", "octo/repo#7"]).await.unwrap();
+    server.reset().await;
+    let args = ["ready", "octo/repo#7", "--max-age", "600"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(text.ends_with("READY\n"), "{text}");
+}

@@ -94,6 +94,9 @@ rlp request owner/repo#123 --bot greptile --again
 rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
 rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
+# The same, but each part of the pull request that any rlp command read at
+# most 120 seconds ago comes from the store instead of GitHub.
+rlp ready owner/repo#123 --max-age 120
 
 # Merge the pull request, but only if it is ready, and only the head that was
 # checked: GitHub refuses the merge if someone pushed in between. Prints the
@@ -205,6 +208,20 @@ changes that. Without a required bot, a pull request is never ready, unless
 its author or branch waives every bot.
 `--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
 code 2 means an error.
+
+Every `rlp` command keeps each part of a pull request it reads from GitHub
+in the store, with the time it read it: the pull request's state, its review
+threads, comments, reviews and the checks of a commit. `ready`, `status` and
+`bots <pr>` take `--max-age <seconds>`: a part read at most that long ago
+comes from the store, only older parts are read anew. What a commit
+changes against a commit of the base never ages, so earlier commits are
+compared with it only once. Readiness and what
+depends on the active bots are worked out from the parts every time, so
+after `rlp bots on|off` the answer changes without asking GitHub. A status
+line or an editor can show the pull request every few seconds while a
+`watch` polls it, without asking GitHub twice. A command that changes the
+pull request (a reply, a resolved thread, a comment, a label, a merge)
+drops the parts it changed. `merge` always asks GitHub.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive

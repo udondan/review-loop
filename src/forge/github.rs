@@ -734,6 +734,9 @@ struct Head {
 struct Base {
     #[serde(rename = "ref")]
     name: String,
+    /// The commit of the branch the pull request was last compared with.
+    #[serde(default)]
+    sha: String,
     repo: Option<Repo>,
 }
 
@@ -935,6 +938,7 @@ impl Forge for GitHub {
         Ok(Pull {
             head: pull.head.sha,
             base: pull.base.name,
+            base_sha: pull.base.sha,
             branch: pull.head.name,
             fork,
             author: pull.user.map(|u| u.login),

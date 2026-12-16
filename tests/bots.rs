@@ -395,6 +395,9 @@ async fn shows_how_each_bot_reviewed_the_pull_request() {
     let pr: PrRef = "octo/repo#7".parse().unwrap();
     setup.store().append(&pr, &rejected("31")).unwrap();
     let text = setup.run(&["bots", "octo/repo#7"]).await.unwrap();
+    // What it read, `--max-age` takes from the store.
+    let kept = ["bots", "octo/repo#7", "--max-age", "600"];
+    assert_eq!(setup.run(&kept).await.unwrap(), text);
     let active: Vec<&str> = text.lines().filter(|l| l.starts_with("ON ")).collect();
     assert_eq!(
         active,

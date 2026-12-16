@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use directories::ProjectDirs;
 use jiff::Timestamp;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::pr_ref::PrRef;
@@ -154,6 +155,67 @@ impl Store {
     }
 }
 
+/// A value saved for a pull request, with when it was saved.
+#[derive(Debug, Serialize, Deserialize)]
+struct Saved<T> {
+    v: u32,
+    at: Timestamp,
+    value: T,
+}
+
+impl Store {
+    /// The file that holds the value `name` of `pr`.
+    fn saved_path(&self, pr: &PrRef, name: &str) -> PathBuf {
+        self.dir
+            .join("github")
+            .join(format!("{}.{name}.json", pr.store_key()))
+    }
+
+    /// Saves `value` as `name` of `pr`, in place of the one before. Readers
+    /// never see half a file: it is written beside and then moved.
+    pub fn save<T: Serialize>(&self, pr: &PrRef, name: &str, value: &T) -> Result<()> {
+        let path = self.saved_path(pr, name);
+        let saved = Saved {
+            v: VERSION,
+            at: Timestamp::now(),
+            value,
+        };
+        let write = || -> std::io::Result<()> {
+            fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+            let part = path.with_extension(format!("{}.part", std::process::id()));
+            fs::write(&part, serde_json::to_vec(&saved)?)?;
+            fs::rename(&part, &path)
+        };
+        write().with_context(|| format!("can't write {}", path.display()))
+    }
+
+    /// Removes the value `name` of `pr`, if there is one.
+    pub fn forget(&self, pr: &PrRef, name: &str) -> Result<()> {
+        let path = self.saved_path(pr, name);
+        match fs::remove_file(&path) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                Err(err).with_context(|| format!("can't remove {}", path.display()))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The value `name` of `pr`, if one was saved within `max_age`. A file
+    /// that can't be read counts as none: the value is read anew.
+    pub fn saved<T: DeserializeOwned>(
+        &self,
+        pr: &PrRef,
+        name: &str,
+        max_age: Duration,
+    ) -> Option<T> {
+        let text = fs::read(self.saved_path(pr, name)).ok()?;
+        let saved: Saved<T> = serde_json::from_slice(&text).ok()?;
+        let age = Timestamp::now().duration_since(saved.at);
+        let max_age = jiff::SignedDuration::try_from(max_age).ok()?;
+        (saved.v == VERSION && age <= max_age).then_some(saved.value)
+    }
+}
+
 fn parse(line: &str) -> Result<Entry> {
     let value: serde_json::Value = serde_json::from_str(line)?;
     let version = value.get("v").and_then(serde_json::Value::as_u64);
@@ -198,6 +260,46 @@ mod tests {
         "octo/repo#7".parse().unwrap()
     }
 
+    #[test]
+    fn keeps_the_latest_saved_value_for_its_time() {
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let hour = Duration::from_hours(1);
+        assert_eq!(store.saved::<u32>(&pr(), "ready", hour), None);
+        store.save(&pr(), "ready", &1_u32).unwrap();
+        store.save(&pr(), "ready", &2_u32).unwrap();
+        assert_eq!(store.saved::<u32>(&pr(), "ready", hour), Some(2));
+
+        // Too old, of another format, or not readable: none.
+        let file = dir.path().join("github/octo__repo__7.ready.json");
+        let at = (Timestamp::now() - jiff::SignedDuration::from_hours(2)).to_string();
+        fs::write(&file, format!(r#"{{"v":1,"at":"{at}","value":3}}"#)).unwrap();
+        assert_eq!(store.saved::<u32>(&pr(), "ready", hour), None);
+        assert_eq!(
+            store.saved::<u32>(&pr(), "ready", Duration::from_hours(3)),
+            Some(3)
+        );
+        assert_eq!(store.saved::<u32>(&pr(), "ready", Duration::MAX), None);
+        let now = Timestamp::now();
+        fs::write(&file, format!(r#"{{"v":2,"at":"{now}","value":3}}"#)).unwrap();
+        assert_eq!(store.saved::<u32>(&pr(), "ready", hour), None);
+        fs::write(&file, "{").unwrap();
+        assert_eq!(store.saved::<u32>(&pr(), "ready", hour), None);
+
+        // A file where the directory belongs can't be written to.
+        let blocked = Store::new(dir.path().join("file"));
+        fs::write(dir.path().join("file"), "").unwrap();
+        let err = blocked.save(&pr(), "ready", &1_u32).unwrap_err();
+        assert!(err.to_string().starts_with("can't write"), "{err}");
+
+        // Forgotten, it is none; forgetting none is fine.
+        store.forget(&pr(), "ready").unwrap();
+        assert_eq!(store.saved::<u32>(&pr(), "ready", hour), None);
+        store.forget(&pr(), "ready").unwrap();
+        fs::create_dir_all(&file).unwrap();
+        let err = store.forget(&pr(), "ready").unwrap_err();
+        assert!(err.to_string().starts_with("can't remove"), "{err}");
+    }
     #[tokio::test]
     async fn one_command_at_a_time_holds_the_lock() {
         let dir = TempDir::new().unwrap();

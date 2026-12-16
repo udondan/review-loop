@@ -6,12 +6,11 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::Args;
 
-use super::{ReadyArgs, one_line, print_readiness};
+use super::{Hub, ReadyArgs, one_line, print_readiness};
 use crate::app::merge::Outcome;
 use crate::app::{self, Ctx};
 use crate::config::MergeChoice;
 use crate::forge::MergeMessage;
-use crate::forge::github::GitHub;
 
 /// The arguments of `merge`.
 #[derive(Debug, Args)]
@@ -41,7 +40,7 @@ pub struct MergeArgs {
 pub(super) async fn merge(
     args: &MergeArgs,
     json: bool,
-    ctx: &Ctx<'_, GitHub>,
+    ctx: &Ctx<'_, Hub>,
     out: &mut dyn Write,
 ) -> Result<()> {
     let body = match &args.body_file {
