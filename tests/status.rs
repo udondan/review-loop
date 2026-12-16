@@ -426,9 +426,10 @@ async fn a_fallback_counts_without_another_result() {
         bots(&reached(HEAD), &none, &none).await,
         format!("BOT coderabbit quota {}\n", url(10))
     );
+    // The quota of an earlier head holds for the head, as nothing came since.
     assert_eq!(
         bots(&reached(&"f".repeat(40)), &none, &none).await,
-        "BOT coderabbit waiting -\n"
+        format!("BOT coderabbit quota {}\n", url(10))
     );
     assert_eq!(
         bots(&quota, &none, &finished("2026-12-11T12:30:00Z")).await,
@@ -693,6 +694,57 @@ async fn a_review_under_way_is_reviewing() {
     assert_eq!(
         bots(&comment("2026-12-11T11:05:00Z"), &none, &none).await,
         "BOT coderabbit waiting -\n"
+    );
+}
+
+/// A quota of an earlier head holds for the head until the bot reports or
+/// shows something else.
+#[tokio::test]
+async fn a_quota_holds_for_later_heads() {
+    const RABBIT: &str = "coderabbitai[bot]";
+    let none = json!([]);
+    let limited = |at: &str| issue_comment(10, RABBIT, "Review rate limited.", at);
+    let earlier = "f".repeat(40);
+    let found = |at: &str| {
+        review(
+            20,
+            RABBIT,
+            "**Actionable comments posted: 3**",
+            at,
+            &earlier,
+        )
+    };
+    assert_eq!(
+        bots(&json!([limited("2026-12-11T11:00:00Z")]), &none, &none).await,
+        format!("BOT coderabbit quota {}\n", url(10))
+    );
+    // A review of an earlier head after the quota ends it.
+    let quota = json!([limited("2026-12-11T11:00:00Z")]);
+    assert_eq!(
+        bots(&quota, &json!([found("2026-12-11T11:30:00Z")]), &none).await,
+        "BOT coderabbit waiting -\n"
+    );
+    let quota = json!([limited("2026-12-11T11:30:00Z")]);
+    assert_eq!(
+        bots(&quota, &json!([found("2026-12-11T11:00:00Z")]), &none).await,
+        format!("BOT coderabbit quota {}\n", url(10))
+    );
+    // So does a review of the head under way.
+    let mut running = check(
+        30,
+        "coderabbitai",
+        "CodeRabbit",
+        "Review in progress",
+        "",
+        "",
+    );
+    running["status"] = json!("in_progress");
+    running["conclusion"] = Value::Null;
+    running["completed_at"] = Value::Null;
+    running["started_at"] = json!("2026-12-11T12:05:00Z");
+    assert_eq!(
+        bots(&quota, &none, &json!([running])).await,
+        "BOT coderabbit reviewing -\n"
     );
 }
 

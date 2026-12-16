@@ -168,6 +168,8 @@ shows that its review of the head is under way (for example a running check
 run), and `unknown` for a bot whose adapter does not describe its results.
 `request` does not ask a bot that is `reviewing`, unless it showed no sign of its review for `request.retry_secs`. A result counts for the head if it names the head
 commit, or, when it names no commit, if it came after the head was committed.
+A quota of an earlier head holds for the head too, until the bot reports
+something else or shows that it reviews the head.
 Some bots report their results only in a check run; GitHub lists the latest
 run of a check for a commit, so such a bot has at most one result per head.
 If the token may not read checks, `status` and `request` warn on stderr and go
