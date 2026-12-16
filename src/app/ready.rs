@@ -65,10 +65,48 @@ pub struct BotReady {
 /// request.
 pub const SAVED: &str = "ready";
 
-/// Keeps `readiness` for [`saved`], if `keep`; says why it could not.
-pub fn keep<F>(ctx: &Ctx<'_, F>, readiness: &Readiness, keep: bool) -> Option<String> {
+/// What a kept readiness was asked for: a later call with other options
+/// must not take it for its own.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Asked {
+    bots: Vec<String>,
+    clean_streak: Vec<(String, u32)>,
+    waive: Vec<String>,
+    ignore_checks: bool,
+}
+
+impl From<&Options<'_>> for Asked {
+    fn from(options: &Options<'_>) -> Self {
+        Self {
+            bots: options.bots.to_vec(),
+            clean_streak: options.clean_streak.to_vec(),
+            waive: options.waive.to_vec(),
+            ignore_checks: options.ignore_checks,
+        }
+    }
+}
+
+/// A readiness as [`keep`] keeps it.
+#[derive(Debug, Serialize, Deserialize)]
+struct Kept<R> {
+    asked: Asked,
+    readiness: R,
+}
+
+/// Keeps `readiness`, found with `options`, for [`saved`], if `keep`; says
+/// why it could not.
+pub fn keep<F>(
+    ctx: &Ctx<'_, F>,
+    options: &Options<'_>,
+    readiness: &Readiness,
+    keep: bool,
+) -> Option<String> {
     let kept = if keep {
-        ctx.store.save(ctx.pr, SAVED, readiness)
+        let kept = Kept {
+            asked: options.into(),
+            readiness,
+        };
+        ctx.store.save(ctx.pr, SAVED, &kept)
     } else {
         Ok(())
     };
@@ -85,9 +123,16 @@ pub fn forget<F>(ctx: &Ctx<'_, F>, forget: bool) -> Option<String> {
     forgotten.err().map(|err| format!("{err:#}"))
 }
 
-/// The readiness of `pr` kept at most `max_age` seconds ago, if any.
-pub fn saved(store: &Store, pr: &PrRef, max_age: Option<u64>) -> Option<Readiness> {
-    store.saved(pr, SAVED, Duration::from_secs(max_age?))
+/// The readiness of `pr` kept at most `max_age` seconds ago with the same
+/// `options`, if any.
+pub fn saved(
+    store: &Store,
+    pr: &PrRef,
+    options: &Options<'_>,
+    max_age: Option<u64>,
+) -> Option<Readiness> {
+    let kept: Kept<Readiness> = store.saved(pr, SAVED, Duration::from_secs(max_age?))?;
+    (kept.asked == options.into()).then_some(kept.readiness)
 }
 
 /// What `ready` waits for, beyond the configuration.

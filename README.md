@@ -209,13 +209,13 @@ its author or branch waives every bot.
 `--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
 code 2 means an error.
 
-`ready` and every poll of `watch` keep what they found in the store, one file
-per pull request. `ready --max-age <seconds>` shows that instead of asking
-GitHub, as long as it is at most that old: a status line or an editor can
-show the pull request every few seconds while a `watch` polls it, without
-asking GitHub twice. It is what `ready` or `watch` waited for then, whatever
-`--bot`, `--clean-streak` and `--waive` say now. When `watch` sees the pull
-request closed, it removes the file. `watch --dry-run` keeps nothing.
+`rlp ready` and every poll of `rlp watch` keep what they found in the store,
+one file per pull request. `ready --max-age <seconds>` shows that instead of
+asking GitHub, as long as it is at most that old and was found with the same
+`--bot`, `--clean-streak` and `--waive`: a status line or an editor can show
+the pull request every few seconds while a `watch` polls it, without asking
+GitHub twice. `merge` removes the file once it merged, and so does `watch`
+when it sees the pull request closed. `watch --dry-run` keeps nothing.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive

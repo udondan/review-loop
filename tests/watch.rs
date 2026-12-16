@@ -156,8 +156,8 @@ async fn keeps_the_readiness_of_each_poll() {
     let pr: PrRef = "octo/repo#7".parse().unwrap();
     let hour = std::time::Duration::from_secs(3600);
     let saved: Value = setup.store().saved(&pr, "ready", hour).unwrap();
-    assert_eq!(saved["ready"], true, "{saved}");
-    assert_eq!(saved["head"], HEAD, "{saved}");
+    assert_eq!(saved["readiness"]["ready"], true, "{saved}");
+    assert_eq!(saved["readiness"]["head"], HEAD, "{saved}");
 
     let setup = Setup::new(&server.uri());
     // A directory where the file belongs.

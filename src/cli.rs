@@ -484,20 +484,22 @@ async fn ready(
     out: &mut dyn Write,
 ) -> Result<()> {
     let args = &cmd.ready;
-    if let Some(readiness) = app::ready::saved(store, &args.pr, cmd.max_age) {
-        return print_verdict(&readiness, json, out);
-    }
-    let forge = github(env, config).await?;
-    let ctx = &ctx(&forge, store, config, &args.pr);
     let options = app::ready::Options {
         bots: &args.bot,
         clean_streak: &args.clean_streak,
         waive: &args.waive,
         ..Default::default()
     };
+    // A misspelt bot fails alike, kept readiness or not.
+    app::ready::known(&config.bots, options.names())?;
+    if let Some(readiness) = app::ready::saved(store, &args.pr, &options, cmd.max_age) {
+        return print_verdict(&readiness, json, out);
+    }
+    let forge = github(env, config).await?;
+    let ctx = &ctx(&forge, store, config, &args.pr);
     let readiness = app::ready::ready(ctx, &options).await?;
     // A readiness that can't be kept is only one less to show later.
-    warn(app::ready::keep(ctx, &readiness, true).as_deref());
+    warn(app::ready::keep(ctx, &options, &readiness, true).as_deref());
     print_verdict(&readiness, json, out)
 }
 

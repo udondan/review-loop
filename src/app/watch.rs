@@ -240,7 +240,7 @@ async fn poll<F: Forge, L: LlmBackend>(
     let readiness = ready::ready(ctx, &options.ready).await?;
     // For whoever shows the pull request meanwhile, without asking GitHub
     // again: `rlp ready --max-age`.
-    ready::keep(ctx, &readiness, !options.dry_run)
+    ready::keep(ctx, &options.ready, &readiness, !options.dry_run)
         .map_or(Ok(()), |message| emit(&Event::Warning { message }))?;
     let declined: Vec<Event> = readiness
         .bots

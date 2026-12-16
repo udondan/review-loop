@@ -554,6 +554,31 @@ async fn shows_the_readiness_read_last() {
     assert_eq!(saved, live);
     let ready: Value = serde_json::from_str(&saved).unwrap();
     assert_eq!(ready["open_threads"][0]["id"], 31, "{ready}");
+    // Found with other options, it is not this call's: GitHub is asked.
+    let other = [
+        "--json",
+        "ready",
+        "octo/repo#7",
+        "--max-age",
+        "600",
+        "--waive",
+        "codex",
+    ];
+    let (result, _) = setup.run_out(&other).await;
+    assert!(!result.unwrap_err().is::<NotReady>());
+    // A misspelt bot fails before anything kept is shown.
+    let typo = [
+        "--json",
+        "ready",
+        "octo/repo#7",
+        "--max-age",
+        "600",
+        "--bot",
+        "nobot",
+    ];
+    let (result, _) = setup.run_out(&typo).await;
+    let err = result.unwrap_err().to_string();
+    assert!(err.contains("unknown bot nobot"), "{err}");
     // Too old: GitHub is asked, and it is gone.
     let args = ["--json", "ready", "octo/repo#7", "--max-age", "0"];
     let (result, _) = setup.run_out(&args).await;
