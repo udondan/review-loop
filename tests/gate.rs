@@ -663,6 +663,37 @@ async fn a_twin_comes_before_a_declined_bot() {
     setup.run(&["gate", "octo/repo#7"]).await.unwrap();
 }
 
+/// The configuration of the base branch may waive a bot for pull requests
+/// from forks; the other bots still count for them.
+#[tokio::test]
+async fn waives_a_bot_for_forks() {
+    let config = "[bots.gemini.ready]\nwaive_forks = true\n";
+    let head = |repo: &str| json!({ "sha": HEAD, "ref": "topic", "repo": { "full_name": repo } });
+    let args = ["gate", "octo/repo#7", "--dry-run", "--bot", "codex,gemini"];
+    let server = serve(Pull {
+        config: Some(config),
+        head: head("fork/repo"),
+        ..Pull::default()
+    })
+    .await;
+    let text = Setup::new(&server.uri()).run(&args).await.unwrap();
+    assert!(
+        text.contains("BOT codex ready clean 1/1 https://github.com/octo/repo/pull/7#c12\nBOT gemini waived waiting 0/1 -\nREADY\n"),
+        "{text}"
+    );
+    let server = serve(Pull {
+        config: Some(config),
+        head: head("octo/repo"),
+        ..Pull::default()
+    })
+    .await;
+    let text = Setup::new(&server.uri()).run(&args).await.unwrap();
+    assert!(
+        text.contains("BOT gemini waiting waiting 0/1 -\nNOT_READY\n"),
+        "{text}"
+    );
+}
+
 /// The configuration of the base branch may waive every bot for the pull
 /// requests of an author or from a branch of the repository.
 #[tokio::test]
