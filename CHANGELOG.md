@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.6](https://github.com/udondan/review-loop/compare/v0.1.5...v0.1.6) (2026-12-16)
+
+
+### Bug Fixes
+
+* show the review-bots band and pane in VS Code and other SDK hosts ([#104](https://github.com/udondan/review-loop/issues/104)) ([e2bc3f9](https://github.com/udondan/review-loop/commit/e2bc3f92c0ae2baf373bc83dd541e6686e4d4eae))
+
+
+### Dependencies
+
+* **deps:** update rust crate tokio to v1.54.2 ([#97](https://github.com/udondan/review-loop/issues/97)) ([3100398](https://github.com/udondan/review-loop/commit/3100398c30b0948858ab4080068c4b6e139217b0))
+
 ## [0.1.5](https://github.com/udondan/review-loop/compare/v0.1.4...v0.1.5) (2026-12-16)
 
 
