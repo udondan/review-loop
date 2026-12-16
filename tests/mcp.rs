@@ -313,6 +313,14 @@ async fn reads_a_pull_request() {
     assert_eq!(merge["outcome"], "not_ready", "{merge}");
     let message = failure(&client, "rlp_merge", json!({ "pr": PR, "method": "x" })).await;
     assert!(message.contains("unknown merge method"), "{message}");
+    for tool in ["rlp_ready", "rlp_merge", "rlp_request", "rlp_watch"] {
+        let none = json!({ "pr": PR, "max_reviews": { "codex": 0 } });
+        let message = failure(&client, tool, none).await;
+        assert!(
+            message.starts_with("max_reviews must be at least 1"),
+            "{tool}: {message}"
+        );
+    }
     client.cancel().await.unwrap();
 }
 

@@ -342,6 +342,11 @@ async fn rejects_unknown_bots_and_bad_streaks() {
         (["--waive", "nobody"], "unknown bot nobody"),
         (["--clean-streak", "codex"], "expected bot=n, got \"codex\""),
         (["--clean-streak", "codex=x"], "not a count: \"x\""),
+        (
+            ["--max-reviews", "codex=0"],
+            "max_reviews must be at least 1",
+        ),
+        (["--max-reviews", "codex"], "expected bot=n, got \"codex\""),
     ] {
         let mut all = vec!["ready", "octo/repo#7"];
         all.extend(args);

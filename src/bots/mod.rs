@@ -93,8 +93,8 @@ pub struct Ready {
     /// How many reviews of the pull request, one per commit that came to
     /// `clean` or `findings`, the bot gets at most. Then it is no longer
     /// asked, and the pull request is ready for it once none of its review
-    /// threads is open. Default: no limit.
-    #[serde(default)]
+    /// threads is open. At least 1. Default: no limit.
+    #[serde(default, deserialize_with = "limit")]
     pub max_reviews: Option<u32>,
     /// What a review the bot declined for the head means.
     #[serde(default)]
@@ -142,6 +142,19 @@ fn one() -> u32 {
 fn enabled() -> bool {
     true
 }
+
+/// A `max_reviews` of at least 1.
+fn limit<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<u32>, D::Error> {
+    let n = u32::deserialize(deserializer)?;
+    if n == 0 {
+        return Err(serde::de::Error::custom(NO_REVIEWS));
+    }
+    Ok(Some(n))
+}
+
+/// Why a `max_reviews` of 0 is refused.
+pub const NO_REVIEWS: &str =
+    "max_reviews must be at least 1; to switch a bot off, use `rlp bots off`";
 
 /// How the comments of a bot on the conversation of a pull request are read.
 #[derive(Debug, Clone, Default, Deserialize)]
