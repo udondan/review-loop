@@ -24,15 +24,16 @@ after each change; call it again until `end` is `ready`, `declined` or
    way that shows you each line as it comes:
 
    ```sh
-   rlp watch owner/repo#123 --request --bot codex,sourcery
+   rlp watch owner/repo#123 --request
    ```
 
-   `--bot` names every bot that must review the pull request: the ones the
-   repository works with, including any configured with
-   `ready.required = true`, since the list replaces the configured ones.
-   Without it, `rlp` waits for the bots that already took part or are
-   configured as required, so on a fresh pull request it asks only the
-   latter.
+   It asks and waits for the active bots, which `rlp bots` lists; the user
+   switches them on or off there, and the watch follows a switch at its
+   next poll. While no bot is chosen, `rlp` waits for the bots that already
+   took part or are configured as required, so on a fresh pull request it
+   asks only the latter. Pass `--bot` only if the user names bots for this
+   pull request: it replaces the active ones, so add the bots configured
+   with `ready.required = true`.
 
    It follows the pull request across pushes, asks the bots for a review of
    each new head, answers repeated findings on its own and prints one line
@@ -93,14 +94,14 @@ the reason with `--reason`.
 ## Before a merge
 
 - Merge only if the user allowed it, and only with
-  `rlp merge owner/repo#123 --bot codex,sourcery` (the bots you watch with,
-  and every bot with `ready.required = true`: the list replaces the
-  configured ones), never with `gh pr merge` or the web page: someone may have pushed since the
+  `rlp merge owner/repo#123` (with the same `--bot` as the watch, if you
+  gave one), never with `gh pr merge` or the web page: someone may have pushed since the
   watch ended. It checks like `rlp ready` and merges only if the pull request
   is ready, and only the head it checked. It prints `MERGED` and exits with 0,
   or `NOT_MERGED` with the reason and exits with 1. `--dry-run` checks only the readiness and the method; GitHub may still
   refuse the merge.
-- `rlp ready owner/repo#123 --bot codex,sourcery` tells without merging. It
+- `rlp ready owner/repo#123` (with the same `--bot` as the watch, if it
+  has one) tells without merging. It
   prints `READY` and exits with 0 only if the pull request is open, every
   required bot is done with the head, no review thread is open, every check
   passed, there is no conflict with the base branch and it is not behind a

@@ -1,0 +1,721 @@
+import { expect, test } from 'claude-code/testing'
+
+import { failure } from './read'
+import { brief, prTone, row, status } from './text'
+import { flipped } from './view'
+
+declare function setTimeout(run: () => void, ms: number): unknown
+
+const PANE = {
+  plugin: 'review-loop',
+  component: 'Pane',
+  requestId: 'review-bots',
+  props: {
+    title: 'Review bots',
+    isFocused: false,
+    bodyColumns: 80,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+const BAND = {
+  plugin: 'review-loop',
+  component: 'AbovePrompt',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 10,
+    bodyColumns: 120,
+    scroll: { offset: 0, bodyRows: 9 },
+    view: {},
+  },
+} as const
+
+const LIST = {
+  source: 'local',
+  file: '/repo/.git/review-loop.toml',
+  bots: [
+    {
+      bot: 'codex',
+      active: 'on',
+      can_request: true,
+      review: {
+        state: 'reviewing',
+        rounds: { clean: 2, findings: 1, quota: 1, error: 0, declined: 0, pending: 1 },
+        findings: { total: 3, open: 1 },
+      },
+    },
+    {
+      bot: 'graphite',
+      active: 'off',
+      can_request: false,
+      review: {
+        state: 'findings',
+        rounds: { clean: 0, findings: 3, quota: 0, error: 0, declined: 0, pending: 0 },
+        findings: { total: 1, open: 0 },
+      },
+    },
+    { bot: 'sourcery', active: 'off', can_request: true },
+  ],
+}
+
+const READY = {
+  ready: false,
+  bots: [{ bot: 'codex', ready: false, waived: false, state: 'reviewing' }],
+  open_threads: [{ bot: 'codex' }, { bot: null }],
+  checks: [{ name: 'build', state: 'pending' }],
+  conflict: false,
+  behind: false,
+  closed: false,
+}
+
+type Run = { argv: readonly string[] }
+
+type Answer = { exitCode: number; stdout: string; stderr: string }
+
+// Stands for the engine under the plugin: rlp answers with `list`, unless
+// `answer` answers for it, gh with the pull request of the checkout, the
+// first of `checkout` each time, or with MERGED for a pull request in
+// `closed`. Every program run is kept in `runs`, every pane opened in
+// `opened`. A run that `hold` gives a promise for waits for it first.
+function engine(
+  on: any,
+  runs: string[][],
+  gh = 0,
+  {
+    list = LIST as object,
+    checkout = ['7'],
+    answer = (_: readonly string[]): Answer | { deny: string } | null => null,
+    ran = Promise.resolve(),
+    closed = new Set<string>(),
+    opened = [] as string[],
+    ready = READY as object,
+    hold = (_: readonly string[]): Promise<void> | null => null,
+  } = {},
+) {
+  on('command.register', () => ({ value: { command: 'review-bots' } }))
+  on('ui.open', (_: unknown, e: { id: string }) => {
+    opened.push(e.id)
+
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', (_: unknown, e: { id: string }) => {
+    opened.splice(opened.indexOf(e.id), 1)
+
+    return { value: undefined }
+  })
+  on('ui.toast', () => ({ value: undefined }))
+  on('ui.panes', () => ({
+    value: opened.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
+  }))
+  on('clock.every', () => ({ value: { cancel: () => {} } }) as never)
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('tool.call', async () => {
+    await ran
+
+    return { result: {} }
+  })
+  on('process.run', async (_: unknown, e: Run) => {
+    runs.push([...e.argv])
+    await hold(e.argv)
+    const answered = answer(e.argv)
+    if (answered !== null) return 'deny' in answered ? answered : { value: answered }
+    if (e.argv[0] === 'git' && e.argv[1] === 'remote') {
+      const remotes = [
+        'origin\tgit@github.com:me/repo.git (fetch)',
+        'upstream\thttps://github.com/Owner/repo.git (fetch)',
+      ]
+
+      return { value: { exitCode: 0, stdout: `${remotes.join('\n')}\n`, stderr: '' } }
+    }
+    if (e.argv[0] === 'gh') {
+      const number = checkout.length > 1 ? checkout.shift() : checkout[0]
+
+      return {
+        value: {
+          exitCode: gh,
+          stdout: `https://github.com/owner/repo/pull/${number}\n`,
+          stderr: '',
+        },
+      }
+    }
+    if (e.argv[2] === 'ready') {
+      const pr = e.argv[3] ?? ''
+      const told = { ...(ready as { ready: boolean }), closed: closed.has(pr) }
+
+      return { value: { exitCode: told.ready ? 0 : 1, stdout: JSON.stringify(told), stderr: '' } }
+    }
+
+    return { value: { exitCode: 0, stdout: JSON.stringify(list), stderr: '' } }
+  })
+}
+
+// Lets the refreshes the plugin started without waiting for them finish.
+async function settle() {
+  await new Promise<void>(resolve => setTimeout(resolve, 20))
+}
+
+// Opens the pane, as /review-bots does: only then are the bots read.
+async function open($: any) {
+  await $.command.run({ command: 'review-bots', args: '' } as never)
+  await settle()
+}
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`the pane lists the bots of the pull request (${surface})`, async ($, on) => {
+    const runs: string[][] = []
+    engine(on, runs)
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+    await open($)
+    await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42 --request' })
+
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe(
+      'owner/repo#42',
+    )
+    // A choice for the checkout alone says so, by the button that undoes it.
+    expect((await ui.find({ type: 'Text', text: /checkout/ }))?.text).toBe('(this checkout only)')
+    expect((await ui.find({ type: 'Button', key: 'reset' }))?.text).toBe(' ↺ reset ')
+    expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
+    expect((await ui.find({ type: 'Button', key: 'codex' }))?.text).toBe(
+      '● codex  reviewing  4 reviews · 1 pending · 3 findings, 1 open',
+    )
+    // Off: a bot that reviewed shows its state, in the columns of its part;
+    // the others share a line.
+    expect(await ui.find({ type: 'Text', text: 'ACTIVE' })).toBeDefined()
+    // The bots that are off show once unfolded.
+    expect((await ui.find({ type: 'Button', key: 'fold' }))?.text).toBe('▸ OFF (2)')
+    expect(await ui.find({ type: 'Button', key: 'sourcery' })).toBeUndefined()
+    await ui.press({ key: 'fold' })
+    expect((await ui.find({ type: 'Button', key: 'fold' }))?.text).toBe('▾ OFF (2)')
+    expect((await ui.find({ type: 'Button', key: 'graphite' }))?.text).toBe('○ graphite  resolved')
+    expect((await ui.find({ type: 'Button', key: 'sourcery' }))?.text).toBe('○ sourcery')
+    await ui.unmount()
+  })
+}
+
+test('a press switches the bot', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'codex' })
+  await ui.press({ key: 'fold' })
+  await ui.press({ key: 'sourcery' })
+  await ui.press({ key: 'reset' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  expect(runs).toContainEqual(['rlp', 'bots', 'on', '--local', 'sourcery'])
+  expect(runs).toContainEqual(['rlp', 'bots', 'reset', '--local'])
+  await ui.unmount()
+})
+
+test('without a call of rlp, the pull request of the checkout counts', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /owner\/repo#7/ }))?.text).toBe('owner/repo#7')
+  await ui.unmount()
+})
+
+test('without a pull request, the pane still lists the bots', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 1)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /No pull request/ }))?.text).toBe(
+    'No pull request yet',
+  )
+  expect(runs).toContainEqual(['rlp', '--json', 'bots'])
+  await ui.unmount()
+})
+
+test('without a pull request, a bot is switched for the checkout', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 1, { list: { ...LIST, source: 'user', file: undefined } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  await settle()
+  await ui.unmount()
+})
+
+test('an error of rlp is shown', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'review-bots' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: { cancel: () => {} } }) as never)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.panes', () => ({
+    value: [{ id: 'review-bots', title: '', isShown: true, isFocused: false, isPlaced: true }],
+  }))
+  on('process.run', () => ({
+    value: {
+      exitCode: 2,
+      stdout: '',
+      stderr: 'rlp: no GitHub token\n',
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+    },
+  }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /token/ }))?.text).toBe('rlp: no GitHub token')
+  await ui.unmount()
+})
+
+test('a bot of another repository is switched in the user configuration', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { list: { ...LIST, source: 'user', file: undefined } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // The checkout's own repository: the user's choice stays as it is.
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  expect(await ui.find({ type: 'Button', key: 'reset' })).toBeUndefined()
+
+  // GitHub names a repository in any case.
+  runs.length = 0
+  await $.tool.call({ tool: 'Bash', command: 'rlp status OWNER/Repo#7' })
+  await settle()
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  await settle()
+
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await settle()
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--global', 'codex'])
+  await settle()
+  await ui.unmount()
+})
+
+test('a bot is not switched while the repository of the checkout is unknown', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    list: { ...LIST, source: 'user', file: undefined },
+    answer: argv => (argv[1] === 'remote' ? { exitCode: 128, stdout: '', stderr: 'not a git repository\n' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'codex' })
+  expect(runs.some(argv => argv[1] === 'bots' && argv[2] === 'off')).toBe(false)
+  expect(await ui.find({ type: 'Text', text: /git remote failed/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a watch in the Monitor tool names its pull request', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Monitor', command: 'rlp watch owner/repo#5 2>&1' } as never)
+  await settle()
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#5', '--max-age', '120'])
+})
+
+test('a session nobody looks at asks nothing', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
+  await $.tool.call({ tool: 'Bash', command: 'rlp ready owner/repo#5' })
+  await settle()
+  expect(runs).toEqual([])
+})
+
+test('an error shows the line that says what went wrong', async () => {
+  const clap = "error: unexpected argument '--max-age' found\n\nUsage: rlp ready <PR>\n\nFor more information, try '--help'.\n"
+  expect(failure(clap, 'x')).toBe("error: unexpected argument '--max-age' found")
+  expect(failure('rlp: no access\n', 'x')).toBe('rlp: no access')
+  expect(failure('something\nelse\n', 'x')).toBe('else')
+  expect(failure('', 'x')).toBe('x')
+})
+
+test('the pull request is the one the last call of rlp names', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const shows = async (pr: string) =>
+    expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe(pr)
+
+  await $.tool.call({
+    tool: 'Bash',
+    command: 'rlp reject owner/repo#42 1 --reason "fixed in https://github.com/owner/repo/pull/9"',
+  })
+  await shows('owner/repo#42')
+  await $.tool.call({
+    tool: 'Bash',
+    command: 'rlp status a/b#1 && ~/.cargo/bin/rlp ready https://github.com/c/d/pull/2; echo a/b#3',
+  })
+  await shows('c/d#2')
+  // A command without rlp, or a call that names none, keeps it.
+  await $.tool.call({ tool: 'Bash', command: 'echo owner/repo#5' })
+  await $.tool.call({ tool: 'Bash', command: "rlp bots --reason 'see x/y#6'" })
+  await shows('c/d#2')
+  await $.tool.call({ tool: 'mcp__rlp__rlp_ready', pr: 'github:e/f#3' } as never)
+  await shows('e/f#3')
+  await $.tool.call({ tool: 'Bash', command: `rlp status "g/h#4" --reason 'i/j#5'` })
+  await shows('g/h#4')
+  // An rlp call quoted in a reason is no call of its own.
+  await $.tool.call({
+    tool: 'Bash',
+    command: 'rlp reject k/l#7 1 --reason "use rlp status m/n#8; then retry"',
+  })
+  await shows('k/l#7')
+  await ui.unmount()
+})
+
+test('without a call of rlp, the pull request follows the checkout', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { checkout: ['7', '8'] })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'review-bots', args: '' } as never)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('owner/repo#8')
+  await ui.unmount()
+})
+
+test('a failed switch stays shown until one succeeds', async ($, on) => {
+  const runs: string[][] = []
+  let fail = true
+  engine(on, runs, 0, {
+    answer: argv =>
+      argv[1] === 'bots' && argv[2] !== undefined && argv[2] !== 'on' && fail
+        ? { exitCode: 2, stdout: '', stderr: `rlp: can't ${argv[2]}\n` }
+        : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  await ui.press({ key: 'codex' })
+  expect((await ui.find({ type: 'Text', text: /can't/ }))?.text).toBe("rlp: can't off")
+  await ui.press({ key: 'reset' })
+  expect((await ui.find({ type: 'Text', text: /can't/ }))?.text).toBe("rlp: can't reset")
+  fail = false
+  await ui.press({ key: 'fold' })
+  await ui.press({ key: 'sourcery' })
+  expect(await ui.find({ type: 'Text', text: /can't/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the bots of a pull request rlp can not read are not shown', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    answer: argv =>
+      argv.includes('x/y#9') ? { exitCode: 2, stdout: '', stderr: 'rlp: no access\n' } : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()
+
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  expect((await ui.find({ type: 'Text', text: /no access/ }))?.text).toBe('rlp: no access')
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a running rlp call already shows its pull request', async ($, on) => {
+  const runs: string[][] = []
+  let done = () => {}
+  const ran = new Promise<void>(resolve => {
+    done = resolve
+  })
+  engine(on, runs, 0, { ran })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await open($)
+  const call = $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#9' })
+  await new Promise<void>(resolve => setTimeout(resolve, 20))
+  expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#9', '--max-age', '120'])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /owner\/repo#9/ }))?.text).toBe('owner/repo#9')
+  done()
+  await call
+  await ui.unmount()
+})
+
+test('a switch whose rlp does not start shows why', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    answer: argv => (argv[2] === 'off' ? { deny: 'rlp timed out' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'codex' })
+  expect((await ui.find({ type: 'Text', text: /timed out/ }))?.text).toContain('rlp timed out')
+  await ui.unmount()
+})
+
+test('the band shows a line for each pull request and opens the pane on it', async ($, on) => {
+  const runs: string[][] = []
+  const opened: string[] = []
+  engine(on, runs, 0, { opened })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  // The pane opens only when asked for.
+  expect(opened).toEqual([])
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch other/repo#5' })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  // A pull request of a remote of the checkout is named by its number alone.
+  expect((await band.find({ type: 'Link', text: '#42' }))?.props).toMatchObject({
+    href: 'https://github.com/owner/repo/pull/42',
+  })
+  expect((await band.find({ type: 'Link', text: 'other/repo#5' }))?.props).toMatchObject({
+    href: 'https://github.com/other/repo/pull/5',
+  })
+  expect((await band.find({ type: 'Text', text: /codex/ }))?.text).toBe(' codex: ⟳ reviewing, 1 open ')
+  expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe(' … 1 check running ')
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual(['review-bots'])
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('owner/repo#42')
+  await pane.press({ key: 'pr:other/repo#5' })
+  expect((await pane.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('other/repo#5')
+  await pane.unmount()
+  // The button of another pull request switches the open pane to it; the
+  // button of the one it shows closes it, and the next opens it again.
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual(['review-bots', 'review-bots'])
+  opened.length = 1
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual([])
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual(['review-bots'])
+  await band.unmount()
+})
+
+test('a merged pull request leaves the band', async ($, on) => {
+  const runs: string[][] = []
+  const closed = new Set<string>()
+  engine(on, runs, 0, { closed })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch other/repo#5' })
+  closed.add('owner/repo#42')
+  await $.tool.call({ tool: 'Bash', command: 'rlp merge other/repo#5' })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: /owner\/repo#42/ })).toBeUndefined()
+  await band.unmount()
+})
+
+test('without a pull request the band stays empty', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 1)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text' })).toBeUndefined()
+  await band.unmount()
+})
+
+test('the band says when the bots of a pull request can not be read', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    ready: { ...READY, bots: [] },
+    answer: argv =>
+      argv.includes('x/y#9') ? { exitCode: 2, stdout: '', stderr: 'rlp: no access\n' } : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status a/b#1' })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: 'x/y#9' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: 'rlp: no access' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: 'no active bot' })).toBeDefined()
+  await band.unmount()
+})
+
+test('when every pull request is closed, the pane still lists the bots', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { closed: new Set(['owner/repo#7']) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /No pull request/ }))?.text).toBe(
+    'No pull request yet',
+  )
+  expect(runs).toContainEqual(['rlp', '--json', 'bots'])
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the state of a pull request and its bots has a color', async () => {
+  const ready = { ...READY, bots: [], open_threads: [], checks: [] }
+  expect(status({ ...ready, ready: true })).toEqual([{ text: '✓ ready', color: 'success' }])
+  expect(
+    status({
+      ...ready,
+      checks: [
+        { name: 'a', state: 'failure' },
+        { name: 'b', state: 'failure' },
+        { name: 'c', state: 'pending' },
+      ],
+      open_threads: [{}],
+      conflict: true,
+      behind: true,
+    }),
+  ).toEqual([
+    { text: '✗ 2 checks failed', color: 'error' },
+    { text: '… 1 check running', color: 'warning' },
+    { text: '1 open thread', color: 'error' },
+    { text: 'conflict', color: 'error' },
+    { text: 'behind its base', color: 'warning' },
+  ])
+  const bot = (state: string, waived = false) => ({ bot: 'codex', ready: false, waived, state })
+  expect(brief(bot('clean'), 0)).toEqual({ text: 'codex: ✓ no findings', color: 'success' })
+  expect(brief(bot('findings'), 2)).toEqual({ text: 'codex: ✗ 2 open', color: 'error' })
+  expect(brief(bot('findings'), 0)).toEqual({ text: 'codex: ✗ findings resolved', color: 'success' })
+  expect(brief(bot('quota'), 0).color).toBe('error')
+  expect(brief(bot('waiting', true), 0)).toEqual({ text: 'codex: … waiting (waived)', color: 'subtle' })
+  expect(brief({ ...bot('new'), bot: 'qodo' }, 0)).toEqual({ text: 'qodo: new', color: undefined })
+  expect(brief({ ...bot('clean'), passes: 1, needed: 2 }, 0).text).toBe('codex: ✓ no findings, 1 of 2 reviews')
+  expect(brief({ ...bot('findings'), passes: 1, needed: 2 }, 0).text).toBe('codex: ✗ findings resolved, 1 of 2 reviews')
+  expect(brief({ ...bot('clean'), ready: true, passes: 2, needed: 2 }, 0).text).toBe('codex: ✓ no findings')
+  // The pane names the last review of the head: clean, the findings still
+  // open, or resolved; the counts after it are of the whole pull request.
+  const rounds = { clean: 0, findings: 1, quota: 0, error: 0, declined: 0, pending: 0 }
+  const said = (state: string, open: number) =>
+    row({
+      bot: 'codex',
+      active: 'on',
+      can_request: true,
+      review: { state, rounds, findings: { total: 2, open } },
+    } as never)[1]
+  expect(said('clean', 0)).toEqual({ text: 'clean', color: 'success' })
+  expect(said('findings', 2)).toEqual({ text: '2 open', color: 'error' })
+  expect(said('findings', 0)).toEqual({ text: 'resolved', color: 'success' })
+  expect(said('quota', 0)?.text).toBe('over quota')
+  const entry = { list: null, listError: null, error: null }
+  expect(prTone({ ...entry, ready: { ...ready, ready: true } })).toBe('success')
+  expect(prTone({ ...entry, ready: { ...ready, conflict: true } })).toBe('error')
+  expect(prTone({ ...entry, ready })).toBe('warning')
+})
+
+test('a readiness rlp can no longer read is not shown', async ($, on) => {
+  const runs: string[][] = []
+  let fail = false
+  engine(on, runs, 0, {
+    ready: { ...READY, ready: true, checks: [] },
+    answer: argv => (fail && argv[2] === 'ready' ? { exitCode: 2, stdout: '', stderr: 'rlp: timeout\n' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: ' ✓ ready ' }))?.props).toMatchObject({ inverse: true, color: 'success' })
+  fail = true
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  expect(await band.find({ type: 'Text', text: ' ✓ ready ' })).toBeUndefined()
+  await band.unmount()
+})
+
+test('the band shows what rlp watch read last, and asks for the bots only for the pane', async ($, on) => {
+  const runs: string[][] = []
+  const opened: string[] = []
+  engine(on, runs, 0, { opened })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await settle()
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
+  expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
+
+  await open($)
+  expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  // A switch takes what rlp read lately too: rlp works the readiness out
+  // anew from it, for the bots now active.
+  runs.length = 0
+  await pane.press({ key: 'codex' })
+  await settle()
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
+  expect(runs).not.toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42'])
+  await pane.unmount()
+
+  // Closed, the pane no longer asks.
+  opened.length = 0
+  runs.length = 0
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  await settle()
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
+  expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
+})
+
+test('the pane waits for the bots it has not read yet', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Text', text: /^…$/ }))?.text).toBe('…')
+  await pane.unmount()
+})
+
+test('the pane shows which bot is on before GitHub answers, and the bot a press switches', async ($, on) => {
+  const runs: string[][] = []
+  let release = () => {}
+  const github = new Promise<void>(resolve => (release = resolve))
+  let finish = () => {}
+  const switching = new Promise<void>(resolve => (finish = resolve))
+  engine(on, runs, 0, {
+    hold: argv =>
+      argv[2] === 'bots' && argv[3] === 'me/repo#42' ? github : argv[1] === 'bots' && argv[2] === 'off' ? switching : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).toMatch(/^● codex/)
+  expect(await pane.find({ type: 'Text', text: 'reading the reviews from GitHub…' })).toBeDefined()
+  const pressed = pane.press({ key: 'codex' })
+  await settle()
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).toBe('◌ codex  switching…')
+  finish()
+  release()
+  await pressed
+  await settle()
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).not.toMatch(/switching/)
+  await pane.unmount()
+})
+
+test('a readiness that is no JSON is shown as an error', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    answer: argv => (argv[2] === 'ready' ? { exitCode: 1, stdout: 'oops', stderr: '' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: 'rlp exited with 1' })).toBeDefined()
+  await band.unmount()
+})
+
+test('a switch shows at once in the pull request it was made for', () => {
+  const list = { ...LIST, bots: LIST.bots.map(bot => ({ ...bot, active: 'on' as const })) }
+  const entries = { 'x/y#9': { list }, 'x/y#8': { list: null }, 'a/b#1': { list } } as never
+  const after = flipped(entries, { pr: 'x/y#9', bot: 'codex', verb: 'off' }) as Record<string, { list: typeof list | null }>
+  expect(after['x/y#9']?.list?.bots.find(bot => bot.bot === 'codex')?.active).toBe('off')
+  expect(after['x/y#9']?.list?.bots.find(bot => bot.bot === 'sourcery')?.active).toBe('on')
+  expect(after['x/y#8']?.list).toBeNull()
+  expect(after['a/b#1']?.list?.bots.find(bot => bot.bot === 'codex')?.active).toBe('on')
+})

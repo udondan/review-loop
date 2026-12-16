@@ -1,0 +1,199 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { Bot, BotList, View } from '../types'
+
+import { toolPr } from './pr'
+import { checkoutPr, checkoutRepos, failure, readBots, readPr, rlp, switchScope } from './read'
+import { drawBand, drawPane } from './draw'
+import { EMPTY, flipped, merged, paneShows, shown } from './view'
+
+const PANE = 'review-bots'
+const TITLE = 'Review bots'
+const COMMAND = 'review-bots'
+const EVERY_MS = 60_000
+
+const view = atom(
+  { plugin: 'review-loop', key: 'view' } as const,
+  {
+    named: [],
+    checkout: null,
+    repos: [],
+    entries: {},
+    plain: EMPTY,
+    selected: null,
+    failed: null,
+    busy: null,
+    offOpen: false,
+  } as View,
+  { shape: 'view-8' },
+)
+
+// Each refresh has a number. One saves what it read unless a later one
+// already did, so a slow one can't bring back an older state, and a new one
+// never throws away what an earlier one finished.
+let started = 0
+let saved = 0
+
+// rlp takes what any rlp command, a running watch above all, read of a pull
+// request lately, so a refresh asks GitHub only for what nobody read then.
+// The bots of a pull request, which take more calls to GitHub, are read only
+// for an open pane.
+async function refresh($: EngineInterface): Promise<void> {
+  const mine = ++started
+  const v = await read($, view)
+  const checkout = v.named.length === 0 ? await checkoutPr($) : null
+  const prs = shown({ ...v, checkout })
+  const open = (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
+  // The open pane shows at once which bot is on, from the configuration,
+  // which rlp reads without GitHub; how they reviewed follows.
+  if (open) {
+    const fast = await readBots($, null)
+    if (fast.list !== null) await update($, view, old => ({ ...old, plain: { ...old.plain, list: fast.list } }))
+  }
+  const pane = open ? paneShows({ ...v, checkout }) : null
+  const results = await Promise.all(prs.map(async pr => readPr($, pr, { bots: pr === pane })))
+  // The bots of the configuration alone, which rlp reads without GitHub: the
+  // open pane shows from them which bot is on, and without an open pull
+  // request it still lists them.
+  const plain = open || results.every(r => r.closed) ? await readBots($, null) : null
+  const repos = (await checkoutRepos($)) ?? v.repos
+  if (mine < saved) return
+  saved = mine
+  await update($, view, old => ({ ...merged(old, results, checkout, plain), repos }))
+}
+
+// Runs a switch; its failure stays shown until a switch succeeds.
+async function write($: EngineInterface, argv: string[], done: string, flip?: { pr: string | null; bot: string; verb: 'on' | 'off' }): Promise<void> {
+  let failed: string | null
+  try {
+    const ran = await rlp($, ['bots', ...argv])
+    failed = ran.exitCode === 0 ? null : failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
+  } catch (error) {
+    // rlp did not start or ran out of time.
+    failed = error instanceof Error ? error.message : String(error)
+  }
+  if (failed === null) $.ui.toast(done)
+  // Which bots are on shows at once; how they reviewed follows.
+  const plain = await readBots($, null)
+  // The pull request it was switched for takes the switch at once too, so no
+  // press acts on a state read before it, even while GitHub is not read again.
+  const switched = failed === null && flip !== undefined ? flip : null
+  await update($, view, old => ({
+    ...old,
+    failed,
+    busy: null,
+    plain: { ...old.plain, list: plain.list ?? old.plain.list },
+    entries: switched === null ? old.entries : flipped(old.entries, switched),
+  }))
+  // A press has a few seconds; reading GitHub again may take longer.
+  void refresh($)
+}
+
+// A bot is switched for this checkout alone, starting from the bots active
+// without it, unless the pane shows a pull request of another repository:
+// that one is switched in the user configuration, for every repository.
+async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void> {
+  const v = await read($, view)
+  // One switch at a time; the pressed bot says so until it is done.
+  if (v.busy !== null) return
+  await update($, view, old => ({ ...old, busy: bot.bot }))
+  const verb = bot.active === 'on' ? 'off' : 'on'
+  const scope = await switchScope($, paneShows(v), list.source)
+  if (scope === null) {
+    const failed = "can't tell the repositories of the checkout: git remote failed"
+    await update($, view, old => ({ ...old, failed, busy: null }))
+    return
+  }
+  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`, { pr: paneShows(v), bot: bot.bot, verb })
+}
+
+async function reset($: EngineInterface): Promise<void> {
+  await write($, ['reset', '--local'], 'local bot choice removed')
+}
+
+async function openPane($: EngineInterface, pr: string | null): Promise<void> {
+  if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
+  await $.ui.open({ id: PANE, title: TITLE })
+  void refresh($)
+}
+
+// The band's button: opens the pane on `pr`, switches an open pane to it,
+// and closes the pane when it shows `pr` already.
+async function togglePane($: EngineInterface, pr: string): Promise<void> {
+  const up = (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
+  if (up && (await read($, view)).selected === pr) return $.ui.close({ id: PANE })
+  await openPane($, pr)
+}
+
+async function select($: EngineInterface, pr: string): Promise<void> {
+  await update($, view, old => ({ ...old, selected: pr }))
+  void refresh($)
+}
+
+export const register: Register = on => {
+  // Whether anybody looks at the session; set by session.start.
+  let interactive = false
+
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: COMMAND,
+      description: 'Show the review bots of rlp and switch them on or off',
+    })
+    // A session nobody looks at, such as claude -p, asks GitHub nothing.
+    interactive = e.isInteractive
+    if (interactive) {
+      $.clock.every(EVERY_MS, () => refresh($))
+      void refresh($)
+    }
+
+    return next(e)
+  })
+
+  on('command.run', { command: COMMAND }, async $ => {
+    await openPane($, null)
+
+    return { text: 'Review bots pane opened.' }
+  })
+
+  // A call of rlp names a pull request the session works on, and may have
+  // changed what it shows. The pull request is taken before the call runs,
+  // so a long one such as rlp watch shows it while it runs.
+  on('tool.call', async ($, e, next) => {
+    if (!interactive) return next(e)
+    const named = toolPr(e as { tool: string; command?: unknown; pr?: unknown })
+    if (named !== undefined && named !== null) {
+      const pr = named
+      await update($, view, old => ({
+        ...old,
+        named: old.named.includes(pr) ? old.named : [...old.named, pr],
+        selected: pr,
+      }))
+      void refresh($)
+    }
+    const ran = await next(e)
+    // The call's result does not wait for GitHub.
+    if (named !== undefined) void refresh($)
+
+    return ran
+  })
+
+  // A line per pull request above the prompt, each with a button that opens
+  // the pane on it.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const v = await read($, view)
+    const prs = shown(v)
+    if (prs.length === 0) return next(e)
+    return drawBand($.ui.resolve(e), v, pr => togglePane($, pr))
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    return drawPane($.ui.resolve(e), await read($, view), {
+      select: pr => select($, pr),
+      toggle: (bot, list) => toggle($, bot, list),
+      reset: () => reset($),
+      fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
+    })
+  })
+}

@@ -66,6 +66,11 @@ run = [
 description = "Check that the tests cover every line changed against origin/main"
 run = ".githooks/pre-push"
 
+# Not run in CI, which has no claude CLI.
+[tasks.plugin]
+description = "Validate and test the Claude Code plugin with the claude CLI"
+run = ["claude plugin validate .", "claude plugin test ."]
+
 [tasks.hooks]
 description = "Install the git hooks that run the checks of CI"
 run = "scripts/install-hooks.sh"

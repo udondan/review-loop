@@ -8,7 +8,7 @@ repository = "https://github.com/udondan/review-loop"
 readme = "README.md"
 keywords = ["code-review", "github", "pull-request", "cli", "ai"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = ["/.github", "/.githooks", "/.qlty", "/scripts", "/tests"]
+exclude = ["/.claude-plugin", "/.github", "/.githooks", "/.qlty", "/hooks", "/scripts", "/tests", "/types"]
 
 [[bin]]
 name = "rlp"

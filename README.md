@@ -541,12 +541,51 @@ A coding agent can run the whole loop: watch the pull request, fix or reject
 each new finding and stop when it is ready. The instructions for that are in
 [`skills/pr-review-loop/SKILL.md`](https://github.com/udondan/review-loop/blob/main/skills/pr-review-loop/SKILL.md).
 
-- For an agent that reads skills, such as Claude Code, copy the folder
+- For Claude Code, install the plugin (see below), which brings the skill.
+- For another agent that reads skills, copy the folder
   `skills/pr-review-loop` into its skills folder, for example
-  `~/.claude/skills/` or `.claude/skills/` in a repository.
+  `.claude/skills/` in a repository.
 - For any other agent, add the instructions to the file it reads, for example
   `rlp agent-instructions >> AGENTS.md`. They are the same as the skill's,
   without its front matter.
+
+### Claude Code plugin
+
+The plugin brings the skill, a line above the prompt for each open pull
+request the session works on, and a pane, "Review bots". A line shows
+badges: first what `rlp ready` says of the pull request (ready, or its failed
+and running checks, open threads, a conflict), then each active bot with its
+state for the head and its open findings, for example `codex: ✓ no findings`
+or `codex: ✗ 2 open`. A badge is green when done, yellow while waiting and
+red when something failed. The session works on a pull request once a call of `rlp` names it;
+until one does, the line is the pull request of `gh pr view` in its folder. A
+merged or closed pull request leaves the band. In an interactive session, the
+lines refresh every minute and after every call of `rlp`, with `rlp ready --max-age 120`: while an
+`rlp watch` polls the pull request, they show what it read and don't ask
+GitHub again.
+
+The button `[bots]` of a line, or `/review-bots`, opens the pane. It lists
+every bot with how it reviewed the pull request: whether it is on, its state,
+its review rounds and how each ended (clean, with findings, over quota,
+failed, declined), how many are pending, and how many findings it raised.
+It reads them with `rlp bots <pr>` only while it is open. A press on a bot
+switches it on or off with `rlp bots on` or `rlp bots off`, and a running
+`rlp watch` without `--bot` follows at its next poll; one started with
+`--bot` keeps the bots it was given until it is started again. The press
+writes the local file of the checkout (`--local`), starting from the bots
+active without it, so other repositories keep their bots: for a pull request
+of any remote of the checkout, such as a fork's `origin` and its `upstream`.
+For a pull request of another repository, it writes your configuration
+(`--global`), which counts for every repository without a choice of its own.
+While `git` can't tell the remotes of the checkout, the press writes nothing
+and says so. The plugin needs `rlp` with `ready --max-age`, `gh` and `git` on
+the `PATH`.
+
+```text
+/plugin install review-loop --marketplace udondan/review-loop
+```
+
+From a shell: `claude plugin install review-loop --marketplace udondan/review-loop`.
 
 ## MCP server
 
