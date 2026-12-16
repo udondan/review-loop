@@ -366,7 +366,8 @@ rlp bots [owner/repo#123]
 
 # Switch bots on or off, in the local file (--local) or your configuration
 # (--global). Without either, the local file if there is one, else your
-# configuration. The first change starts from the bots active now.
+# configuration. The first change starts from the bots active now. A local
+# file that comes back to the bots active without it is removed.
 rlp bots on coderabbit
 rlp bots off sourcery --local
 
