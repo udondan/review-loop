@@ -94,6 +94,9 @@ rlp request owner/repo#123 --bot greptile --again
 rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
 rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
+# What watch or ready found last, if at most 120 seconds ago, without asking
+# GitHub.
+rlp ready owner/repo#123 --max-age 120
 
 # Merge the pull request, but only if it is ready, and only the head that was
 # checked: GitHub refuses the merge if someone pushed in between. Prints the
@@ -205,6 +208,14 @@ changes that. Without a required bot, a pull request is never ready, unless
 its author or branch waives every bot.
 `--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
 code 2 means an error.
+
+`ready` and every poll of `watch` keep what they found in the store, one file
+per pull request. `ready --max-age <seconds>` shows that instead of asking
+GitHub, as long as it is at most that old: a status line or an editor can
+show the pull request every few seconds while a `watch` polls it, without
+asking GitHub twice. It is what `ready` or `watch` waited for then, whatever
+`--bot`, `--clean-streak` and `--waive` say now. `watch --dry-run` keeps
+nothing.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive

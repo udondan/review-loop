@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 use jiff::Timestamp;
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::Ctx;
 use crate::bots::{BotSpec, Bots, ReportedIn, State};
@@ -73,8 +73,22 @@ impl Serialize for Progress {
     }
 }
 
+impl<'de> Deserialize<'de> for Progress {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(match text.as_str() {
+            "waiting" => Self::Waiting,
+            "reviewing" => Self::Reviewing,
+            "unknown" => Self::Unknown,
+            state => Self::Done(State::deserialize(serde::de::value::StrDeserializer::<
+                D::Error,
+            >::new(state))?),
+        })
+    }
+}
+
 /// A review thread that is not resolved.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct OpenThread {
     /// The ID of its first comment.
     pub id: u64,

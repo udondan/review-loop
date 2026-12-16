@@ -205,6 +205,11 @@ pub struct ReadyArgs {
     /// review the pull request.
     #[arg(long, value_delimiter = ',')]
     pub waive: Vec<String>,
+    /// Show the readiness that `watch` or `ready` read last, if it is at most
+    /// this many seconds old, without asking GitHub. It is what they waited
+    /// for, whatever the other options say.
+    #[arg(long, value_name = "SECONDS")]
+    pub max_age: Option<u64>,
 }
 
 /// The arguments of `watch`.
@@ -358,8 +363,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             (pr, None)
         }
         Command::Ready(args) => {
-            let forge = github(env, &config).await?;
-            ready(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await?;
+            ready(args, cli.json, env, (&config, &store), out).await?;
             (&args.pr, None)
         }
         Command::Merge(args) => {
@@ -468,9 +472,15 @@ fn reason_text(reason: Option<&str>, file: Option<&std::path::Path>) -> Result<S
 async fn ready(
     args: &ReadyArgs,
     json: bool,
-    ctx: &Ctx<'_, GitHub>,
+    env: &Env,
+    (config, store): (&Config, &Store),
     out: &mut dyn Write,
 ) -> Result<()> {
+    if let Some(readiness) = app::ready::saved(store, &args.pr, args.max_age) {
+        return print_verdict(&readiness, json, out);
+    }
+    let forge = github(env, config).await?;
+    let ctx = &ctx(&forge, store, config, &args.pr);
     let options = app::ready::Options {
         bots: &args.bot,
         clean_streak: &args.clean_streak,
@@ -478,7 +488,15 @@ async fn ready(
         ..Default::default()
     };
     let readiness = app::ready::ready(ctx, &options).await?;
-    print_readiness(&readiness, json, out)?;
+    // A readiness that can't be kept is only one less to show later.
+    warn(app::ready::keep(ctx, &readiness, true).as_deref());
+    print_verdict(&readiness, json, out)
+}
+
+/// Prints `readiness`; fails with [`NotReady`] if the pull request is not
+/// ready.
+fn print_verdict(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Result<()> {
+    print_readiness(readiness, json, out)?;
     if readiness.ready {
         Ok(())
     } else {

@@ -534,3 +534,42 @@ async fn behind_only_where_the_rules_can_be_read() {
     let err = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
     assert!(err.to_string().contains("rules of main"), "{err}");
 }
+
+/// `--max-age` shows the readiness read last while it is that young,
+/// without asking GitHub; older or none, it reads it anew.
+#[tokio::test]
+async fn shows_the_readiness_read_last() {
+    let server = serve(Pull {
+        threads: json!([thread(31, false)]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "600"];
+    let (result, live) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    server.reset().await;
+    let (result, saved) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(saved, live);
+    let ready: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(ready["open_threads"][0]["id"], 31, "{ready}");
+    // Too old: GitHub is asked, and it is gone.
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "0"];
+    let (result, _) = setup.run_out(&args).await;
+    assert!(!result.unwrap_err().is::<NotReady>());
+}
+
+/// A readiness that can't be kept still shows.
+#[tokio::test]
+async fn shows_the_readiness_it_cannot_keep() {
+    let server = serve(Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    std::fs::create_dir_all(setup.dir.path().join("store")).unwrap();
+    std::fs::write(setup.dir.path().join("store/github"), "").unwrap();
+    let args = ["ready", "octo/repo#7", "--clean-streak", "sourcery=0"];
+    rlp(&setup, &args)
+        .assert()
+        .code(0)
+        .stderr(predicates::str::contains("rlp: warning: can't write"));
+}

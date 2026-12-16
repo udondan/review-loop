@@ -145,6 +145,34 @@ async fn stops_when_ready() {
     assert_eq!(text, format!("HEAD {HEAD}\n{BOTS_DONE}READY\n"));
 }
 
+/// Keeps the readiness of each poll for `rlp ready --max-age`, and warns if
+/// it can't.
+#[tokio::test]
+async fn keeps_the_readiness_of_each_poll() {
+    let server = MockServer::start().await;
+    serve(&server, Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["watch", "octo/repo#7"]).await.unwrap();
+    let pr: PrRef = "octo/repo#7".parse().unwrap();
+    let hour = std::time::Duration::from_secs(3600);
+    let saved: Value = setup.store().saved(&pr, "ready", hour).unwrap();
+    assert_eq!(saved["ready"], true, "{saved}");
+    assert_eq!(saved["head"], HEAD, "{saved}");
+
+    let setup = Setup::new(&server.uri());
+    // A directory where the file belongs.
+    std::fs::create_dir_all(
+        setup
+            .dir
+            .path()
+            .join("store/github/octo__repo__7.ready.json"),
+    )
+    .unwrap();
+    let text = setup.run(&["watch", "octo/repo#7"]).await.unwrap();
+    assert!(text.contains("WARNING can't write"), "{text}");
+    assert!(text.ends_with("READY\n"), "{text}");
+}
+
 /// Reports a failed poll and the checks as they change, until it is ready.
 #[tokio::test]
 async fn reports_changes_until_ready() {
@@ -384,6 +412,14 @@ async fn reports_what_it_would_do() {
     let requests = server.received_requests().await.unwrap();
     assert!(requests.iter().all(|r| r.method.as_str() == "GET"
         || r.url.path() == "/graphql" && !r.body.windows(8).any(|w| w == b"mutation")));
+    // Nor does it keep the readiness.
+    assert!(
+        !setup
+            .dir
+            .path()
+            .join("store/github/octo__repo__7.ready.json")
+            .exists()
+    );
 }
 
 #[tokio::test]

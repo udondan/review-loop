@@ -2,17 +2,20 @@
 //! its head, no review thread is open, every check passed and it is open.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::Ctx;
 use super::status::{OpenThread, Progress, Snapshot, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
 use crate::forge::{Check, CheckState, Forge};
+use crate::pr_ref::PrRef;
+use crate::store::Store;
 
 /// Whether a pull request is ready to merge, and what it waits for.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent facts of the JSON output, not states of one machine"
@@ -39,7 +42,7 @@ pub struct Readiness {
 }
 
 /// Whether a required bot is done with the head.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct BotReady {
     pub bot: String,
     pub ready: bool,
@@ -56,6 +59,25 @@ pub struct BotReady {
     /// the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+}
+
+/// The name under which the store keeps the latest readiness of a pull
+/// request.
+pub const SAVED: &str = "ready";
+
+/// Keeps `readiness` for [`saved`], if `keep`; says why it could not.
+pub fn keep<F>(ctx: &Ctx<'_, F>, readiness: &Readiness, keep: bool) -> Option<String> {
+    let kept = if keep {
+        ctx.store.save(ctx.pr, SAVED, readiness)
+    } else {
+        Ok(())
+    };
+    kept.err().map(|err| format!("{err:#}"))
+}
+
+/// The readiness of `pr` kept at most `max_age` seconds ago, if any.
+pub fn saved(store: &Store, pr: &PrRef, max_age: Option<u64>) -> Option<Readiness> {
+    store.saved(pr, SAVED, Duration::from_secs(max_age?))
 }
 
 /// What `ready` waits for, beyond the configuration.
