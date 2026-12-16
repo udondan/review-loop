@@ -206,7 +206,10 @@ else every bot that took part, whose results
 `rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
 changes that. Without a required bot, a pull request is never ready, unless
 its author or branch waives every bot.
-`--clean-streak <bot>=<n>` overrides how manyEvery `rlp` command keeps each part of a pull request it reads from GitHub
+`--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
+code 2 means an error.
+
+Every `rlp` command keeps each part of a pull request it reads from GitHub
 in the store, with the time it read it: the pull request's state, its review
 threads, comments, reviews and the checks of a commit. `ready`, `status` and
 `bots <pr>` take `--max-age <seconds>`: a part read at most that long ago
@@ -217,8 +220,6 @@ line or an editor can show the pull request every few seconds while a
 `watch` polls it, without asking GitHub twice. A command that changes the
 pull request (a reply, a resolved thread, a comment, a label, a merge)
 drops the parts it changed. `merge` always asks GitHub.
-
- request closed. `watch --dry-run` keeps nothing.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive
