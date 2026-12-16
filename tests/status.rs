@@ -671,3 +671,68 @@ async fn a_review_under_way_is_reviewing() {
         "BOT coderabbit waiting -\n"
     );
 }
+
+/// The job "Claude review" of the workflow that runs the Claude Code GitHub
+/// Action, as GitHub Actions reported it on a pull request that changed the
+/// workflow: it succeeded and said only in an annotation that it did not
+/// review.
+fn claude_job(conclusion: &str, annotations: u32) -> Value {
+    json!({ "id": 153_669_070_368_u64, "name": "Claude review", "status": "completed",
+            "conclusion": conclusion, "html_url": url(40),
+            "started_at": "2026-12-11T12:07:09Z", "completed_at": "2026-12-11T12:07:20Z",
+            "app": { "slug": "github-actions" },
+            "output": { "title": null, "summary": null, "annotations_count": annotations } })
+}
+
+/// The job of the Claude Code GitHub Action reports for Claude: skipped, or
+/// with the annotation that the action did not review, Claude declined.
+#[tokio::test]
+async fn the_job_of_the_claude_action_reports_for_claude() {
+    let none = json!([]);
+    let declined = format!("BOT claude declined {}\n", url(40));
+    // A draft, or a pull request whose workflow skips the job.
+    assert_eq!(
+        bots(&none, &none, &json!([claude_job("skipped", 0)])).await,
+        declined
+    );
+    // A job that ran and reviewed reports nothing by itself.
+    assert_eq!(
+        bots(&none, &none, &json!([claude_job("success", 0)])).await,
+        ""
+    );
+    // A workflow whose job has another name, which the configuration names.
+    let mut renamed = claude_job("success", 1);
+    renamed["name"] = json!("Review with Claude");
+    let server = serve_checks(&none, &none, &none, &json!([renamed])).await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/check-runs/153669070368/annotations"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+            "path": ".github", "annotation_level": "warning",
+            "message": "Skipping action due to workflow validation: Workflow validation failed. \
+                The workflow file must exist and have identical content to the version on the \
+                repository's default branch. If you're seeing this on a PR when you first add a \
+                code review workflow file to your repository, this is normal and you should \
+                ignore this error.",
+        }])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    setup.configure("[bots.claude]\nchecks = [\"Review with Claude\"]\n");
+    let text = setup.run(&["status", "octo/repo#7"]).await.unwrap();
+    assert_eq!(text, format!("HEAD {HEAD}\n{declined}"));
+    // While the job runs, Claude reviews the head.
+    let mut running = claude_job("success", 0);
+    running["status"] = json!("in_progress");
+    running["conclusion"] = Value::Null;
+    running["completed_at"] = Value::Null;
+    assert_eq!(
+        bots(&none, &none, &json!([running])).await,
+        "BOT claude reviewing -\n"
+    );
+    // A skipped job of another name is no bot's.
+    let mut other = claude_job("skipped", 0);
+    other["name"] = json!("build");
+    assert_eq!(bots(&none, &none, &json!([other])).await, "");
+}

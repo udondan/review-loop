@@ -58,6 +58,12 @@ pub struct BotSpec {
     /// Comments with several findings and how to take them apart.
     #[serde(default)]
     pub split: Vec<Split>,
+    /// The names of check runs that report for the bot although another
+    /// app runs them, such as the job of a workflow that runs the bot in
+    /// GitHub Actions. While such a check runs, the bot reviews; a run that
+    /// ends as skipped means that the bot declined to review the commit.
+    #[serde(default)]
+    pub checks: Vec<String>,
     /// The comments, reviews and checks that report what a review came to.
     #[serde(default)]
     pub outcome: Vec<Outcome>,
@@ -204,6 +210,27 @@ impl BotSpec {
         self.outcome.iter().find_map(|rule| rule.read(place, body))
     }
 
+    /// The result that the check run `name` of the bot reports with `body`,
+    /// if it reports one. A check of the bot that another app runs and
+    /// that was skipped reports that the bot declined to review.
+    pub fn check_verdict(&self, name: &str, skipped: bool, body: &str) -> Option<Verdict> {
+        if skipped && self.checks.iter().any(|c| c == name) {
+            return Some(Verdict {
+                state: State::Declined,
+                commit: None,
+                fallback: false,
+            });
+        }
+        self.verdict(ReportedIn::Checks, body)
+    }
+
+    /// Whether the running check `name` of the bot shows with `body` that a
+    /// review is under way, as every check that another app runs for it
+    /// does.
+    pub fn is_working_check(&self, name: &str, body: &str) -> bool {
+        self.checks.iter().any(|c| c == name) || self.is_working(ReportedIn::Checks, body)
+    }
+
     /// Whether a comment, review or running check shows that a review is
     /// under way.
     pub fn is_working(&self, place: ReportedIn, body: &str) -> bool {
@@ -232,6 +259,15 @@ impl<'a> Bots<'a> {
         self.specs
             .iter()
             .find(|(_, spec)| spec.enabled && spec.is_account(login, id))
+            .map(|(name, spec)| (name.as_str(), spec))
+    }
+
+    /// The enabled bot that claims the check run `name` of another app,
+    /// with its name.
+    pub fn claimer(&self, name: &str) -> Option<(&'a str, &'a BotSpec)> {
+        self.specs
+            .iter()
+            .find(|(_, spec)| spec.enabled && spec.checks.iter().any(|c| c == name))
             .map(|(name, spec)| (name.as_str(), spec))
     }
 

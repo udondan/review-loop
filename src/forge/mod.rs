@@ -90,6 +90,12 @@ pub struct Check {
     /// form, as of when it started.
     #[serde(skip)]
     pub running: Option<Comment>,
+    /// Whether the check run completed as skipped.
+    #[serde(skip)]
+    pub skipped: bool,
+    /// How many annotations the check run has.
+    #[serde(skip)]
+    pub annotations: u32,
 }
 
 /// Whether a check passed.
@@ -191,6 +197,8 @@ pub trait Forge {
     /// The latest check runs and commit statuses of the commit `sha`; fails
     /// with `Forbidden` if the token may not read them.
     fn checks(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<Check>>>;
+    /// The messages of the annotations of the check run `run`.
+    fn annotations(&self, pr: &PrRef, run: u64) -> impl Future<Output = Result<Vec<String>>>;
     /// What the commit `sha` changes compared with its merge base with the
     /// branch `base`, in a form where shifted line numbers make no
     /// difference: two commits with equal changes give the same text.

@@ -562,6 +562,8 @@ impl SuiteRun {
             output: CheckOutput {
                 title: self.title,
                 summary: self.summary,
+                // Only the head's are read.
+                annotations_count: 0,
             },
         }
     }
@@ -796,6 +798,13 @@ struct App {
 struct CheckOutput {
     title: Option<String>,
     summary: Option<String>,
+    #[serde(default)]
+    annotations_count: u32,
+}
+
+#[derive(Deserialize)]
+struct Annotation {
+    message: String,
 }
 
 impl CheckRun {
@@ -833,6 +842,8 @@ impl CheckRun {
         Check {
             report: self.report(sha, self.completed_at),
             running,
+            skipped: self.status == "completed" && self.conclusion.as_deref() == Some("skipped"),
+            annotations: self.output.annotations_count,
             name: self.name,
             state,
             url: self.html_url,
@@ -872,6 +883,8 @@ impl From<StatusNode> for Check {
             url: status.target_url,
             report: None,
             running: None,
+            skipped: false,
+            annotations: 0,
         }
     }
 }
@@ -986,6 +999,17 @@ impl Forge for GitHub {
             .map(|run| run.into_check(sha))
             .chain(statuses.into_iter().map(Check::from))
             .collect())
+    }
+
+    async fn annotations(&self, pr: &PrRef, run: u64) -> Result<Vec<String>> {
+        let path = format!(
+            "repos/{}/{}/check-runs/{run}/annotations",
+            pr.owner(),
+            pr.repo()
+        );
+        let what = format!("read the annotations of the check run {run}");
+        let annotations: Vec<Annotation> = self.pages(&path, &what).await?;
+        Ok(annotations.into_iter().map(|a| a.message).collect())
     }
 
     async fn changes(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Option<String>> {

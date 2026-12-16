@@ -112,13 +112,18 @@ pub fn rounds(
     let reviews = snapshot.reviews.iter().map(|c| (ReportedIn::Reviews, c));
     let checks = snapshot.checks.iter().flatten();
     let checks = checks.chain(&snapshot.earlier_checks).chain(earlier);
-    let checks = checks.filter_map(|c| Some((ReportedIn::Checks, c.report.as_ref()?)));
+    let checks = checks.filter_map(|c| Some((ReportedIn::Checks, c.report.as_ref()?, Some(c))));
+    let comments = comments.chain(reviews).map(|(place, c)| (place, c, None));
     let mut reviewed: BTreeMap<(&str, Of), Review> = BTreeMap::new();
-    for (place, comment) in comments.chain(reviews).chain(checks) {
+    for (place, comment, check) in comments.chain(checks) {
         let Some((name, spec)) = bots.author(comment) else {
             continue;
         };
-        let Some(verdict) = spec.verdict(place, &comment.body) else {
+        let verdict = match check {
+            Some(check) => spec.check_verdict(&check.name, check.skipped, &comment.body),
+            None => spec.verdict(place, &comment.body),
+        };
+        let Some(verdict) = verdict else {
             continue;
         };
         let new = Result {
