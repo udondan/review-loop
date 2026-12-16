@@ -1,0 +1,26 @@
+{
+  "name": "review-loop",
+  "version": "0.1.4",
+  "description": "Work through the findings of AI review bots on GitHub pull requests with rlp until they are ready to merge",
+  "author": { "name": "udondan", "url": "https://github.com/udondan" },
+  "homepage": "https://github.com/udondan/review-loop",
+  "repository": "https://github.com/udondan/review-loop",
+  "license": "Apache-2.0",
+  "keywords": ["code-review", "pull-request", "github", "review-bots", "rlp"],
+  "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "review-loop",
+    "shortDescription": "Work through review bot findings until a PR is ready",
+    "longDescription": "Brings the pr-review-loop skill and the rlp MCP server: request reviews from bots such as Codex, CodeRabbit or Copilot, fix or reject each finding, answer repeated ones on their own, and learn when a pull request is ready to merge.",
+    "developerName": "udondan",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Write"],
+    "websiteURL": "https://github.com/udondan/review-loop",
+    "defaultPrompt": [
+      "Watch the pull request of this branch with review-loop and work through the findings of the review bots",
+      "Is this pull request ready to merge? Ask review-loop",
+      "Which review bots are active for this repository?"
+    ]
+  }
+}

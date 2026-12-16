@@ -542,6 +542,8 @@ each new finding and stop when it is ready. The instructions for that are in
 [`skills/pr-review-loop/SKILL.md`](https://github.com/udondan/review-loop/blob/main/skills/pr-review-loop/SKILL.md).
 
 - For Claude Code, install the plugin (see below), which brings the skill.
+- For Codex, install the plugin (see below), which brings the skill and the
+  MCP server.
 - For another agent that reads skills, copy the folder
   `skills/pr-review-loop` into its skills folder, for example
   `.claude/skills/` in a repository.
@@ -586,6 +588,21 @@ the `PATH`.
 ```
 
 From a shell: `claude plugin install review-loop --marketplace udondan/review-loop`.
+
+### Codex plugin
+
+The plugin brings the skill and the MCP server (see below): Codex starts
+`rlp mcp` and gets the commands as tools, such as `rlp_watch`, which returns
+after each change. Codex has no place for a pane, so the plugin has none. It
+needs `rlp` on the `PATH` and a GitHub token for it, from `gh auth login` or
+`GH_TOKEN`.
+
+```sh
+codex plugin marketplace add udondan/review-loop
+codex plugin add review-loop@review-loop
+```
+
+`codex plugin marketplace upgrade review-loop` fetches newer versions of it.
 
 ## MCP server
 

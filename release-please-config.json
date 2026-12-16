@@ -32,7 +32,8 @@
       "exclude-paths": ["tests"],
       "extra-files": [
         { "type": "json", "path": "server.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" }
+        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
       ]
     }
   }

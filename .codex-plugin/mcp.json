@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "review-loop": {
+      "command": "rlp",
+      "args": ["mcp"],
+      "env_vars": ["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"]
+    }
+  }
+}
