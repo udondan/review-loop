@@ -340,6 +340,10 @@ fn claude_reads_the_result_line_of_the_github_action() {
         claude.classify_issue_comment(summary),
         CommentKind::NotFinding
     );
+    let quoted = "Last time:\n```\nReview result: no issues found in 0123abc\n```\n\nReview result: 2 issues found in 4567def\n";
+    let verdict = claude.verdict(IssueComments, quoted).unwrap();
+    assert_eq!(verdict.state.as_str(), "findings");
+    assert_eq!(verdict.commit.as_deref(), Some("4567def"));
     assert!(claude.is_working(IssueComments, "Claude Code is working…"));
     assert!(!claude.takes_part("Thanks for the pull request!"));
 }
