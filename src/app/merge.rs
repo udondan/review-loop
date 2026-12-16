@@ -104,9 +104,6 @@ pub async fn merge<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         Merged::Done(sha) => {
             merge.outcome = Outcome::Merged;
             merge.sha = Some(sha);
-            // The readiness `watch` kept is over; at worst it shows until it
-            // ages out.
-            let _ = ready::forget(ctx, true);
         }
         Merged::Refused(message) => {
             merge.outcome = Outcome::Refused;

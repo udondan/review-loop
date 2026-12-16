@@ -145,34 +145,6 @@ async fn stops_when_ready() {
     assert_eq!(text, format!("HEAD {HEAD}\n{BOTS_DONE}READY\n"));
 }
 
-/// Keeps the readiness of each poll for `rlp ready --max-age`, and warns if
-/// it can't.
-#[tokio::test]
-async fn keeps_the_readiness_of_each_poll() {
-    let server = MockServer::start().await;
-    serve(&server, Pull::default()).await;
-    let setup = Setup::new(&server.uri());
-    setup.run(&["watch", "octo/repo#7"]).await.unwrap();
-    let pr: PrRef = "octo/repo#7".parse().unwrap();
-    let hour = std::time::Duration::from_secs(3600);
-    let saved: Value = setup.store().saved(&pr, "ready", hour).unwrap();
-    assert_eq!(saved["readiness"]["ready"], true, "{saved}");
-    assert_eq!(saved["readiness"]["head"], HEAD, "{saved}");
-
-    let setup = Setup::new(&server.uri());
-    // A directory where the file belongs.
-    std::fs::create_dir_all(
-        setup
-            .dir
-            .path()
-            .join("store/github/octo__repo__7.ready.json"),
-    )
-    .unwrap();
-    let text = setup.run(&["watch", "octo/repo#7"]).await.unwrap();
-    assert!(text.contains("WARNING can't write"), "{text}");
-    assert!(text.ends_with("READY\n"), "{text}");
-}
-
 /// Reports a failed poll and the checks as they change, until it is ready.
 #[tokio::test]
 async fn reports_changes_until_ready() {
@@ -257,38 +229,9 @@ async fn stops_when_closed() {
     };
     serve(&server, pull).await;
     let setup = Setup::new(&server.uri());
-    let pr: PrRef = "octo/repo#7".parse().unwrap();
-    setup
-        .store()
-        .save(&pr, "ready", &json!({ "ready": true }))
-        .unwrap();
     let (result, text) = setup.run_out(&["watch", "octo/repo#7"]).await;
     assert!(result.unwrap_err().is::<NotReady>());
     assert_eq!(text, "CLOSED\n");
-    // What it kept while the pull request was open is gone.
-    let hour = std::time::Duration::from_secs(3600);
-    assert_eq!(setup.store().saved::<Value>(&pr, "ready", hour), None);
-
-    // A dry run changes nothing.
-    let setup = Setup::new(&server.uri());
-    setup
-        .store()
-        .save(&pr, "ready", &json!({ "ready": true }))
-        .unwrap();
-    let (_, text) = setup.run_out(&["watch", "octo/repo#7", "--dry-run"]).await;
-    assert_eq!(text, "CLOSED\n");
-    assert!(setup.store().saved::<Value>(&pr, "ready", hour).is_some());
-
-    // A directory where the file belongs can't be removed.
-    let setup = Setup::new(&server.uri());
-    let file = setup
-        .dir
-        .path()
-        .join("store/github/octo__repo__7.ready.json/x");
-    std::fs::create_dir_all(file).unwrap();
-    let (_, text) = setup.run_out(&["watch", "octo/repo#7"]).await;
-    assert!(text.starts_with("WARNING can't remove"), "{text}");
-    assert!(text.ends_with("CLOSED\n"), "{text}");
 }
 
 /// A thread a person opened keeps the pull request from getting ready; the
@@ -441,14 +384,6 @@ async fn reports_what_it_would_do() {
     let requests = server.received_requests().await.unwrap();
     assert!(requests.iter().all(|r| r.method.as_str() == "GET"
         || r.url.path() == "/graphql" && !r.body.windows(8).any(|w| w == b"mutation")));
-    // Nor does it keep the readiness.
-    assert!(
-        !setup
-            .dir
-            .path()
-            .join("store/github/octo__repo__7.ready.json")
-            .exists()
-    );
 }
 
 #[tokio::test]
@@ -729,4 +664,17 @@ async fn reports_behind_its_base_once() {
     let (result, text) = setup.run_out(&args).await;
     assert!(result.unwrap_err().is::<NotReady>());
     assert_eq!(text, format!("HEAD {HEAD}\n{BOTS_DONE}BEHIND\nTIMEOUT\n"));
+}
+
+/// What `watch` reads, `ready --max-age` shows without asking GitHub.
+#[tokio::test]
+async fn keeps_what_it_reads_for_other_commands() {
+    let server = MockServer::start().await;
+    serve(&server, Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["watch", "octo/repo#7"]).await.unwrap();
+    server.reset().await;
+    let args = ["ready", "octo/repo#7", "--max-age", "600"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(text.ends_with("READY\n"), "{text}");
 }

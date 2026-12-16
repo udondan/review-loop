@@ -52,7 +52,7 @@ pub(super) async fn gate(
     (user_config, store): (&Config, &Store),
     out: &mut dyn Write,
 ) -> Result<()> {
-    let forge = github(env, user_config).await?;
+    let forge = github(env, user_config, store).await?;
     let base = forge.pull(&args.pr).await?.base;
     let text = forge.file_at(&args.pr, REPO_FILE, &base).await?;
     let user = user_file(cli.config.as_deref(), env);

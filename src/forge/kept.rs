@@ -1,0 +1,369 @@
+//! Keeps what is read from the forge, so a later command can show it without
+//! asking again.
+//!
+//! Every read of a pull request's state, threads, comments, reviews and
+//! checks is kept in the store, part by part, each with the time it was read:
+//! whichever command read it last, `watch` included. A command given a
+//! maximum age takes each part from the store while it is that young, and
+//! reads only the older parts anew. What a command computes from the parts,
+//! such as whether the pull request is ready with the bots active now, is
+//! always computed anew. A write to the pull request forgets the parts it
+//! changes.
+
+use std::future::Future;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::Result;
+use jiff::Timestamp;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Check, Comment, CommitStatus, Forge, MergeMessage, MergeMethod, Merged, OpenPull, Pull, Thread,
+};
+use crate::pr_ref::PrRef;
+use crate::store::Store;
+
+/// A forge whose reads are kept in a store.
+#[derive(Debug)]
+pub struct Kept<F> {
+    inner: F,
+    store: Store,
+    /// How old a kept part may be to be shown; `None`: every part is read.
+    max_age: Option<Duration>,
+    /// The pull requests read so far: a write that names none, such as the
+    /// resolving of a thread, forgets their parts.
+    read: Mutex<Vec<PrRef>>,
+}
+
+/// A check with what its app says, which the output of a check leaves out.
+#[derive(Serialize, Deserialize)]
+struct KeptCheck {
+    #[serde(flatten)]
+    check: Check,
+    report: Option<Comment>,
+    running: Option<Comment>,
+}
+
+impl From<Check> for KeptCheck {
+    fn from(check: Check) -> Self {
+        Self {
+            report: check.report.clone(),
+            running: check.running.clone(),
+            check,
+        }
+    }
+}
+
+impl From<KeptCheck> for Check {
+    fn from(kept: KeptCheck) -> Self {
+        Self {
+            report: kept.report,
+            running: kept.running,
+            ..kept.check
+        }
+    }
+}
+
+/// The names of the parts, each in a file of its own.
+const PULL: &str = "pull";
+const THREADS: &str = "threads";
+const COMMENTS: &str = "comments";
+const REVIEWS: &str = "reviews";
+const COMMIT_CHECKS: &str = "commit-checks";
+const EARLIER_HEADS: &str = "earlier-heads";
+
+fn checks_of(sha: &str) -> String {
+    format!("checks-{sha}")
+}
+
+/// A branch name in a file name.
+fn branch(base: &str) -> String {
+    base.replace('%', "%25").replace('/', "%2F")
+}
+
+impl<F: Forge> Kept<F> {
+    /// Keeps the reads of `inner` in `store`, and shows none of them.
+    pub fn new(inner: F, store: Store) -> Self {
+        Self {
+            inner,
+            store,
+            max_age: None,
+            read: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Shows the parts read at most `max_age` ago instead of reading them.
+    #[must_use]
+    pub fn max_age(self, max_age: Option<Duration>) -> Self {
+        Self { max_age, ..self }
+    }
+
+    /// The part `name` of `pr`: kept, if young enough, otherwise read and
+    /// kept.
+    async fn part<T: Serialize + DeserializeOwned>(
+        &self,
+        pr: &PrRef,
+        name: &str,
+        read: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        if let Ok(mut read) = self.read.lock()
+            && !read.contains(pr)
+        {
+            read.push(pr.clone());
+        }
+        if let Some(value) = self.max_age.and_then(|age| self.store.saved(pr, name, age)) {
+            return Ok(value);
+        }
+        let value = read.await?;
+        // A part that can't be kept is read anew next time.
+        let _ = self.store.save(pr, name, &value);
+        Ok(value)
+    }
+
+    /// Forgets the part `name` of `pr`, once a write changed it. One that
+    /// can't be removed ages out.
+    fn forget(&self, pr: &PrRef, name: &str) {
+        let _ = self.store.forget(pr, name);
+    }
+
+    /// Forgets the part `name` of every pull request read so far.
+    fn forget_read(&self, name: &str) {
+        let read = self.read.lock().map_or_default(|read| read.clone());
+        for pr in &read {
+            self.forget(pr, name);
+        }
+    }
+}
+
+impl<F: Forge> Forge for Kept<F> {
+    async fn current_user(&self) -> Result<String> {
+        self.inner.current_user().await
+    }
+
+    async fn pull(&self, pr: &PrRef) -> Result<Pull> {
+        self.part(pr, PULL, self.inner.pull(pr)).await
+    }
+
+    async fn commit_time(&self, pr: &PrRef, sha: &str) -> Result<Timestamp> {
+        let name = format!("time-{sha}");
+        self.part(pr, &name, self.inner.commit_time(pr, sha)).await
+    }
+
+    async fn checks(&self, pr: &PrRef, sha: &str) -> Result<Vec<Check>> {
+        let read = async {
+            let checks = self.inner.checks(pr, sha).await?;
+            Ok(checks.into_iter().map(KeptCheck::from).collect::<Vec<_>>())
+        };
+        let kept = self.part(pr, &checks_of(sha), read).await?;
+        Ok(kept.into_iter().map(Check::from).collect())
+    }
+
+    async fn changes(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Option<String>> {
+        let name = format!("changes-{}-{sha}", branch(base));
+        self.part(pr, &name, self.inner.changes(pr, base, sha))
+            .await
+    }
+
+    async fn commit_checks(&self, pr: &PrRef) -> Result<Vec<Check>> {
+        let read = async {
+            let checks = self.inner.commit_checks(pr).await?;
+            Ok(checks.into_iter().map(KeptCheck::from).collect::<Vec<_>>())
+        };
+        let kept = self.part(pr, COMMIT_CHECKS, read).await?;
+        Ok(kept.into_iter().map(Check::from).collect())
+    }
+
+    async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {
+        self.part(pr, EARLIER_HEADS, self.inner.earlier_heads(pr))
+            .await
+    }
+
+    async fn review_threads(&self, pr: &PrRef) -> Result<Vec<Thread>> {
+        self.part(pr, THREADS, self.inner.review_threads(pr)).await
+    }
+
+    async fn issue_comments(&self, pr: &PrRef) -> Result<Vec<Comment>> {
+        self.part(pr, COMMENTS, self.inner.issue_comments(pr)).await
+    }
+
+    async fn reviews(&self, pr: &PrRef) -> Result<Vec<Comment>> {
+        self.part(pr, REVIEWS, self.inner.reviews(pr)).await
+    }
+
+    async fn reply_in_thread(&self, pr: &PrRef, first_comment: u64, body: &str) -> Result<()> {
+        let done = self.inner.reply_in_thread(pr, first_comment, body).await;
+        self.forget(pr, THREADS);
+        done
+    }
+
+    async fn resolve_thread(&self, thread_id: &str) -> Result<()> {
+        let done = self.inner.resolve_thread(thread_id).await;
+        self.forget_read(THREADS);
+        done
+    }
+
+    async fn post_comment(&self, pr: &PrRef, body: &str) -> Result<u64> {
+        let done = self.inner.post_comment(pr, body).await;
+        self.forget(pr, COMMENTS);
+        done
+    }
+
+    async fn delete_comment(&self, pr: &PrRef, id: u64) -> Result<()> {
+        let done = self.inner.delete_comment(pr, id).await;
+        self.forget(pr, COMMENTS);
+        done
+    }
+
+    async fn request_reviewer(&self, pr: &PrRef, login: &str) -> Result<()> {
+        let done = self.inner.request_reviewer(pr, login).await;
+        self.forget(pr, PULL);
+        done
+    }
+
+    async fn add_label(&self, pr: &PrRef, label: &str) -> Result<()> {
+        let done = self.inner.add_label(pr, label).await;
+        self.forget(pr, PULL);
+        done
+    }
+
+    async fn file_at(&self, pr: &PrRef, path: &str, git_ref: &str) -> Result<Option<String>> {
+        self.inner.file_at(pr, path, git_ref).await
+    }
+
+    async fn label_added_by(&self, pr: &PrRef, label: &str) -> Result<Option<String>> {
+        self.inner.label_added_by(pr, label).await
+    }
+
+    async fn may_write(&self, pr: &PrRef, login: &str) -> Result<bool> {
+        self.inner.may_write(pr, login).await
+    }
+
+    async fn open_pulls_at(
+        &self,
+        pr: &PrRef,
+        base: Option<&str>,
+        sha: &str,
+    ) -> Result<Vec<OpenPull>> {
+        self.inner.open_pulls_at(pr, base, sha).await
+    }
+
+    async fn statuses(&self, pr: &PrRef, sha: &str) -> Result<Vec<(CommitStatus, Timestamp)>> {
+        self.inner.statuses(pr, sha).await
+    }
+
+    async fn set_status(&self, pr: &PrRef, sha: &str, status: &CommitStatus) -> Result<()> {
+        // The checks of a commit hold its statuses.
+        let done = self.inner.set_status(pr, sha, status).await;
+        self.forget(pr, &checks_of(sha));
+        done
+    }
+
+    async fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> Result<bool> {
+        let name = format!("behind-{}-{sha}", branch(base));
+        self.part(pr, &name, self.inner.behind(pr, base, sha)).await
+    }
+
+    async fn merge_methods(&self, pr: &PrRef) -> Result<Vec<MergeMethod>> {
+        self.inner.merge_methods(pr).await
+    }
+
+    async fn merge(
+        &self,
+        pr: &PrRef,
+        sha: &str,
+        method: MergeMethod,
+        message: MergeMessage<'_>,
+    ) -> Result<Merged> {
+        let done = self.inner.merge(pr, sha, method, message).await;
+        self.forget(pr, PULL);
+        done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+    use wiremock::MockServer;
+
+    use super::*;
+    use crate::forge::github::GitHub;
+
+    const HOUR: Duration = Duration::from_secs(3600);
+
+    /// Each write forgets the parts it changes, whether it worked or not:
+    /// the server here refuses them all.
+    #[tokio::test]
+    async fn a_write_forgets_the_parts_it_changes() {
+        let server = MockServer::start().await;
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let pr: PrRef = "octo/repo#7".parse().unwrap();
+        let github = GitHub::new(&server.uri(), "token".to_owned()).unwrap();
+        let forge = Kept::new(github, store.clone()).max_age(Some(HOUR));
+        let check = checks_of("abc");
+        let parts = [PULL, THREADS, COMMENTS, check.as_str()];
+        let keep = || {
+            for name in parts {
+                store.save(&pr, name, &0_u32).unwrap();
+            }
+        };
+        let kept = || -> Vec<&str> {
+            parts
+                .into_iter()
+                .filter(|name| store.saved::<u32>(&pr, name, HOUR).is_some())
+                .collect()
+        };
+
+        // Before the pull request is read, resolving names none of its parts.
+        keep();
+        forge.resolve_thread("thread").await.unwrap_err();
+        assert_eq!(kept(), parts);
+        // A kept part that does not read back as one is read anew.
+        forge.pull(&pr).await.unwrap_err();
+        forge.resolve_thread("thread").await.unwrap_err();
+        assert_eq!(kept(), [PULL, COMMENTS, check.as_str()]);
+
+        keep();
+        forge.reply_in_thread(&pr, 1, "reply").await.unwrap_err();
+        assert_eq!(kept(), [PULL, COMMENTS, check.as_str()]);
+        for write in 0..2 {
+            keep();
+            let failed = match write {
+                0 => forge.post_comment(&pr, "comment").await.is_err(),
+                _ => forge.delete_comment(&pr, 1).await.is_err(),
+            };
+            assert!(failed);
+            assert_eq!(kept(), [PULL, THREADS, check.as_str()]);
+        }
+        for write in 0..3 {
+            keep();
+            let message = MergeMessage::default();
+            let failed = match write {
+                0 => forge.request_reviewer(&pr, "bot").await.is_err(),
+                1 => forge.add_label(&pr, "label").await.is_err(),
+                _ => forge
+                    .merge(&pr, "abc", MergeMethod::Squash, message)
+                    .await
+                    .is_err(),
+            };
+            assert!(failed);
+            assert_eq!(kept(), [THREADS, COMMENTS, check.as_str()]);
+        }
+        keep();
+        let status = CommitStatus {
+            context: "rlp".to_owned(),
+            state: super::super::CheckState::Success,
+            description: String::new(),
+            target_url: None,
+        };
+        forge.set_status(&pr, "abc", &status).await.unwrap_err();
+        assert_eq!(kept(), [PULL, THREADS, COMMENTS]);
+    }
+
+    #[test]
+    fn names_a_branch_in_a_file_name() {
+        assert_eq!(branch("feat/a%b"), "feat%2Fa%25b");
+    }
+}

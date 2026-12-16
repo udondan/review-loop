@@ -371,3 +371,15 @@ async fn fails_on_unexpected_answers() {
         "{err:#}"
     );
 }
+
+/// `--max-age` takes the earlier commits that change the same from the
+/// store too.
+#[tokio::test]
+async fn takes_earlier_commits_from_the_store() {
+    let server = serve(Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "600"];
+    let live = setup.run(&args).await.unwrap();
+    server.reset().await;
+    assert_eq!(setup.run(&args).await.unwrap(), live);
+}

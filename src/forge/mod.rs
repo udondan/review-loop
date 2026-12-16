@@ -2,6 +2,7 @@
 //! run against a fake in tests.
 
 pub mod github;
+pub mod kept;
 
 use std::future::Future;
 
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::pr_ref::PrRef;
 
 /// A comment on a pull request: in a review thread or on the conversation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Comment {
     pub id: u64,
     /// The login of the author; `None` for a deleted account.
@@ -32,7 +33,7 @@ pub struct Comment {
 }
 
 /// A review thread: comments on a line of a file, the first one opens it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Thread {
     /// The ID the thread is resolved with.
     pub id: String,
@@ -43,7 +44,7 @@ pub struct Thread {
 }
 
 /// The state of a pull request that requests depend on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pull {
     /// The commit at its head.
     pub head: String,

@@ -27,10 +27,9 @@ use crate::app::bots::{Change, Scope};
 use crate::app::watch::{End, Event, Seen};
 use crate::app::{self, Ctx, FindingId};
 use crate::cli::rule::{Only, PromoteArgs, RuleCommand, Target, apply};
-use crate::cli::{Env, Verdict, ctx, github, load_config, open_store};
+use crate::cli::{Env, Hub, Verdict, ctx, github, load_config, open_store};
 use crate::config::Config;
 use crate::forge::MergeMessage;
-use crate::forge::github::GitHub;
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{Entry, Store};
@@ -618,7 +617,7 @@ impl Server {
             }
             let mut list = app::bots::list(&config, pr.as_ref())?;
             if let Some(pr) = &pr {
-                let forge = github(&self.env, &config).await?;
+                let forge = github(&self.env, &config, &store).await?;
                 app::bots::review(&ctx(&forge, &store, &config, pr), &mut list).await?;
             }
             Ok(list)
@@ -726,12 +725,12 @@ impl Server {
     async fn with_pr<T: Serialize>(
         &self,
         pr: &str,
-        f: impl AsyncFnOnce(&Ctx<'_, GitHub>) -> Result<T>,
+        f: impl AsyncFnOnce(&Ctx<'_, Hub>) -> Result<T>,
     ) -> CallToolResult {
         respond(async {
             let pr = parse_pr(pr)?;
             let (config, store) = self.setup()?;
-            let forge = github(&self.env, &config).await?;
+            let forge = github(&self.env, &config, &store).await?;
             f(&ctx(&forge, &store, &config, &pr)).await
         })
         .await

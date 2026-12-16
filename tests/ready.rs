@@ -535,55 +535,34 @@ async fn behind_only_where_the_rules_can_be_read() {
     assert!(err.to_string().contains("rules of main"), "{err}");
 }
 
-/// `--max-age` shows the readiness read last while it is that young,
-/// without asking GitHub; older or none, it reads it anew.
+/// `--max-age` takes each part of the pull request that a command read that
+/// recently from the store, without asking GitHub, and works out the
+/// readiness from them anew; older parts are read again.
 #[tokio::test]
-async fn shows_the_readiness_read_last() {
+async fn takes_young_parts_from_the_store() {
     let server = serve(Pull {
         threads: json!([thread(31, false)]),
         ..Pull::default()
     })
     .await;
     let setup = Setup::new(&server.uri());
-    let args = ["--json", "ready", "octo/repo#7", "--max-age", "600"];
-    let (result, live) = setup.run_out(&args).await;
+    let (result, live) = setup.run_out(&["--json", "ready", "octo/repo#7"]).await;
     assert!(result.unwrap_err().is::<NotReady>());
     server.reset().await;
-    let (result, saved) = setup.run_out(&args).await;
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "600"];
+    let (result, kept) = setup.run_out(&args).await;
     assert!(result.unwrap_err().is::<NotReady>());
-    assert_eq!(saved, live);
-    let ready: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(ready["open_threads"][0]["id"], 31, "{ready}");
-    // Found with other options, it is not this call's: GitHub is asked.
-    let other = [
-        "--json",
-        "ready",
-        "octo/repo#7",
-        "--max-age",
-        "600",
-        "--waive",
-        "codex",
-    ];
-    let (result, _) = setup.run_out(&other).await;
-    assert!(!result.unwrap_err().is::<NotReady>());
-    // So is one found before the active bots changed.
+    assert_eq!(kept, live);
+    // With other bots active, it is worked out from the same parts.
     setup.configure("ready.bots = [\"codex\"]\n");
-    let (result, _) = setup.run_out(&args).await;
-    assert!(!result.unwrap_err().is::<NotReady>());
-    // A misspelt bot fails before anything kept is shown.
-    let typo = [
-        "--json",
-        "ready",
-        "octo/repo#7",
-        "--max-age",
-        "600",
-        "--bot",
-        "nobot",
-    ];
-    let (result, _) = setup.run_out(&typo).await;
-    let err = result.unwrap_err().to_string();
-    assert!(err.contains("unknown bot nobot"), "{err}");
-    // Too old: GitHub is asked, and it is gone.
+    let (result, other) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    let other: Value = serde_json::from_str(&other).unwrap();
+    let bots = other["bots"].as_array().unwrap();
+    assert!(bots.iter().all(|bot| bot["bot"] == "codex"), "{other}");
+    let status = ["status", "octo/repo#7", "--max-age", "600"];
+    assert!(setup.run(&status).await.unwrap().contains("31"));
+    // Too old: GitHub is asked.
     let args = ["--json", "ready", "octo/repo#7", "--max-age", "0"];
     let (result, _) = setup.run_out(&args).await;
     assert!(!result.unwrap_err().is::<NotReady>());
@@ -592,18 +571,4 @@ async fn shows_the_readiness_read_last() {
     let (result, _) = setup.run_out(&args).await;
     let err = result.unwrap_err().to_string();
     assert!(err.contains("--max-age"), "{err}");
-}
-
-/// A readiness that can't be kept still shows.
-#[tokio::test]
-async fn shows_the_readiness_it_cannot_keep() {
-    let server = serve(Pull::default()).await;
-    let setup = Setup::new(&server.uri());
-    std::fs::create_dir_all(setup.dir.path().join("store")).unwrap();
-    std::fs::write(setup.dir.path().join("store/github"), "").unwrap();
-    let args = ["ready", "octo/repo#7", "--clean-streak", "sourcery=0"];
-    rlp(&setup, &args)
-        .assert()
-        .code(0)
-        .stderr(predicates::str::contains("rlp: warning: can't write"));
 }

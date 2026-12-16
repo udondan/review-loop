@@ -24,6 +24,7 @@ use crate::app::{self, Checked, Ctx, FindingId};
 use crate::config::{Config, UserFile};
 use crate::forge::Check;
 use crate::forge::github::GitHub;
+use crate::forge::kept::Kept;
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
@@ -114,6 +115,12 @@ pub enum Command {
     Status {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
+        /// Take each part of the pull request that any rlp command read at most
+        /// this many seconds ago from the store, without asking GitHub: its state,
+        /// review threads, comments, reviews and checks. Older parts are read anew.
+        /// What depends on the active bots is worked out from them now.
+        #[arg(long, value_name = "SECONDS")]
+        max_age: Option<u64>,
     },
     /// Ask the bots for a review of the head of a pull request, the way their
     /// configuration says. Bots that review every push by themselves, have as
@@ -212,10 +219,10 @@ pub struct ReadyArgs {
 pub struct ReadyCmd {
     #[command(flatten)]
     pub ready: ReadyArgs,
-    /// Show the readiness that `watch` or `ready` read last, if it is at most
-    /// this many seconds old, without asking GitHub. It is used only if it was
-    /// read with the same `--bot`, `--clean-streak` and `--waive`, and the
-    /// same active bots; otherwise GitHub is asked.
+    /// Take each part of the pull request that any rlp command read at most
+    /// this many seconds ago from the store, without asking GitHub: its state,
+    /// review threads, comments, reviews and checks. Older parts are read anew.
+    /// What depends on the active bots is worked out from them now.
     #[arg(long, value_name = "SECONDS")]
     pub max_age: Option<u64>,
 }
@@ -358,16 +365,13 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             (&args.pr, None)
         }
         Command::Report { pr } => {
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
             print_report(pr, &report, cli.json, out)?;
             (pr, None)
         }
-        Command::Status { pr } => {
-            let forge = github(env, &config).await?;
-            let status = app::status::status(&ctx(&forge, &store, &config, pr)).await?;
-            warn(status.warning.as_deref());
-            print_status(&status, cli.json, out)?;
+        Command::Status { pr, max_age } => {
+            status((pr, *max_age), cli.json, env, (&config, &store), out).await?;
             (pr, None)
         }
         Command::Ready(args) => {
@@ -375,13 +379,13 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             (&args.ready.pr, None)
         }
         Command::Merge(args) => {
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, &args.ready.pr);
             merge::merge(args, cli.json, &ctx, out).await?;
             (&args.ready.pr, None)
         }
         Command::Watch(args) => {
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             watch(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await?;
             (&args.pr, None)
         }
@@ -391,7 +395,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             again,
             dry_run,
         } => {
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, pr);
             let requests = app::request::request(&ctx, bot, (*again, *dry_run)).await?;
             warn(requests.warning.as_deref());
@@ -400,7 +404,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
         }
         Command::Check { pr, ids, dry_run } => {
             let llm = templates::backend(&config.llm)?;
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             let report = app::check(
                 &ctx(&forge, &store, &config, pr),
                 llm.as_ref(),
@@ -419,18 +423,18 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             reason_file,
         } => {
             let reason = reason_text(reason.as_deref(), reason_file.as_deref())?;
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             let entry = app::reject(&ctx(&forge, &store, &config, pr), *id, &reason).await?;
             (pr, Some(vec![entry]))
         }
         Command::Fixed { pr, id, sha, note } => {
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, pr);
             let entry = app::fixed(&ctx, *id, sha.as_deref(), note.as_deref()).await?;
             (pr, Some(vec![entry]))
         }
         Command::Record { pr, ids, reason } => {
-            let forge = github(env, &config).await?;
+            let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, pr);
             (pr, Some(app::record(&ctx, ids, reason.as_deref()).await?))
         }
@@ -485,29 +489,18 @@ async fn ready(
     out: &mut dyn Write,
 ) -> Result<()> {
     let args = &cmd.ready;
+    let forge = github(env, config, store)
+        .await?
+        .max_age(seconds(cmd.max_age));
+    let ctx = &ctx(&forge, store, config, &args.pr);
     let options = app::ready::Options {
         bots: &args.bot,
         clean_streak: &args.clean_streak,
         waive: &args.waive,
         ..Default::default()
     };
-    // A misspelt bot fails alike, kept readiness or not.
-    app::ready::known(&config.bots, options.names())?;
-    if let Some(readiness) = app::ready::saved(store, config, &args.pr, &options, cmd.max_age) {
-        return print_verdict(&readiness, json, out);
-    }
-    let forge = github(env, config).await?;
-    let ctx = &ctx(&forge, store, config, &args.pr);
     let readiness = app::ready::ready(ctx, &options).await?;
-    // A readiness that can't be kept is only one less to show later.
-    warn(app::ready::keep(ctx, &options, &readiness, true).as_deref());
-    print_verdict(&readiness, json, out)
-}
-
-/// Prints `readiness`; fails with [`NotReady`] if the pull request is not
-/// ready.
-fn print_verdict(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Result<()> {
-    print_readiness(readiness, json, out)?;
+    print_readiness(&readiness, json, out)?;
     if readiness.ready {
         Ok(())
     } else {
@@ -515,12 +508,31 @@ fn print_verdict(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Resu
     }
 }
 
+/// Runs `status`: the forge takes parts younger than `max_age` from the store.
+async fn status(
+    (pr, max_age): (&PrRef, Option<u64>),
+    json: bool,
+    env: &Env,
+    (config, store): (&Config, &Store),
+    out: &mut (dyn Write + Send),
+) -> Result<()> {
+    let forge = github(env, config, store).await?.max_age(seconds(max_age));
+    let status = app::status::status(&ctx(&forge, store, config, pr)).await?;
+    warn(status.warning.as_deref());
+    print_status(&status, json, out)
+}
+
+/// A `--max-age` in seconds as a duration.
+pub(crate) fn seconds(max_age: Option<u64>) -> Option<std::time::Duration> {
+    max_age.map(std::time::Duration::from_secs)
+}
+
 /// Watches a pull request until it is ready; fails with [`NotReady`] if it
 /// does not get there.
 async fn watch(
     args: &WatchArgs,
     json: bool,
-    ctx: &Ctx<'_, GitHub>,
+    ctx: &Ctx<'_, Hub>,
     out: &mut (dyn Write + Send),
 ) -> Result<()> {
     let config = ctx.config;
@@ -544,12 +556,15 @@ async fn watch(
     }
 }
 
+/// GitHub, with what is read from it kept in the store.
+pub(crate) type Hub = Kept<GitHub>;
+
 pub(crate) fn ctx<'a>(
-    forge: &'a GitHub,
+    forge: &'a Hub,
     store: &'a Store,
     config: &'a Config,
     pr: &'a PrRef,
-) -> Ctx<'a, GitHub> {
+) -> Ctx<'a, Hub> {
     Ctx {
         forge,
         store,
@@ -558,9 +573,11 @@ pub(crate) fn ctx<'a>(
     }
 }
 
-pub(crate) async fn github(env: &Env, config: &Config) -> Result<GitHub> {
+/// GitHub, keeping what is read in `store`.
+pub(crate) async fn github(env: &Env, config: &Config, store: &Store) -> Result<Hub> {
     let github = &config.forge.github;
-    GitHub::new(&github.api_url, token(env, &github.token_command).await?)
+    let forge = GitHub::new(&github.api_url, token(env, &github.token_command).await?)?;
+    Ok(Kept::new(forge, store.clone()))
 }
 
 /// The GitHub token: from the environment, or printed by `command`.

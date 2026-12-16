@@ -94,8 +94,8 @@ rlp request owner/repo#123 --bot greptile --again
 rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
 rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
-# What watch or ready found last, if at most 120 seconds ago, without asking
-# GitHub.
+# The same, but each part of the pull request that any rlp command read at
+# most 120 seconds ago comes from the store instead of GitHub.
 rlp ready owner/repo#123 --max-age 120
 
 # Merge the pull request, but only if it is ready, and only the head that was
@@ -206,16 +206,19 @@ else every bot that took part, whose results
 `rlp` can read and whose request mode is not `off`; `[bots.<name>.ready]`
 changes that. Without a required bot, a pull request is never ready, unless
 its author or branch waives every bot.
-`--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
-code 2 means an error.
+`--clean-streak <bot>=<n>` overrides how manyEvery `rlp` command keeps each part of a pull request it reads from GitHub
+in the store, with the time it read it: the pull request's state, its review
+threads, comments, reviews and the checks of a commit. `ready`, `status` and
+`bots <pr>` take `--max-age <seconds>`: a part read at most that long ago
+comes from the store, only older parts are read anew. Readiness and what
+depends on the active bots are worked out from the parts every time, so
+after `rlp bots on|off` the answer changes without asking GitHub. A status
+line or an editor can show the pull request every few seconds while a
+`watch` polls it, without asking GitHub twice. A command that changes the
+pull request (a reply, a resolved thread, a comment, a label, a merge)
+drops the parts it changed. `merge` always asks GitHub.
 
-`rlp ready` and every poll of `rlp watch` keep what they found in the store,
-one file per pull request. `ready --max-age <seconds>` shows that instead of
-asking GitHub, as long as it is at most that old and was found with the same
-`--bot`, `--clean-streak` and `--waive` and the same active bots: a status line or an editor can show
-the pull request every few seconds while a `watch` polls it, without asking
-GitHub twice. `merge` removes the file once it merged, and so does `watch`
-when it sees the pull request closed. `watch --dry-run` keeps nothing.
+ request closed. `watch --dry-run` keeps nothing.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive

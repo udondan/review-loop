@@ -218,9 +218,6 @@ async fn poll<F: Forge, L: LlmBackend>(
 ) -> Result<Option<End>> {
     let pull = ctx.forge.pull(ctx.pr).await?;
     if !pull.open {
-        // A readiness kept before would still claim it open.
-        ready::forget(ctx, !options.dry_run)
-            .map_or(Ok(()), |message| emit(&Event::Warning { message }))?;
         emit(&Event::Closed)?;
         return Ok(Some(End::Closed));
     }
@@ -238,10 +235,6 @@ async fn poll<F: Forge, L: LlmBackend>(
         requests(ctx, options, seen, emit).await?;
     }
     let readiness = ready::ready(ctx, &options.ready).await?;
-    // For whoever shows the pull request meanwhile, without asking GitHub
-    // again: `rlp ready --max-age`.
-    ready::keep(ctx, &options.ready, &readiness, !options.dry_run)
-        .map_or(Ok(()), |message| emit(&Event::Warning { message }))?;
     let declined: Vec<Event> = readiness
         .bots
         .iter()

@@ -108,14 +108,8 @@ async fn merges_the_checked_head() {
     )
     .await;
     let setup = Setup::new(&server.uri());
-    setup.run(&["ready", "octo/repo#7"]).await.unwrap();
-    let pr: review_loop::pr_ref::PrRef = "octo/repo#7".parse().unwrap();
-    let hour = std::time::Duration::from_secs(3600);
-    assert!(setup.store().saved::<Value>(&pr, "ready", hour).is_some());
     let text = setup.run(&["merge", "octo/repo#7"]).await.unwrap();
     assert_eq!(text, format!("{READY}MERGED merge f00d\n"));
-    // What `ready` kept is over.
-    assert_eq!(setup.store().saved::<Value>(&pr, "ready", hour), None);
 }
 
 /// The method and the message of the merge commit.

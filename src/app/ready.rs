@@ -2,21 +2,17 @@
 //! its head, no review thread is open, every check passed and it is open.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::Ctx;
 use super::status::{OpenThread, Progress, Snapshot, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
-use crate::config::Config;
 use crate::forge::{Check, CheckState, Forge};
-use crate::pr_ref::PrRef;
-use crate::store::Store;
 
 /// Whether a pull request is ready to merge, and what it waits for.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent facts of the JSON output, not states of one machine"
@@ -43,7 +39,7 @@ pub struct Readiness {
 }
 
 /// Whether a required bot is done with the head.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct BotReady {
     pub bot: String,
     pub ready: bool,
@@ -60,84 +56,6 @@ pub struct BotReady {
     /// the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
-}
-
-/// The name under which the store keeps the latest readiness of a pull
-/// request.
-pub const SAVED: &str = "ready";
-
-/// What a kept readiness was asked for: a later call with other options,
-/// or after the active bots changed, must not take it for its own.
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Asked {
-    bots: Vec<String>,
-    clean_streak: Vec<(String, u32)>,
-    waive: Vec<String>,
-    ignore_checks: bool,
-}
-
-impl Asked {
-    /// What `options` ask for `pr`, with the active bots of `config` when
-    /// they name none. `None`: the active bots can't be read.
-    fn new(config: &Config, pr: &PrRef, options: &Options<'_>) -> Option<Self> {
-        let bots = if options.bots.is_empty() {
-            config.active_bots(Some(pr)).ok()?.bots
-        } else {
-            options.bots.to_vec()
-        };
-        Some(Self {
-            bots,
-            clean_streak: options.clean_streak.to_vec(),
-            waive: options.waive.to_vec(),
-            ignore_checks: options.ignore_checks,
-        })
-    }
-}
-
-/// A readiness as [`keep`] keeps it.
-#[derive(Debug, Serialize, Deserialize)]
-struct Kept<R> {
-    asked: Asked,
-    readiness: R,
-}
-
-/// Keeps `readiness`, found with `options`, for [`saved`], if `keep`; says
-/// why it could not.
-pub fn keep<F>(
-    ctx: &Ctx<'_, F>,
-    options: &Options<'_>,
-    readiness: &Readiness,
-    keep: bool,
-) -> Option<String> {
-    // Active bots that can't be read fail `ready` before it gets here.
-    let asked = Asked::new(ctx.config, ctx.pr, options).filter(|_| keep);
-    let kept = asked.map_or(Ok(()), |asked| {
-        ctx.store.save(ctx.pr, SAVED, &Kept { asked, readiness })
-    });
-    kept.err().map(|err| format!("{err:#}"))
-}
-
-/// Removes the readiness [`keep`] kept, if `forget`; says why it could not.
-pub fn forget<F>(ctx: &Ctx<'_, F>, forget: bool) -> Option<String> {
-    let forgotten = if forget {
-        ctx.store.forget(ctx.pr, SAVED)
-    } else {
-        Ok(())
-    };
-    forgotten.err().map(|err| format!("{err:#}"))
-}
-
-/// The readiness of `pr` kept at most `max_age` seconds ago with the same
-/// `options` and active bots of `config`, if any.
-pub fn saved(
-    store: &Store,
-    config: &Config,
-    pr: &PrRef,
-    options: &Options<'_>,
-    max_age: Option<u64>,
-) -> Option<Readiness> {
-    let kept: Kept<Readiness> = store.saved(pr, SAVED, Duration::from_secs(max_age?))?;
-    (Some(kept.asked) == Asked::new(config, pr, options)).then_some(kept.readiness)
 }
 
 /// What `ready` waits for, beyond the configuration.
