@@ -94,8 +94,10 @@ function engine(
     opened = [] as string[],
     ready = READY as object,
     hold = (_: readonly string[]): Promise<void> | null => null,
+    surfaces = ['terminal'] as string[],
   } = {},
 ) {
+  on('session.surfaces', () => ({ value: [...surfaces] }))
   on('command.register', () => ({ value: { command: 'review-bots' } }))
   on('ui.open', (_: unknown, e: { id: string }) => {
     opened.push(e.id)
@@ -256,6 +258,7 @@ test('an error of rlp is shown', async ($, on) => {
   on('command.register', () => ({ value: { command: 'review-bots' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('clock.every', () => ({ value: { cancel: () => {} } }) as never)
+  on('session.surfaces', () => ({ value: ['terminal'] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.panes', () => ({
     value: [{ id: 'review-bots', title: '', isShown: true, isFocused: false, isPlaced: true }],
@@ -332,11 +335,28 @@ test('a watch in the Monitor tool names its pull request', async ($, on) => {
 
 test('a session nobody looks at asks nothing', async ($, on) => {
   const runs: string[][] = []
-  engine(on, runs)
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
+  engine(on, runs, 0, { surfaces: [] })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
   await $.tool.call({ tool: 'Bash', command: 'rlp ready owner/repo#5' })
   await settle()
   expect(runs).toEqual([])
+})
+
+test('a surface that attaches later, as VS Code does, shows the pull request', async ($, on) => {
+  const runs: string[][] = []
+  const surfaces: string[] = []
+  engine(on, runs, 0, { surfaces })
+  on('session.attach', (_: unknown, e: { clientId: string }) => ({ clientId: e.clientId }))
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  await $.tool.call({ tool: 'Bash', command: 'rlp ready owner/repo#5' })
+  await settle()
+  expect(runs).toEqual([])
+  surfaces.push('vscode')
+  await $.session.attach({ surface: 'vscode', clientId: 'vscode:default' })
+  await settle()
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#5', '--max-age', '120'])
+  const band = await $.ui.mount({ ...BAND, surface: 'vscode' })
+  expect(await band.find({ type: 'Link', text: '#5' })).toBeDefined()
 })
 
 test('an error shows the line that says what went wrong', async () => {
