@@ -558,6 +558,11 @@ async fn shows_the_readiness_read_last() {
     let args = ["--json", "ready", "octo/repo#7", "--max-age", "0"];
     let (result, _) = setup.run_out(&args).await;
     assert!(!result.unwrap_err().is::<NotReady>());
+    // merge always asks GitHub, so it has no such option.
+    let args = ["merge", "octo/repo#7", "--max-age", "600"];
+    let (result, _) = setup.run_out(&args).await;
+    let err = result.unwrap_err().to_string();
+    assert!(err.contains("--max-age"), "{err}");
 }
 
 /// A readiness that can't be kept still shows.

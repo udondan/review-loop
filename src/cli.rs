@@ -140,7 +140,7 @@ pub enum Command {
     /// required bot is done with its head, no review thread is open, every
     /// check passed, it has no conflict and it is not behind a base branch
     /// that wants it up to date. Exits with 1 if it is not.
-    Ready(ReadyArgs),
+    Ready(ReadyCmd),
     /// Merge a pull request if it is ready, and only the head that was
     /// found ready. Prints the lines of `ready`, then `MERGED`, `WOULD_MERGE`
     /// or `NOT_MERGED`. Exits with 1 if it was not merged.
@@ -205,6 +205,13 @@ pub struct ReadyArgs {
     /// review the pull request.
     #[arg(long, value_delimiter = ',')]
     pub waive: Vec<String>,
+}
+
+/// The arguments of `ready` alone, not of `merge`, which always asks GitHub.
+#[derive(Debug, Args)]
+pub struct ReadyCmd {
+    #[command(flatten)]
+    pub ready: ReadyArgs,
     /// Show the readiness that `watch` or `ready` read last, if it is at most
     /// this many seconds old, without asking GitHub. It is what they waited
     /// for, whatever the other options say.
@@ -364,7 +371,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
         }
         Command::Ready(args) => {
             ready(args, cli.json, env, (&config, &store), out).await?;
-            (&args.pr, None)
+            (&args.ready.pr, None)
         }
         Command::Merge(args) => {
             let forge = github(env, &config).await?;
@@ -470,13 +477,14 @@ fn reason_text(reason: Option<&str>, file: Option<&std::path::Path>) -> Result<S
 /// Prints whether a pull request is ready; fails with [`NotReady`] if it is
 /// not.
 async fn ready(
-    args: &ReadyArgs,
+    cmd: &ReadyCmd,
     json: bool,
     env: &Env,
     (config, store): (&Config, &Store),
     out: &mut dyn Write,
 ) -> Result<()> {
-    if let Some(readiness) = app::ready::saved(store, &args.pr, args.max_age) {
+    let args = &cmd.ready;
+    if let Some(readiness) = app::ready::saved(store, &args.pr, cmd.max_age) {
         return print_verdict(&readiness, json, out);
     }
     let forge = github(env, config).await?;
