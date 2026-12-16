@@ -403,11 +403,12 @@ jobs:
         run: gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
 
       # The GitHub Action is used by its major tag (v1, or v0 before 1.0), so
-      # the tag moves to every release. A tag set with this token starts no
-      # workflow.
+      # the tag moves to every release. The workflow token may not move a tag
+      # across commits that change workflow files (no workflows permission),
+      # so this uses the personal token. No workflow runs on the major tag.
       - name: Move the major tag
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.OVERRIDE_TOKEN }}
         run: |
           major=${TAG%%.*}
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
