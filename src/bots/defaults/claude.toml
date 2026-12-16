@@ -2,14 +2,15 @@
 logins = ["claude[bot]"]
 ids = [209825114]
 
-# The app also posts what the Claude GitHub Action writes; this is its code
-# review.
-took_part = { body_regex = '<!-- (bughunter|bhfs|bhfn|bhrv)|Code review skipped:' }
+# The app also posts what the Claude Code GitHub Action writes. Its code
+# review, and the result line of a review by the action (see README).
+took_part = { body_regex = '<!-- (bughunter|bhfs|bhfn|bhrv)|Code review skipped:|(?m)^Review result: ' }
 
 [issue_comments]
 not_finding = { any = [
   { body_regex = "(?i)Claude (finished|is working|encountered an error)" },
   { body_regex = "(?i)Claude Code is working" },
+  { body_regex = '(?m)^Review result: ' },
 ] }
 
 # Findings outside the diff are listed at the end of the review.
@@ -51,3 +52,23 @@ state = "clean"
 in = "reviews"
 when = { body_regex = '\*\*Code review skipped:\*\* your organization has reached its [^\n]*limit' }
 state = "quota"
+
+# The Claude Code GitHub Action: the summary comment of a review ends with a
+# result line that names the reviewed commit. Only the last line counts, not
+# an earlier result the comment quotes.
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '(?:\A|\n)Review result: no issues found in [0-9a-f]{7,40}\s*\z' }
+state = "clean"
+commit = '(?:\A|\n)Review result: [^\n]* in (?P<commit>[0-9a-f]{7,40})\s*\z'
+
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = '(?:\A|\n)Review result: [1-9]\d* issues? found in [0-9a-f]{7,40}\s*\z' }
+state = "findings"
+commit = '(?:\A|\n)Review result: [^\n]* in (?P<commit>[0-9a-f]{7,40})\s*\z'
+
+# The tracking comment of the action while it reviews.
+[[working]]
+in = "issue_comments"
+when = { body_regex = '(?i)Claude (Code )?is working' }

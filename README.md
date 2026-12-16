@@ -310,6 +310,34 @@ also writes comments, labels and review requests.
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
 from `gh auth token`.
 
+## Claude
+
+`rlp` reads two kinds of Claude reviews, both posted by `claude[bot]`:
+
+- Claude Code Review, the managed review of the Claude GitHub App (Team and
+  Enterprise plans). Its check run "Claude Code Review" tells the result.
+- A review by the
+  [Claude Code GitHub Action](https://github.com/anthropics/claude-code-action),
+  which also works with a Pro or Max subscription. What the action writes
+  depends on its prompt, so the prompt has to end the review with a
+  top-level comment whose last line is the result:
+
+  ```text
+  Review result: no issues found in <sha of the reviewed commit>
+  Review result: 2 issues found in <sha of the reviewed commit>
+  ```
+
+  Findings go into inline comments. The workflow
+  [claude-review.yml](https://github.com/udondan/review-loop/blob/main/.github/workflows/claude-review.yml)
+  of this repository does that on every push. It needs the Claude GitHub App
+  on the repository and a token from `claude setup-token` in the secret
+  `CLAUDE_CODE_OAUTH_TOKEN`. The action only reviews while the workflow file
+  of the pull request is the same as on the default branch: on a pull
+  request that adds or changes it, the run succeeds without a review, so
+  `rlp` keeps waiting for Claude there.
+
+Both review every push by themselves, so `rlp request` does not ask Claude.
+
 ## Choosing the bots
 
 By default `request` asks, and `ready`, `merge` and `watch` wait for, every
