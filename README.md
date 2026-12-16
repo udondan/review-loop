@@ -591,7 +591,7 @@ From a shell: `claude plugin install review-loop --marketplace udondan/review-lo
 
 ### Codex plugin
 
-The plugin brings the skill and the [MCP server](#mcp-server): Codex starts
+The plugin brings the skill and the MCP server (see below): Codex starts
 `rlp mcp` and gets the commands as tools, such as `rlp_watch`, which returns
 after each change. Codex has no place for a pane, so the plugin has none. It
 needs `rlp` on the `PATH` and a GitHub token for it, from `gh auth login` or
