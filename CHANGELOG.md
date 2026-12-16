@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.4](https://github.com/udondan/review-loop/compare/v0.1.3...v0.1.4) (2026-12-16)
+
+
+### Features
+
+* cap the reviews a bot gets on a pull request with max_reviews ([#63](https://github.com/udondan/review-loop/issues/63)) ([f8c2cf3](https://github.com/udondan/review-loop/commit/f8c2cf31ac2b1d9533a5edf7ec9466270224f9d5))
+* Claude Code plugin with a pane to see and switch the review bots ([#61](https://github.com/udondan/review-loop/issues/61)) ([456a9bc](https://github.com/udondan/review-loop/commit/456a9bcd2bdf983ba50f4408f0fd15514761193c))
+* keep every part rlp reads of a pull request for --max-age ([#65](https://github.com/udondan/review-loop/issues/65)) ([ffe0bd8](https://github.com/udondan/review-loop/commit/ffe0bd8158c4081bd2831df423bec9d3bc20d0ac))
+* remove a local choice of bots that only repeats the bots beneath it ([#80](https://github.com/udondan/review-loop/issues/80)) ([609905f](https://github.com/udondan/review-loop/commit/609905f44dba36e29739dbd03c5e86fa299339b8))
+
+
+### Bug Fixes
+
+* name the choice of bots for a checkout by a resolved path in a worktree ([#79](https://github.com/udondan/review-loop/issues/79)) ([3a75856](https://github.com/udondan/review-loop/commit/3a7585680138a354acc250dffe0f1044657a73bd))
+* recognize the out-of-credits notice of Greptile as quota ([#64](https://github.com/udondan/review-loop/issues/64)) ([0e8b0e6](https://github.com/udondan/review-loop/commit/0e8b0e6d6d6ce9e54c61d0da5644e0498c2727ee))
+* resolve the release of the action without the GitHub API ([#82](https://github.com/udondan/review-loop/issues/82)) ([0bff14f](https://github.com/udondan/review-loop/commit/0bff14f36a07cc33a683681a38cc50051e542a16))
+
 ## [0.1.3](https://github.com/udondan/review-loop/compare/v0.1.2...v0.1.3) (2026-12-16)
 
 
