@@ -14,6 +14,20 @@ const PANE = {
   },
 } as const
 
+const BAND = {
+  plugin: 'review-loop',
+  component: 'AbovePrompt',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 10,
+    bodyColumns: 120,
+    scroll: { offset: 0, bodyRows: 9 },
+    view: {},
+  },
+} as const
+
 const LIST = {
   source: 'local',
   file: '/repo/.git/review-loop.toml',
@@ -38,7 +52,9 @@ type Answer = { exitCode: number; stdout: string; stderr: string }
 
 // Stands for the engine under the plugin: rlp answers with `list`, unless
 // `answer` answers for it, gh with the pull request of the checkout, the
-// first of `checkout` each time, and every program run is kept in `runs`.
+// first of `checkout` each time, or with MERGED for a pull request in
+// `closed`. Every program run is kept in `runs`, every pane opened in
+// `opened`.
 function engine(
   on: any,
   runs: string[][],
@@ -48,10 +64,16 @@ function engine(
     checkout = ['7'],
     answer = (_: readonly string[]): Answer | { deny: string } | null => null,
     ran = Promise.resolve(),
+    closed = new Set<string>(),
+    opened = [] as string[],
   } = {},
 ) {
   on('command.register', () => ({ value: { command: 'review-bots' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_: unknown, e: { id: string }) => {
+    opened.push(e.id)
+
+    return { value: { isPlaced: true } }
+  })
   on('ui.toast', () => ({ value: undefined }))
   on('clock.every', () => ({ value: { cancel: () => {} } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
@@ -62,6 +84,13 @@ function engine(
   })
   on('process.run', (_: unknown, e: Run) => {
     runs.push([...e.argv])
+    if (e.argv[0] === 'gh' && e.argv[7] === 'state') {
+      const pr = `${e.argv[5]}#${e.argv[3]}`
+
+      return {
+        value: { exitCode: gh, stdout: closed.has(pr) ? 'MERGED\n' : 'OPEN\n', stderr: '' },
+      }
+    }
     if (e.argv[0] === 'gh') {
       const number = checkout.length > 1 ? checkout.shift() : checkout[0]
 
@@ -280,4 +309,70 @@ test('a switch whose rlp does not start shows why', async ($, on) => {
   await ui.press({ key: 'codex' })
   expect((await ui.find({ type: 'Text', text: /timed out/ }))?.text).toContain('rlp timed out')
   await ui.unmount()
+})
+
+test('the band shows a line for each pull request and opens the pane on it', async ($, on) => {
+  const runs: string[][] = []
+  const opened: string[] = []
+  engine(on, runs, 0, { opened })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  // The pane opens only when asked for.
+  expect(opened).toEqual([])
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch other/repo#5' })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe(
+    'owner/repo#42  codex ⟳ reviewing 1 open',
+  )
+  expect(await band.find({ type: 'Text', text: /other\/repo#5/ })).toBeDefined()
+  await band.press({ key: 'open:owner/repo#42' })
+  expect(opened).toEqual(['review-bots'])
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('owner/repo#42')
+  await pane.press({ key: 'pr:other/repo#5' })
+  expect((await pane.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('other/repo#5')
+  await pane.unmount()
+  await band.unmount()
+})
+
+test('a merged pull request leaves the band', async ($, on) => {
+  const runs: string[][] = []
+  const closed = new Set<string>()
+  engine(on, runs, 0, { closed })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch other/repo#5' })
+  closed.add('owner/repo#42')
+  await $.tool.call({ tool: 'Bash', command: 'rlp merge other/repo#5' })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: /owner\/repo#42/ })).toBeUndefined()
+  expect(await band.find({ type: 'Text', text: /other\/repo#5/ })).toBeDefined()
+  await band.unmount()
+})
+
+test('without a pull request the band stays empty', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 1)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text' })).toBeUndefined()
+  await band.unmount()
+})
+
+test('the band says when the bots of a pull request can not be read', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    list: { source: 'default', bots: [{ bot: 'qodo', active: 'auto', can_request: true }] },
+    answer: argv =>
+      argv.includes('x/y#9') ? { exitCode: 2, stdout: '', stderr: 'rlp: no access\n' } : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status a/b#1' })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: /x\/y#9/ }))?.text).toBe('x/y#9  rlp: no access')
+  expect((await band.find({ type: 'Text', text: /a\/b#1/ }))?.text).toBe('a/b#1  no active bot')
+  await band.unmount()
 })

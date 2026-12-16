@@ -28,15 +28,24 @@ export type BotList = {
   warning?: string
 }
 
-/**
- * What the pane shows: the pull request, the one the last call of rlp named,
- * the last list, why it could not be read, and why the last switch failed.
- */
-export type View = {
-  pr: string | null
-  named: string | null
+/** The bots of one pull request, and why they could not be read last time. */
+export type Entry = {
   list: BotList | null
   error: string | null
+}
+
+/**
+ * What the band and the pane show: the open pull requests the session's calls
+ * of rlp named, in the order they were first named; the pull request of the
+ * checkout, used while no call named one; the bots of each; the bots without
+ * a pull request; the pull request the pane shows; why the last switch failed.
+ */
+export type View = {
+  named: string[]
+  checkout: string | null
+  entries: Record<string, Entry>
+  plain: Entry
+  selected: string | null
   failed: string | null
 }
 

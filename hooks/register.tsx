@@ -1,7 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Bot, BotList, View } from '../types'
+import type { Bot, BotList, Entry, View } from '../types'
+
+import { commandPr, line, merged, paneShows, prOf, row, shown, SOURCE } from './text'
+import type { Read } from './text'
 
 const PANE = 'review-bots'
 const TITLE = 'Review bots'
@@ -10,50 +13,16 @@ const EVERY_MS = 60_000
 
 const view = atom(
   { plugin: 'review-loop', key: 'view' } as const,
-  { pr: null, named: null, list: null, error: null, failed: null } as View,
-  { shape: 'view-2' },
+  {
+    named: [],
+    checkout: null,
+    entries: {},
+    plain: { list: null, error: null },
+    selected: null,
+    failed: null,
+  } as View,
+  { shape: 'view-3' },
 )
-
-// A pull request as rlp takes it: its URL, owner/repo#123 or
-// github:owner/repo#123. Each is turned into owner/repo#123.
-const PR =
-  /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)|(?:github:)?([\w.-]+\/[\w.-]+)#(\d+)/
-
-export function prOf(text: string): string | null {
-  const found = text.match(PR)
-  if (!found) return null
-
-  return found[1] ? `${found[1]}#${found[2]}` : `${found[3]}#${found[4]}`
-}
-
-// A call of rlp in a shell command: as a word at the start or after a pipe,
-// `&&`, `;` or a path.
-const RLP = /(?:^|[\s;&|(/])rlp\s/g
-
-// A quoted argument that is just a pull request.
-const QUOTED_PR = new RegExp(`^(?:${PR.source})$`)
-
-// The pull request the last call of rlp in a shell command names, leaving
-// out quoted text such as a reason unless it is just a pull request: null if
-// it names none, undefined if it runs no rlp.
-export function commandPr(command: string): string | null | undefined {
-  // Quoted text is an argument, never a command: drop it before looking for
-  // calls, but keep a quoted pull request.
-  const bare = command.replace(
-    /"((?:[^"\\]|\\.)*)"|'([^']*)'/g,
-    (_, double?: string, single?: string) => {
-      const inner = double ?? single ?? ''
-
-      return QUOTED_PR.test(inner) ? inner : ''
-    },
-  )
-  const calls = [...bare.matchAll(RLP)]
-  const last = calls.at(-1)
-  if (last === undefined) return undefined
-  const call = bare.slice(last.index + last[0].indexOf('rlp')).split(/&&|\|\||[;|\n]/)[0]
-
-  return prOf(call)
-}
 
 async function rlp($: EngineInterface, argv: string[]) {
   return $.process.run(['rlp', ...argv], { timeoutMs: 60_000 })
@@ -65,41 +34,60 @@ function failure(stderr: string, fallback: string): string {
   return line ? line : fallback
 }
 
-// Each refresh has a number; only the latest one saves what it read, so a
-// slow one can't bring back an older pull request.
-let latest = 0
+// The pull request of the checkout, as gh finds it for its branch.
+async function checkoutPr($: EngineInterface): Promise<string | null> {
+  const found = await $.process
+    .run(['gh', 'pr', 'view', '--json', 'url', '--jq', '.url'])
+    .catch(() => null)
 
-async function refresh($: EngineInterface): Promise<void> {
-  const mine = ++latest
-  const { named } = await read($, view)
-  let pr = named
-  if (pr === null) {
-    const found = await $.process
-      .run(['gh', 'pr', 'view', '--json', 'url', '--jq', '.url'])
-      .catch(() => null)
-    pr = found && found.exitCode === 0 ? prOf(found.stdout) : null
-  }
+  return found && found.exitCode === 0 ? prOf(found.stdout) : null
+}
 
+// Whether gh says the pull request was merged or closed. When gh can't tell,
+// it counts as open.
+async function isClosed($: EngineInterface, pr: string): Promise<boolean> {
+  const cut = pr.lastIndexOf('#')
+  const found = await $.process
+    .run(['gh', 'pr', 'view', pr.slice(cut + 1), '--repo', pr.slice(0, cut), '--json', 'state', '--jq', '.state'])
+    .catch(() => null)
+
+  return found !== null && found.exitCode === 0 && found.stdout.trim() !== 'OPEN'
+}
+
+// The bots rlp lists, for a pull request or none.
+async function readBots($: EngineInterface, pr: string | null): Promise<Entry> {
   const argv = pr === null ? ['--json', 'bots'] : ['--json', 'bots', pr]
   const ran = await rlp($, argv).catch((error: unknown) => ({
     exitCode: 127,
     stdout: '',
     stderr: String(error),
   }))
+  if (ran.exitCode === 0) return { list: JSON.parse(ran.stdout) as BotList, error: null }
+
+  return { list: null, error: failure(ran.stderr, `rlp exited with ${ran.exitCode}`) }
+}
+
+// Each refresh has a number; only the latest one saves what it read, so a
+// slow one can't bring back an older state.
+let latest = 0
+
+async function refresh($: EngineInterface): Promise<void> {
+  const mine = ++latest
+  const { named } = await read($, view)
+  const checkout = named.length === 0 ? await checkoutPr($) : null
+  const prs = named.length > 0 ? named : checkout === null ? [] : [checkout]
+  const [results, plain] = await Promise.all([
+    Promise.all(prs.map(async pr => readPr($, pr))),
+    prs.length === 0 ? readBots($, null) : Promise.resolve(null),
+  ])
   if (mine !== latest) return
-  if (ran.exitCode === 0) {
-    const list = JSON.parse(ran.stdout) as BotList
-    await update($, view, old => ({ ...old, pr, list, error: null }))
-  } else {
-    const error = failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
-    // The bots of another pull request are no longer the ones shown.
-    await update($, view, old => ({
-      ...old,
-      list: old.pr === pr ? old.list : null,
-      pr,
-      error,
-    }))
-  }
+  await update($, view, old => merged(old, results, checkout, plain))
+}
+
+async function readPr($: EngineInterface, pr: string): Promise<Read> {
+  const [closed, entry] = await Promise.all([isClosed($, pr), readBots($, pr)])
+
+  return { pr, closed, entry }
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
@@ -129,29 +117,9 @@ async function reset($: EngineInterface): Promise<void> {
   await write($, ['reset', '--local'], 'local bot choice removed')
 }
 
-// One line per bot: whether it is on, its state, how many of its reviews
-// passed, how many are pending and how many findings it raised.
-export function row(bot: Bot): string {
-  const mark = bot.active === 'on' ? '●' : bot.active === 'off' ? '○' : '◌'
-  const parts = [`${mark} ${bot.bot}`]
-  const review = bot.review
-  if (review !== undefined) {
-    const { rounds, findings } = review
-    const passed = rounds.clean + rounds.findings
-    const done = passed + rounds.quota + rounds.error + rounds.declined
-    parts.push(review.state, `passed ${passed}/${done}`)
-    if (rounds.pending > 0) parts.push(`${rounds.pending} pending`)
-    parts.push(`findings ${findings.total} (${findings.open} open)`)
-  }
-
-  return parts.join('  ')
-}
-
-const SOURCE: Record<BotList['source'], string> = {
-  local: 'chosen for this checkout',
-  user: 'chosen in your configuration',
-  repo: 'chosen by the repository',
-  default: 'none chosen: a bot counts if it takes part',
+async function openPane($: EngineInterface, pr: string | null): Promise<void> {
+  if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
+  await $.ui.open({ id: PANE, title: TITLE })
 }
 
 export const register: Register = on => {
@@ -160,7 +128,6 @@ export const register: Register = on => {
       name: COMMAND,
       description: 'Show the review bots of rlp and switch them on or off',
     })
-    void $.ui.open({ id: PANE, title: TITLE })
     $.clock.every(EVERY_MS, () => refresh($))
     void refresh($)
 
@@ -168,16 +135,15 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: COMMAND }, async $ => {
-    await $.ui.open({ id: PANE, title: TITLE })
+    await openPane($, null)
     await refresh($)
 
     return { text: 'Review bots pane opened.' }
   })
 
-  // A call of rlp names the pull request the session works on, and may have
-  // changed what the pane shows.
-  // The pull request is taken before the call runs, so a long one such as
-  // rlp watch shows it while it runs.
+  // A call of rlp names a pull request the session works on, and may have
+  // changed what it shows. The pull request is taken before the call runs,
+  // so a long one such as rlp watch shows it while it runs.
   on('tool.call', async ($, e, next) => {
     let named: string | null | undefined
     if (e.tool === 'Bash') {
@@ -187,7 +153,12 @@ export const register: Register = on => {
       named = typeof pr === 'string' ? prOf(pr) : null
     }
     if (named !== undefined && named !== null) {
-      await update($, view, old => ({ ...old, named }))
+      const pr = named
+      await update($, view, old => ({
+        ...old,
+        named: old.named.includes(pr) ? old.named : [...old.named, pr],
+        selected: pr,
+      }))
       void refresh($)
     }
     const ran = await next(e)
@@ -196,12 +167,48 @@ export const register: Register = on => {
     return ran
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+  // A line per pull request above the prompt, each with a button that opens
+  // the pane on it.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const v = await read($, view)
+    const prs = shown(v)
+    if (prs.length === 0) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
-    const { pr, list, error, failed } = await read($, view)
 
     return (
       <Box flexDirection="column">
+        {prs.map(pr => (
+          <Box key={pr} flexDirection="row" gap={1}>
+            <Text wrap="truncate-end">{line(pr, v.entries[pr])}</Text>
+            <Button key={`open:${pr}`} plain label="[bots]" onPress={() => openPane($, pr)} />
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const v = await read($, view)
+    const prs = shown(v)
+    const pr = paneShows(v)
+    const { list, error } = pr === null ? v.plain : (v.entries[pr] ?? { list: null, error: null })
+
+    return (
+      <Box flexDirection="column">
+        {prs.length > 1 && (
+          <Box flexDirection="row" gap={1}>
+            {prs.map(other => (
+              <Button
+                key={`pr:${other}`}
+                label={other}
+                dimColor={other !== pr}
+                onPress={() => update($, view, old => ({ ...old, selected: other }))}
+              />
+            ))}
+          </Box>
+        )}
         <Text bold>{pr ?? 'No pull request yet'}</Text>
         {list !== null && <Text dimColor>{SOURCE[list.source]}</Text>}
         {list?.bots.map(bot => (
@@ -216,7 +223,7 @@ export const register: Register = on => {
           <Button key="reset" label="Forget the local choice" onPress={() => reset($)} />
         )}
         {list?.warning !== undefined && <Text dimColor>{list.warning}</Text>}
-        {failed !== null && <Text dimColor>{failed}</Text>}
+        {v.failed !== null && <Text dimColor>{v.failed}</Text>}
         {error !== null && <Text dimColor>{error}</Text>}
       </Box>
     )

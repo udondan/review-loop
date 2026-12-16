@@ -551,15 +551,20 @@ each new finding and stop when it is ready. The instructions for that are in
 
 ### Claude Code plugin
 
-The plugin brings the skill and a pane, "Review bots", that lists the bots
-with how each reviewed the pull request the session works on: whether it is
-on, its state, how many of its reviews passed, how many are pending and how
-many findings it raised. A press on a bot switches it on or off with
-`rlp bots on` or `rlp bots off`, and a running `rlp watch` follows at its
-next poll. The pane takes the pull request from the last call of `rlp` in the
-session that named one, or else from `gh pr view` in its folder, and refreshes every minute
-and after every call of `rlp`. `/review-bots` opens it again. It needs `rlp`
-on the `PATH`.
+The plugin brings the skill, a line above the prompt for each open pull
+request the session works on, and a pane, "Review bots". A line shows the
+active bots of its pull request with their state for its head and their open
+findings. The session works on a pull request once a call of `rlp` names it;
+until one does, the line is the pull request of `gh pr view` in its folder. A
+merged or closed pull request leaves the band. The lines refresh every minute
+and after every call of `rlp`.
+
+The button `[bots]` of a line, or `/review-bots`, opens the pane. It lists
+every bot with how it reviewed the pull request: whether it is on, its state,
+how many of its reviews passed, how many are pending and how many findings it
+raised. A press on a bot switches it on or off with `rlp bots on` or
+`rlp bots off`, and a running `rlp watch` follows at its next poll. The plugin
+needs `rlp` and `gh` on the `PATH`.
 
 ```text
 /plugin install review-loop --marketplace udondan/review-loop
