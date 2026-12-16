@@ -158,10 +158,12 @@ pub(crate) fn git_dir(root: &Path) -> Option<PathBuf> {
     // `commondir` there the shared one.
     let text = fs::read_to_string(&dot).ok()?;
     let own = root.join(text.strip_prefix("gitdir:")?.trim());
-    Some(match fs::read_to_string(own.join("commondir")) {
+    let dir = match fs::read_to_string(own.join("commondir")) {
         Ok(common) => own.join(common.trim()),
         Err(_) => own,
-    })
+    };
+    // `commondir` names it from the worktree's own directory, by `..`.
+    Some(dir.canonicalize().unwrap_or(dir))
 }
 
 /// Whether one of the remotes in the git directory `dir` is the repository
@@ -286,12 +288,13 @@ mod tests {
         fs::create_dir_all(&tree).unwrap();
         let own = git.join("worktrees/tree");
         fs::write(tree.join(".git"), format!("gitdir: {}\n", own.display())).unwrap();
-        assert_eq!(git_dir(&tree), Some(own.join("../..")));
+        assert_eq!(git_dir(&tree), Some(git.canonicalize().unwrap()));
 
         // A submodule has no common directory of its own.
         let sub = dir.path().join("sub");
         fs::create_dir_all(&sub).unwrap();
         fs::write(sub.join(".git"), "gitdir: ../main/.git/modules/sub\n").unwrap();
+        // A git directory that can't be resolved stays as it is named.
         assert_eq!(git_dir(&sub), Some(sub.join("../main/.git/modules/sub")));
 
         let none = dir.path().join("none");
