@@ -108,6 +108,11 @@
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "amend": {
+          "default": false,
+          "description": "Correct the commit of a finding already recorded as fixed, with a\nreply that says so.",
+          "type": "boolean"
+        },
         "id": {
           "description": "The finding: the ID of the first comment of its review thread or of\nits comment, or <id>.<n> for the nth finding of a review or comment\nthat holds several.",
           "type": "string"

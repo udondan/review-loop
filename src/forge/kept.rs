@@ -228,6 +228,11 @@ impl<F: Forge> Forge for Kept<F> {
         Ok(kept.into_iter().map(Check::from).collect())
     }
 
+    async fn commits(&self, pr: &PrRef) -> Result<Vec<String>> {
+        // Read anew: a fix was just pushed.
+        self.inner.commits(pr).await
+    }
+
     async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {
         self.part(pr, EARLIER_HEADS, self.inner.earlier_heads(pr))
             .await

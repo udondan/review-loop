@@ -213,6 +213,9 @@ pub trait Forge {
     /// The checks of the latest 100 commits of the pull request, as far as
     /// the first 20 apps with 20 check runs each.
     fn commit_checks(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Check>>>;
+    /// The commits of the pull request, oldest first; GitHub lists at most
+    /// 250.
+    fn commits(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<String>>>;
     /// The earlier heads of the pull request that force pushes replaced.
     fn earlier_heads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<String>>>;
     /// Every review thread of the pull request.

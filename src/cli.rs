@@ -22,9 +22,9 @@ use crate::app::status::{OpenThread, Status};
 use crate::app::watch::{End, Event};
 use crate::app::{self, Checked, Ctx, FindingId};
 use crate::config::{Config, UserFile};
-use crate::forge::Check;
 use crate::forge::github::GitHub;
 use crate::forge::kept::Kept;
+use crate::forge::{Check, Forge};
 use crate::matcher::templates;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
@@ -47,6 +47,29 @@ pub struct Cli {
 
     #[command(subcommand)]
     pub command: Option<Command>,
+}
+
+/// How a finding was fixed.
+#[derive(Debug, Args)]
+pub struct Fix {
+    /// The commit with the fix. Default: the head of the pull request.
+    #[arg(long)]
+    sha: Option<String>,
+    /// A note to add to the reply.
+    #[arg(long)]
+    note: Option<String>,
+    /// Correct the commit of a finding recorded as fixed, with a reply that
+    /// says so.
+    #[arg(long)]
+    amend: bool,
+}
+
+impl Fix {
+    /// Marks the finding `id` as fixed.
+    async fn record<F: Forge>(&self, ctx: &Ctx<'_, F>, id: FindingId) -> Result<Entry> {
+        let (sha, note) = (self.sha.as_deref(), self.note.as_deref());
+        app::fixed(ctx, id, sha, note, self.amend).await
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -79,12 +102,8 @@ pub enum Command {
         /// of its comment on the conversation, or <id>.<n> for the nth
         /// finding in a review or comment that holds several.
         id: FindingId,
-        /// The commit with the fix. Default: the head of the pull request.
-        #[arg(long)]
-        sha: Option<String>,
-        /// A note to add to the reply.
-        #[arg(long)]
-        note: Option<String>,
+        #[command(flatten)]
+        fix: Fix,
     },
     /// Record findings that were rejected by hand, without writing to the
     /// pull request.
@@ -440,11 +459,10 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             let entry = app::reject(&ctx(&forge, &store, &config, pr), *id, &reason).await?;
             (pr, Some(vec![entry]))
         }
-        Command::Fixed { pr, id, sha, note } => {
+        Command::Fixed { pr, id, fix } => {
             let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            let entry = app::fixed(&ctx, *id, sha.as_deref(), note.as_deref()).await?;
-            (pr, Some(vec![entry]))
+            (pr, Some(vec![fix.record(&ctx, *id).await?]))
         }
         Command::Record { pr, ids, reason } => {
             let forge = github(env, &config, &store).await?;

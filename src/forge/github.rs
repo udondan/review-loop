@@ -802,6 +802,12 @@ struct CheckOutput {
     annotations_count: u32,
 }
 
+/// A commit of a pull request, as the list of its commits names it.
+#[derive(Deserialize)]
+struct Listed {
+    sha: String,
+}
+
 #[derive(Deserialize)]
 struct Annotation {
     message: String,
@@ -1095,6 +1101,18 @@ impl Forge for GitHub {
             .flat_map(|pull| pull.commits.nodes)
             .flat_map(|PullCommit { commit }| commit.into_checks())
             .collect())
+    }
+
+    async fn commits(&self, pr: &PrRef) -> Result<Vec<String>> {
+        let path = format!(
+            "repos/{}/{}/pulls/{}/commits",
+            pr.owner(),
+            pr.repo(),
+            pr.number()
+        );
+        let what = format!("read the commits of {pr}");
+        let commits: Vec<Listed> = self.pages(&path, &what).await?;
+        Ok(commits.into_iter().map(|c| c.sha).collect())
     }
 
     async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {

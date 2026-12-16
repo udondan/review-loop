@@ -99,18 +99,27 @@ impl Store {
             .join(format!("{}.jsonl", pr.store_key()))
     }
 
-    /// The entries of `pr`, oldest first. No file means no entries.
+    /// The entries of `pr`, oldest first. No file means no entries. An
+    /// entry that corrects an earlier one of the same finding takes its
+    /// place.
     pub fn load(&self, pr: &PrRef) -> Result<Vec<Entry>> {
         let path = self.path(pr);
         let text = match fs::read_to_string(&path) {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
             other => other.with_context(|| format!("can't read {}", path.display()))?,
         };
-        text.lines()
-            .enumerate()
-            .filter(|(_, line)| !line.trim().is_empty())
-            .map(|(i, line)| parse(line).with_context(|| format!("{}:{}", path.display(), i + 1)))
-            .collect()
+        let mut entries: Vec<Entry> = Vec::new();
+        for (i, line) in text.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let entry = parse(line).with_context(|| format!("{}:{}", path.display(), i + 1))?;
+            match entries.iter_mut().find(|e| e.id == entry.id) {
+                Some(earlier) => *earlier = entry,
+                None => entries.push(entry),
+            }
+        }
+        Ok(entries)
     }
 
     /// Locks the entries of `pr`, waiting while another command holds them:
