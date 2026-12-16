@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { failure } from './read'
 import { brief, prTone, row, status } from './text'
+import { flipped } from './view'
 
 declare function setTimeout(run: () => void, ms: number): unknown
 
@@ -707,4 +708,13 @@ test('a readiness that is no JSON is shown as an error', async ($, on) => {
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await band.find({ type: 'Text', text: 'rlp exited with 1' })).toBeDefined()
   await band.unmount()
+})
+
+test('a switch shows at once in every pull request shown', () => {
+  const list = { ...LIST, bots: LIST.bots.map(bot => ({ ...bot, active: 'on' as const })) }
+  const entries = { 'x/y#9': { list }, 'x/y#8': { list: null } } as never
+  const after = flipped(entries, { bot: 'codex', verb: 'off' }) as Record<string, { list: typeof list | null }>
+  expect(after['x/y#9']?.list?.bots.find(bot => bot.bot === 'codex')?.active).toBe('off')
+  expect(after['x/y#9']?.list?.bots.find(bot => bot.bot === 'sourcery')?.active).toBe('on')
+  expect(after['x/y#8']?.list).toBeNull()
 })

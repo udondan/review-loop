@@ -86,5 +86,21 @@ export function paneList(v: View, pr: string | null): PaneList {
     return review === undefined ? bot : { ...bot, review }
   })
 
-  return { list: { ...local, bots }, error: entry?.listError ?? null, reading: entry?.list == null }
+  // What GitHub withheld from the reviews stays said.
+  const warning = entry?.list?.warning ?? local.warning
+
+  return { list: { ...local, bots, ...(warning === undefined ? {} : { warning }) }, error: entry?.listError ?? null, reading: entry?.list == null }
+}
+
+// The entries with `bot` switched `verb` in each list of bots.
+export function flipped(entries: View['entries'], { bot, verb }: { bot: string; verb: 'on' | 'off' }): View['entries'] {
+  return Object.fromEntries(
+    Object.entries(entries).map(([pr, entry]) => {
+      const list = entry.list
+      if (list == null) return [pr, entry]
+      const bots = list.bots.map(b => (b.bot === bot ? { ...b, active: verb } : b))
+
+      return [pr, { ...entry, list: { ...list, bots } }]
+    }),
+  )
 }

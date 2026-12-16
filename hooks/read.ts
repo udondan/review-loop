@@ -114,10 +114,10 @@ async function readReady(
 export type Want = { bots: boolean }
 
 export async function readPr($: EngineInterface, pr: string, want: Want): Promise<Read> {
-  const [ready, bots] = await Promise.all([
-    readReady($, pr),
-    want.bots ? readBots($, pr) : null,
-  ])
+  // One after the other: the bots then come from what the readiness just
+  // read, without asking GitHub a second time.
+  const ready = await readReady($, pr)
+  const bots = want.bots ? await readBots($, pr) : null
 
   return {
     pr,

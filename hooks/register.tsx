@@ -6,7 +6,7 @@ import type { Bot, BotList, View } from '../types'
 import { toolPr } from './pr'
 import { checkoutPr, checkoutRepos, failure, readBots, readPr, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
-import { EMPTY, merged, paneShows, shown } from './view'
+import { EMPTY, flipped, merged, paneShows, shown } from './view'
 
 const PANE = 'review-bots'
 const TITLE = 'Review bots'
@@ -64,7 +64,7 @@ async function refresh($: EngineInterface): Promise<void> {
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
-async function write($: EngineInterface, argv: string[], done: string): Promise<void> {
+async function write($: EngineInterface, argv: string[], done: string, flip?: { bot: string; verb: 'on' | 'off' }): Promise<void> {
   let failed: string | null
   try {
     const ran = await rlp($, ['bots', ...argv])
@@ -76,7 +76,16 @@ async function write($: EngineInterface, argv: string[], done: string): Promise<
   if (failed === null) $.ui.toast(done)
   // Which bots are on shows at once; how they reviewed follows.
   const plain = await readBots($, null)
-  await update($, view, old => ({ ...old, failed, busy: null, plain: { ...old.plain, list: plain.list ?? old.plain.list } }))
+  // The pull requests shown take the switch at once too, so no press acts on
+  // a state read before it, even while GitHub is not read again.
+  const switched = failed === null && flip !== undefined ? flip : null
+  await update($, view, old => ({
+    ...old,
+    failed,
+    busy: null,
+    plain: { ...old.plain, list: plain.list ?? old.plain.list },
+    entries: switched === null ? old.entries : flipped(old.entries, switched),
+  }))
   // A press has a few seconds; reading GitHub again may take longer.
   void refresh($)
 }
@@ -96,7 +105,7 @@ async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void
     await update($, view, old => ({ ...old, failed, busy: null }))
     return
   }
-  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`)
+  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`, { bot: bot.bot, verb })
 }
 
 async function reset($: EngineInterface): Promise<void> {
