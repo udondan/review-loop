@@ -189,6 +189,12 @@ test('the pull request is the one the last call of rlp names', async ($, on) => 
   await shows('e/f#3')
   await $.tool.call({ tool: 'Bash', command: `rlp status "g/h#4" --reason 'i/j#5'` })
   await shows('g/h#4')
+  // An rlp call quoted in a reason is no call of its own.
+  await $.tool.call({
+    tool: 'Bash',
+    command: 'rlp reject k/l#7 1 --reason "use rlp status m/n#8; then retry"',
+  })
+  await shows('k/l#7')
   await ui.unmount()
 })
 

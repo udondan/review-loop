@@ -37,17 +37,20 @@ const QUOTED_PR = new RegExp(`^(?:${PR.source})$`)
 // out quoted text such as a reason unless it is just a pull request: null if
 // it names none, undefined if it runs no rlp.
 export function commandPr(command: string): string | null | undefined {
-  const calls = [...command.matchAll(RLP)]
-  const last = calls.at(-1)
-  if (last === undefined) return undefined
-  const call = command
-    .slice(last.index + last[0].indexOf('rlp'))
-    .split(/&&|\|\||[;|\n]/)[0]
-    .replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g, (_, double?: string, single?: string) => {
+  // Quoted text is an argument, never a command: drop it before looking for
+  // calls, but keep a quoted pull request.
+  const bare = command.replace(
+    /"((?:[^"\\]|\\.)*)"|'([^']*)'/g,
+    (_, double?: string, single?: string) => {
       const inner = double ?? single ?? ''
 
       return QUOTED_PR.test(inner) ? inner : ''
-    })
+    },
+  )
+  const calls = [...bare.matchAll(RLP)]
+  const last = calls.at(-1)
+  if (last === undefined) return undefined
+  const call = bare.slice(last.index + last[0].indexOf('rlp')).split(/&&|\|\||[;|\n]/)[0]
 
   return prOf(call)
 }
