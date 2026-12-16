@@ -4,12 +4,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
+use futures_util::{StreamExt, TryStreamExt, stream};
 use jiff::Timestamp;
 use serde::{Serialize, Serializer};
 
 use super::Ctx;
 use crate::bots::{BotSpec, Bots, ReportedIn, State};
 use crate::forge::{Check, Comment, Forbidden, Forge, Pull, Thread};
+
+/// How many calls for earlier commits run at the same time: enough to save
+/// most of the waiting, few enough for the secondary rate limits of GitHub.
+const AT_ONCE: usize = 4;
 
 /// Where the review of a pull request stands.
 #[derive(Debug, Serialize)]
@@ -245,28 +250,44 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// Reads the pull request.
+    /// Reads the pull request. Only the pull request itself comes first, as
+    /// it tells the head; the rest is read at the same time.
     pub async fn read<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Self> {
         let pull = ctx.forge.pull(ctx.pr).await?;
+        let checks = async {
+            match ctx.forge.checks(ctx.pr, &pull.head).await {
+                Ok(checks) => Ok(Ok(checks)),
+                Err(err) => err.downcast::<Forbidden>().map(Err),
+            }
+        };
+        // Boxed, as the reads together make a large future.
+        let (since, threads, comments, reviews, checks) = Box::pin(async {
+            tokio::try_join!(
+                ctx.forge.commit_time(ctx.pr, &pull.head),
+                ctx.forge.review_threads(ctx.pr),
+                ctx.forge.issue_comments(ctx.pr),
+                ctx.forge.reviews(ctx.pr),
+                checks,
+            )
+        })
+        .await?;
         let mut snapshot = Self {
-            since: ctx.forge.commit_time(ctx.pr, &pull.head).await?,
-            threads: ctx.forge.review_threads(ctx.pr).await?,
-            comments: ctx.forge.issue_comments(ctx.pr).await?,
-            reviews: ctx.forge.reviews(ctx.pr).await?,
-            checks: match ctx.forge.checks(ctx.pr, &pull.head).await {
-                Ok(checks) => Ok(checks),
-                Err(err) => Err(err.downcast::<Forbidden>()?),
-            },
+            since,
+            threads,
+            comments,
+            reviews,
+            checks,
             pull,
             same: BTreeSet::new(),
             earlier_checks: Vec::new(),
         };
-        snapshot.read_same(ctx).await?;
+        Box::pin(snapshot.read_same(ctx)).await?;
         Ok(snapshot)
     }
 
     /// Finds the earlier commits that change the same as the head, and
-    /// reads the checks of those that were heads.
+    /// reads the checks of those that were heads. The calls for the earlier
+    /// commits run [`AT_ONCE`] at a time.
     async fn read_same<F: Forge>(&mut self, ctx: &Ctx<'_, F>) -> Result<()> {
         let specs = &ctx.config.bots;
         if !specs.values().any(|s| s.enabled && s.ready.same_changes) {
@@ -288,11 +309,20 @@ impl Snapshot {
         let mut candidates = self.named_commits(specs);
         candidates.extend(earlier.iter().cloned());
         candidates.retain(|commit| !head.starts_with(commit.as_str()));
-        for commit in candidates {
-            if ctx.forge.changes(ctx.pr, base, &commit).await?.as_ref() == Some(&changes) {
-                self.same.insert(commit);
-            }
-        }
+        let compared: Vec<(String, Option<String>)> = stream::iter(candidates)
+            .map(|commit| async move {
+                let found = ctx.forge.changes(ctx.pr, base, &commit).await?;
+                anyhow::Ok((commit, found))
+            })
+            .buffered(AT_ONCE)
+            .try_collect()
+            .await?;
+        self.same.extend(
+            compared
+                .into_iter()
+                .filter(|(_, found)| found.as_ref() == Some(&changes))
+                .map(|(commit, _)| commit),
+        );
         // Only the results of bots that count earlier commits: another bot
         // would take part by them without a result for the head.
         let bots = Bots::new(specs);
@@ -303,15 +333,20 @@ impl Snapshot {
                 .and_then(|r| bots.author(r))
                 .is_some_and(|(_, spec)| spec.ready.same_changes)
         };
-        for commit in earlier.iter().filter(|c| self.same.contains(*c)) {
-            match ctx.forge.checks(ctx.pr, commit).await {
-                Ok(checks) => self
-                    .earlier_checks
-                    .extend(checks.into_iter().filter(counts)),
-                // The checks of the head already warn of it.
-                Err(err) => drop(err.downcast::<Forbidden>()?),
-            }
-        }
+        let heads: Vec<String> = earlier.intersection(&self.same).cloned().collect();
+        let read: Vec<Vec<Check>> = stream::iter(heads)
+            .map(|commit| async move {
+                match ctx.forge.checks(ctx.pr, &commit).await {
+                    Ok(checks) => Ok(checks),
+                    // The checks of the head already warn of it.
+                    Err(err) => err.downcast::<Forbidden>().map(|_| Vec::new()),
+                }
+            })
+            .buffered(AT_ONCE)
+            .try_collect()
+            .await?;
+        self.earlier_checks
+            .extend(read.into_iter().flatten().filter(counts));
         Ok(())
     }
 
