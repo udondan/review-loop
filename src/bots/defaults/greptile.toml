@@ -8,6 +8,7 @@ not_finding = { any = [
   { body_regex = "<!-- greptile_summary -->" },
   { body_regex = "<!-- greptile_security_summary:" },
   { body_regex = "(?m)^#+ Greptile (Summary|Overview)" },
+  { body_regex = "<!-- greptile-credit-pause:" },
 ] }
 
 # What a review came to: the check tells it for every review.
@@ -20,6 +21,12 @@ state = "clean"
 in = "checks"
 when = { body_regex = '^Greptile Review\n(?s:.*)\b[1-9]\d* comments? added' }
 state = "findings"
+
+# The organization has no review credits left.
+[[outcome]]
+in = "issue_comments"
+when = { body_regex = "<!-- greptile-credit-pause:" }
+state = "quota"
 
 # The check run while a review is under way.
 [[working]]
