@@ -261,3 +261,9 @@ bots = ["greptile"]
 purpose = "a review under way: the running check"
 results = { "152905387726" = "clean", "7704594184" = "clean" }
 working = [152905377847]
+
+[[pr]]
+pr = "udondan/review-loop#63"
+bots = ["greptile"]
+purpose = "a review skipped because the organization has run out of review credits"
+results = { "7750500425" = "quota" }
