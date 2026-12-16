@@ -1,7 +1,7 @@
 name: review-loop gate
 description: >-
-  Sets the commit status "review-loop/ready (<base>)" of a pull request to
-  whether its review bots are done, for a required status check.
+  Sets a commit status that tells whether the review bots of a pull request
+  are done, for a required status check.
 author: udondan
 branding:
   icon: check-circle
