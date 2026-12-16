@@ -749,8 +749,9 @@ fn print_report(pr: &PrRef, report: &Report, json: bool, out: &mut dyn Write) ->
         );
         writeln!(out, "{}", one_line(&text))?;
     }
+    let forks = report.forks.iter().map(|bot| format!("{bot} fork"));
     let all = report.waiver.iter().map(|waiver| format!("all {waiver}"));
-    for what in report.waived.iter().cloned().chain(all) {
+    for what in report.waived.iter().cloned().chain(forks).chain(all) {
         writeln!(out, "{}", one_line(&format!("WAIVED {what}")))?;
     }
     let c = &report.counts;

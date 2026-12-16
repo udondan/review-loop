@@ -105,6 +105,10 @@ pub struct Ready {
     /// example after a rebase without conflicts.
     #[serde(default = "enabled")]
     pub same_changes: bool,
+    /// Whether pull requests from forks wait for the bot: one that reviews
+    /// through a workflow with secrets can't review them.
+    #[serde(default)]
+    pub waive_forks: bool,
 }
 
 impl Default for Ready {
@@ -115,6 +119,7 @@ impl Default for Ready {
             max_reviews: None,
             on_declined: OnDeclined::default(),
             same_changes: true,
+            waive_forks: false,
         }
     }
 }

@@ -45,7 +45,7 @@ pub struct BotReady {
     pub bot: String,
     pub ready: bool,
     /// Whether the pull request does not wait for the bot, by `--waive`, by
-    /// its label, or by its author or branch.
+    /// its label, by its author or branch, or as it comes from a fork.
     pub waived: bool,
     pub state: Progress,
     /// How many reviews of the head came to `clean` or `findings`.
@@ -233,6 +233,7 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let waived = |name: &str| {
         all_waived.is_some()
             || options.waive.iter().any(|w| w == name)
+            || snapshot.pull.fork && specs[name].ready.waive_forks
             || ctx.config.ready.waived_by_label(
                 options.trusted_labels.unwrap_or(&snapshot.pull.labels),
                 name,

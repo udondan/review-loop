@@ -150,6 +150,26 @@ async fn reports_open_and_closed_pull_requests() {
     }
 }
 
+/// A bot waived for pull requests from forks is named with the reason.
+#[tokio::test]
+async fn reports_bots_waived_for_forks() {
+    let fork = json!({
+        "head": { "sha": "abc", "repo": { "full_name": "fork/repo" } },
+        "base": { "ref": "main", "repo": { "full_name": "octo/repo" } }, "state": "open",
+    });
+    let server = serve(fork).await;
+    let setup = Setup::new(&server.uri());
+    let config = setup.dir.path().join("config.toml");
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push_str("[bots.claude.ready]\nwaive_forks = true\n");
+    std::fs::write(&config, text).unwrap();
+    let out = setup.run(&["report", PR]).await.unwrap();
+    assert!(out.contains("WAIVED claude fork\nTOTAL"), "{out}");
+    let out = setup.run(&["--json", "report", PR]).await.unwrap();
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["forks"], json!(["claude"]));
+}
+
 /// Your configuration may waive every bot for an author; a checkout's
 /// `ready` is left out, as only the gate reads it.
 #[tokio::test]

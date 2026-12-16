@@ -239,6 +239,12 @@ the pull request (`ready.waive_label`) waive a bot: the pull request no
 longer waits for it, and `report` lists the waivers of labels. A bot with
 `ready.on_declined = "skip"` is not required once it declined the head.
 
+A bot that reviews through a workflow with secrets, such as the Claude Code
+GitHub Action, can't review pull requests from forks, as they get no
+secrets. `ready.waive_forks = true` waives such a bot for pull requests
+from forks; the other bots still count for them. `ready` shows the bot as
+`waived`, and `report` names the reason (`WAIVED <bot> fork`).
+
 Pull requests of dependency bots or release tools often need no review.
 `ready.waive_authors` waives every bot for the pull requests of the listed
 accounts, by login, such as `renovate[bot]`. `ready.waive_branches` does so
@@ -287,7 +293,8 @@ a JSON object whose `event` says what it is.
 merged pull request, then a line per recorded finding like `list`
 (`FIXED`, `REJECTED`, `REPEAT` or `RULE`), `OPEN <id> <bot> <path:line>
 <url>` for every open finding of a bot that is not recorded, `WAIVED <bot>`
-for every bot a label waives, and finally `TOTAL` with how many there are of
+for every bot a label waives, `WAIVED <bot> fork` for every bot that
+`ready.waive_forks` waives, and finally `TOTAL` with how many there are of
 each.
 
 `gate` sets a commit status of the head, so that branch protection can
@@ -828,13 +835,15 @@ comment = "@my-reviewer review"
 # on_declined: block (default) keeps the pull request from being ready when
 # the bot declined the head; skip leaves the bot out then. same_changes: a
 # result for an earlier commit that changes the same counts for the head
-# (default true).
+# (default true). waive_forks: pull requests from forks don't wait for the
+# bot (default false).
 [bots.my-reviewer.ready]
 required = true
 clean_streak = 1
 # max_reviews = 3
 on_declined = "block"
 same_changes = true
+waive_forks = false
 ```
 
 The built-in bots are defined in
