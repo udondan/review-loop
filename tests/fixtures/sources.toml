@@ -264,6 +264,7 @@ working = [152905377847]
 
 [[pr]]
 pr = "udondan/review-loop#63"
-bots = ["greptile"]
+bots = ["coderabbit", "codex", "greptile", "sourcery"]
 purpose = "a review skipped because the organization has run out of review credits"
-results = { "7750500425" = "quota" }
+parts = { "6360788432" = 2 }
+results = { "153175211213" = "quota", "6360788432" = "findings", "6365068526" = "findings", "7750500425" = "quota", "7750500736" = "quota", "7750503764" = "quota" }
