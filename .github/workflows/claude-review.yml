@@ -20,12 +20,11 @@ concurrency:
 jobs:
   review:
     name: Claude review
-    # Forks get no secrets. Renovate and release pull requests need no review.
+    # Every pull request of the repository, also those of Renovate and the
+    # release. Forks get no secrets, so the action can't run for them.
     if: >-
       !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
-      && github.event.pull_request.user.login != 'renovate[bot]'
-      && !startsWith(github.event.pull_request.head.ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
