@@ -204,7 +204,8 @@ pub fn default_scope(config: &Config) -> Scope {
 /// in the git directory if there is one, else the user configuration. A
 /// change without a list starts from the bots active now, or else from those
 /// configured as required. Writes the file once, and only if every change
-/// succeeds. Returns the file it wrote.
+/// succeeds. A local list that only repeats the bots active without it is
+/// removed, as by a reset. Returns the file it wrote.
 pub fn change(config: &Config, changes: &[Change<'_>], scope: Option<Scope>) -> Result<PathBuf> {
     let files = &config.active_files;
     let scope = scope.unwrap_or_else(|| default_scope(config));
@@ -253,19 +254,31 @@ pub fn change(config: &Config, changes: &[Change<'_>], scope: Option<Scope>) -> 
         }
         bots = Some(list);
     }
+    if scope == Scope::Local && bots.is_some() && bots == Some(beneath(config)?) {
+        bots = None;
+    }
     active::write(&path, bots.as_deref(), scope == Scope::Local)?;
     Ok(path)
+}
+
+/// The bots active without the local file, in order; none when no list
+/// chooses them.
+fn beneath(config: &Config) -> Result<Vec<String>> {
+    let without = active::Files {
+        git_dir: None,
+        ..config.active_files.clone()
+    };
+    let mut bots = without.active(&config.ready.bots, None)?.bots;
+    bots.sort_unstable();
+    bots.dedup();
+    Ok(bots)
 }
 
 /// The bots a file without a list starts from: for the local file those
 /// active without it, else the bots configured as required.
 fn start(config: &Config, scope: Scope) -> Result<Vec<String>> {
     if scope == Scope::Local {
-        let without = active::Files {
-            git_dir: None,
-            ..config.active_files.clone()
-        };
-        let bots = without.active(&config.ready.bots, None)?.bots;
+        let bots = beneath(config)?;
         if !bots.is_empty() {
             return Ok(bots);
         }

@@ -166,6 +166,16 @@ async fn switches_the_bots_of_the_checkout() {
     assert!(!local.exists());
     let text = setup.run(&["bots"]).await.unwrap();
     assert!(text.starts_with("SOURCE user "), "{text}");
+    // A local choice switched back to the bots active without it goes, as
+    // by a reset.
+    setup
+        .run(&["bots", "off", "sourcery", "--local"])
+        .await
+        .unwrap();
+    assert!(local.exists());
+    let text = setup.run(&["bots", "on", "sourcery"]).await.unwrap();
+    assert!(!local.exists());
+    assert!(text.starts_with("SOURCE user "), "{text}");
 }
 
 #[tokio::test]
