@@ -38,3 +38,17 @@ export function commandPr(command: string): string | null | undefined {
 
   return prOf(call)
 }
+
+// The pull request a tool call of rlp names: from the command of Bash or of
+// Monitor, where a watch often runs, or the `pr` of an MCP tool of rlp. null
+// if it names none, undefined if it calls no rlp.
+export function toolPr(e: { tool: string; command?: unknown; pr?: unknown }): string | null | undefined {
+  if (e.tool === 'Bash' || e.tool === 'Monitor') {
+    return typeof e.command === 'string' ? commandPr(e.command) : undefined
+  }
+  if (e.tool.startsWith('mcp__') && /rlp_/.test(e.tool)) {
+    return typeof e.pr === 'string' ? prOf(e.pr) : null
+  }
+
+  return undefined
+}

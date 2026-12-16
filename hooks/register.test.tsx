@@ -285,6 +285,7 @@ test('a session nobody looks at asks nothing', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
+  await $.tool.call({ tool: 'Bash', command: 'rlp ready owner/repo#5' })
   await settle()
   expect(runs).toEqual([])
 })

@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Bot, BotList, View } from '../types'
 
-import { commandPr, prOf } from './pr'
+import { toolPr } from './pr'
 import { checkoutPr, checkoutRepo, failure, readBots, readPr, rlp } from './read'
 import { drawBand, drawPane } from './draw'
 import { EMPTY, merged, paneShows, shown } from './view'
@@ -93,13 +93,17 @@ async function select($: EngineInterface, pr: string): Promise<void> {
 }
 
 export const register: Register = on => {
+  // Whether anybody looks at the session; set by session.start.
+  let interactive = false
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
       description: 'Show the review bots of rlp and switch them on or off',
     })
     // A session nobody looks at, such as claude -p, asks GitHub nothing.
-    if (e.isInteractive) {
+    interactive = e.isInteractive
+    if (interactive) {
       $.clock.every(EVERY_MS, () => refresh($))
       void refresh($)
     }
@@ -117,15 +121,8 @@ export const register: Register = on => {
   // changed what it shows. The pull request is taken before the call runs,
   // so a long one such as rlp watch shows it while it runs.
   on('tool.call', async ($, e, next) => {
-    let named: string | null | undefined
-    if (e.tool === 'Bash' || e.tool === 'Monitor') {
-      // A watch often runs in the Monitor tool, a line at a time.
-      const command = (e as { command?: unknown }).command
-      named = typeof command === 'string' ? commandPr(command) : undefined
-    } else if (e.tool.startsWith('mcp__') && /rlp_/.test(e.tool)) {
-      const pr = (e as { pr?: unknown }).pr
-      named = typeof pr === 'string' ? prOf(pr) : null
-    }
+    if (!interactive) return next(e)
+    const named = toolPr(e as { tool: string; command?: unknown; pr?: unknown })
     if (named !== undefined && named !== null) {
       const pr = named
       await update($, view, old => ({
