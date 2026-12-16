@@ -272,7 +272,13 @@ impl Snapshot {
         if !specs.values().any(|s| s.enabled && s.ready.same_changes) {
             return Ok(());
         }
-        let (base, head) = (&self.pull.base, &self.pull.head);
+        // The commit of the base, unlike its branch, compares the same at
+        // any time.
+        let base = match self.pull.base_sha.as_str() {
+            "" => &self.pull.base,
+            sha => sha,
+        };
+        let head = &self.pull.head;
         let Some(changes) = ctx.forge.changes(ctx.pr, base, head).await? else {
             return Ok(());
         };

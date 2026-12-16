@@ -214,8 +214,8 @@ in the store, with the time it read it: the pull request's state, its review
 threads, comments, reviews and the checks of a commit. `ready`, `status` and
 `bots <pr>` take `--max-age <seconds>`: a part read at most that long ago
 comes from the store, only older parts are read anew. What a commit
-changes never ages, so earlier commits are compared with the base only
-once. Readiness and what
+changes against a commit of the base never ages, so earlier commits are
+compared with it only once. Readiness and what
 depends on the active bots are worked out from the parts every time, so
 after `rlp bots on|off` the answer changes without asking GitHub. A status
 line or an editor can show the pull request every few seconds while a

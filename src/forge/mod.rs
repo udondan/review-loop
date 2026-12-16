@@ -50,6 +50,10 @@ pub struct Pull {
     pub head: String,
     /// The branch it is to be merged into.
     pub base: String,
+    /// The commit of that branch it was last compared with, which a later
+    /// commit of the branch doesn't change; empty when unknown.
+    #[serde(default)]
+    pub base_sha: String,
     /// The branch it comes from.
     pub branch: String,
     /// Whether it comes from another repository than its base, or from one

@@ -5,8 +5,9 @@
 //! checks is kept in the store, part by part, each with the time it was read:
 //! whichever command read it last, `watch` included. A command given a
 //! maximum age takes each part from the store while it is that young, and
-//! reads only the older parts anew. What a commit changes and when it was
-//! made don't change, so those parts are taken at any age. What a command
+//! reads only the older parts anew. When a commit was made, and what it
+//! changes against a commit of the base, don't change, so those parts are
+//! taken at any age. What a command
 //! computes from the parts,
 //! such as whether the pull request is ready with the bots active now, is
 //! always computed anew. A write to the pull request forgets the parts it
@@ -83,6 +84,11 @@ fn checks_of(sha: &str) -> String {
 }
 
 /// A branch name in a file name.
+/// Whether `base` is the full SHA of a commit, not a branch.
+fn is_commit(base: &str) -> bool {
+    base.len() == 40 && base.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn branch(base: &str) -> String {
     base.replace('%', "%25").replace('/', "%2F")
 }
@@ -189,8 +195,13 @@ impl<F: Forge> Forge for Kept<F> {
 
     async fn changes(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Option<String>> {
         let name = format!("changes-{}-{sha}", branch(base));
-        self.lasting(pr, &name, self.inner.changes(pr, base, sha))
-            .await
+        let read = self.inner.changes(pr, base, sha);
+        // Compared with a branch, it changes as the branch moves on.
+        if is_commit(base) {
+            self.lasting(pr, &name, read).await
+        } else {
+            self.part(pr, &name, read).await
+        }
     }
 
     async fn commit_checks(&self, pr: &PrRef) -> Result<Vec<Check>> {

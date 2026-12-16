@@ -13,6 +13,8 @@ const HEAD: &str = "eeee0000head";
 const OLD: &str = "dddd0000old";
 /// An earlier head that changes something else.
 const OTHER: &str = "cccc0000other";
+/// The commit of the base the pull request was last compared with.
+const BASE: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// A patch of `src/lib.rs` whose hunk starts at `line`.
 fn patch(line: u32, added: &str) -> String {
@@ -48,6 +50,9 @@ struct Pull {
     old_checks: ResponseTemplate,
     /// How often each comparison is expected.
     compares: u64,
+    /// What the head is compared with: `BASE`, or the branch when GitHub
+    /// names no commit of it.
+    base: &'static str,
 }
 
 impl Default for Pull {
@@ -58,6 +63,7 @@ impl Default for Pull {
             old: compared(&patch(4, "x")),
             old_checks: ResponseTemplate::new(200).set_body_json(claude_check()),
             compares: 1,
+            base: BASE,
         }
     }
 }
@@ -68,10 +74,10 @@ fn get(server_path: &str) -> wiremock::MockBuilder {
 
 async fn serve(pull: Pull) -> MockServer {
     let server = MockServer::start().await;
+    let base = if pull.base == BASE { BASE } else { "" };
+    let state = json!({ "head": { "sha": HEAD }, "base": { "ref": "main", "sha": base } });
     get("pulls/7")
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": [] }),
-        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(state))
         .mount(&server)
         .await;
     get(&format!("commits/{HEAD}"))
@@ -160,7 +166,7 @@ async fn serve(pull: Pull) -> MockServer {
         ),
         (OTHER, ResponseTemplate::new(200).set_body_json(other)),
     ] {
-        get(&format!("compare/main...{commit}"))
+        get(&format!("compare/{}...{commit}", pull.base))
             .respond_with(answer)
             .expect(..=pull.compares)
             .mount(&server)
@@ -342,7 +348,7 @@ async fn reads_the_checks_of_earlier_heads() {
 #[tokio::test]
 async fn fails_on_unexpected_answers() {
     let server = serve(Pull::default()).await;
-    get(&format!("compare/main...{HEAD}"))
+    get(&format!("compare/{BASE}...{HEAD}"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
         .with_priority(1)
         .mount(&server)
@@ -350,7 +356,7 @@ async fn fails_on_unexpected_answers() {
     let setup = Setup::new(&server.uri());
     let err = setup.run(&["status", "octo/repo#7"]).await.unwrap_err();
     assert!(
-        format!("{err:#}").contains("to compare eeee0000head with main"),
+        format!("{err:#}").contains(&format!("to compare eeee0000head with {BASE}")),
         "{err:#}"
     );
 
@@ -394,4 +400,26 @@ async fn compares_a_commit_once_for_good() {
     let first = setup.run(&args).await.unwrap();
     // The comparisons may each be asked once: the server checks on drop.
     assert_eq!(setup.run(&args).await.unwrap(), first);
+}
+
+/// Compared with a branch, which moves on, what a commit changes ages like
+/// any other part.
+#[tokio::test]
+async fn compares_with_a_branch_anew() {
+    let server = serve(Pull {
+        compares: 2,
+        base: "main",
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "0"];
+    let first = setup.run(&args).await.unwrap();
+    assert_eq!(setup.run(&args).await.unwrap(), first);
+    let asked = server.received_requests().await.unwrap();
+    let compares = asked
+        .iter()
+        .filter(|r| r.url.path().ends_with(&format!("main...{OLD}")))
+        .count();
+    assert_eq!(compares, 2);
 }
