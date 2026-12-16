@@ -552,12 +552,12 @@ each new finding and stop when it is ready. The instructions for that are in
 ### Claude Code plugin
 
 The plugin brings the skill, a line above the prompt for each open pull
-request the session works on, and a pane, "Review bots". A line has two
-parts. After `merge`, what `rlp ready` says of the pull request: ready, or its
-failed and running checks, open threads, a conflict. After `reviews`, each
-active bot with its state for the head and its open findings, for example
-`codex: ✓ no findings` or `codex: ✗ 2 open`: green when done, yellow while
-waiting, red when something failed. The session works on a pull request once a call of `rlp` names it;
+request the session works on, and a pane, "Review bots". A line shows
+badges: first what `rlp ready` says of the pull request (ready, or its failed
+and running checks, open threads, a conflict), then each active bot with its
+state for the head and its open findings, for example `codex: ✓ no findings`
+or `codex: ✗ 2 open`. A badge is green when done, yellow while waiting and
+red when something failed. The session works on a pull request once a call of `rlp` names it;
 until one does, the line is the pull request of `gh pr view` in its folder. A
 merged or closed pull request leaves the band. In an interactive session, the
 lines refresh every minute and after every call of `rlp`, with `rlp ready --max-age 120`: while an
@@ -573,11 +573,13 @@ switches it on or off with `rlp bots on` or `rlp bots off`, and a running
 `rlp watch` without `--bot` follows at its next poll; one started with
 `--bot` keeps the bots it was given until it is started again. The press
 writes the local file of the checkout (`--local`), starting from the bots
-active without it, so other repositories keep their bots. For a pull request
-of another repository, it writes your configuration (`--global`), which
-counts for every repository without a choice of its own. While `gh` can't
-tell the repository of the checkout, the press writes nothing and says so. The plugin needs `rlp` with
-`ready --max-age` and `gh` on the `PATH`.
+active without it, so other repositories keep their bots: for a pull request
+of any remote of the checkout, such as a fork's `origin` and its `upstream`.
+For a pull request of another repository, it writes your configuration
+(`--global`), which counts for every repository without a choice of its own.
+While `git` can't tell the remotes of the checkout, the press writes nothing
+and says so. The plugin needs `rlp` with `ready --max-age`, `gh` and `git` on
+the `PATH`.
 
 ```text
 /plugin install review-loop --marketplace udondan/review-loop

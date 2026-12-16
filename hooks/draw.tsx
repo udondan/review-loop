@@ -16,11 +16,17 @@ export type Actions = {
 }
 
 function parts({ Text }: Elements, list: Part[], at: string) {
-  return list.map((part, i) => (
-    <Text key={`${at}:${i}`} color={part.color} wrap="truncate-end">
-      {part.text}
-    </Text>
-  ))
+  return list.map((part, i) =>
+    part.chip === true ? (
+      <Text key={`${at}:${i}`} color={part.color} inverse bold wrap="truncate-end">
+        {` ${part.text} `}
+      </Text>
+    ) : (
+      <Text key={`${at}:${i}`} color={part.color} wrap="truncate-end">
+        {part.text}
+      </Text>
+    ),
+  )
 }
 
 // A line per pull request, each with a button that opens the pane on it.

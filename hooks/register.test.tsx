@@ -105,8 +105,13 @@ function engine(
     runs.push([...e.argv])
     const answered = answer(e.argv)
     if (answered !== null) return 'deny' in answered ? answered : { value: answered }
-    if (e.argv[0] === 'gh' && e.argv[1] === 'repo') {
-      return { value: { exitCode: 0, stdout: 'owner/repo\n', stderr: '' } }
+    if (e.argv[0] === 'git' && e.argv[1] === 'remote') {
+      const remotes = [
+        'origin\tgit@github.com:me/repo.git (fetch)',
+        'upstream\thttps://github.com/Owner/repo.git (fetch)',
+      ]
+
+      return { value: { exitCode: 0, stdout: `${remotes.join('\n')}\n`, stderr: '' } }
     }
     if (e.argv[0] === 'gh') {
       const number = checkout.length > 1 ? checkout.shift() : checkout[0]
@@ -276,7 +281,7 @@ test('a bot is not switched while the repository of the checkout is unknown', as
   const runs: string[][] = []
   engine(on, runs, 0, {
     list: { ...LIST, source: 'user', file: undefined },
-    answer: argv => (argv[1] === 'repo' ? { exitCode: 1, stdout: '', stderr: 'offline\n' } : null),
+    answer: argv => (argv[1] === 'remote' ? { exitCode: 128, stdout: '', stderr: 'not a git repository\n' } : null),
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
@@ -284,7 +289,7 @@ test('a bot is not switched while the repository of the checkout is unknown', as
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'codex' })
   expect(runs.some(argv => argv[1] === 'bots' && argv[2] === 'off')).toBe(false)
-  expect(await ui.find({ type: 'Text', text: /gh repo view failed/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /git remote failed/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -445,8 +450,8 @@ test('the band shows a line for each pull request and opens the pane on it', asy
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await band.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe('owner/repo#42')
-  expect((await band.find({ type: 'Text', text: /^codex/ }))?.text).toBe('codex: ⟳ reviewing, 1 open')
-  expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe('… 1 check running')
+  expect((await band.find({ type: 'Text', text: /codex/ }))?.text).toBe(' codex: ⟳ reviewing, 1 open ')
+  expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe(' … 1 check running ')
   expect(await band.find({ type: 'Text', text: /other\/repo#5/ })).toBeDefined()
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual(['review-bots'])
@@ -561,12 +566,10 @@ test('a readiness rlp can no longer read is not shown', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await band.find({ type: 'Text', text: '✓ ready' })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: 'merge' })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: 'reviews' })).toBeDefined()
+  expect((await band.find({ type: 'Text', text: ' ✓ ready ' }))?.props).toMatchObject({ inverse: true, color: 'success' })
   fail = true
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
-  expect(await band.find({ type: 'Text', text: '✓ ready' })).toBeUndefined()
+  expect(await band.find({ type: 'Text', text: ' ✓ ready ' })).toBeUndefined()
   await band.unmount()
 })
 

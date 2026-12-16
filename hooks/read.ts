@@ -52,28 +52,34 @@ export async function checkoutPr($: EngineInterface): Promise<string | null> {
   return found && found.exitCode === 0 ? prOf(found.stdout) : null
 }
 
-// The repository of the checkout, as gh finds it: owner/repo.
-export async function checkoutRepo($: EngineInterface): Promise<string | null> {
-  const found = await $.process
-    .run(['gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'])
-    .catch(() => null)
+// The repositories of the checkout's remotes, lowercased owner/repo, as
+// `git remote -v` names them; null when git can't tell.
+export async function checkoutRepos($: EngineInterface): Promise<string[] | null> {
+  const found = await $.process.run(['git', 'remote', '-v']).catch(() => null)
+  if (!found || found.exitCode !== 0) return null
 
-  return found && found.exitCode === 0 ? found.stdout.trim() || null : null
+  return found.stdout
+    .split('\n')
+    .map(l => l.split(/\s+/)[1] ?? '')
+    .map(url => /[/:]([^/:]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url))
+    .filter(m => m !== null)
+    .map(m => `${m[1]}/${m[2]}`.toLowerCase())
 }
 
-// Where a switch of a bot is written: `--local` for the checkout's own pull
-// request, or any while none is shown or a local choice exists; `--global` for
-// a pull request of another repository; null while gh can't tell the
-// checkout's repository, so no configuration of unknown reach is written.
+// Where a switch of a bot is written: `--local` while no pull request is
+// shown, when a local choice exists, or when a remote of the checkout is the
+// pull request's repository, as rlp counts the local file then; `--global`
+// for a pull request of another repository; null while git can't tell the
+// remotes, so no configuration of unknown reach is written.
 export async function switchScope(
   $: EngineInterface,
   pr: string | null,
   source: string,
 ): Promise<'--local' | '--global' | null> {
   if (source === 'local') return '--local'
-  const repo = (await checkoutRepo($))?.toLowerCase()
-  if (repo === undefined) return null
-  const same = pr === null || pr.split('#')[0]?.toLowerCase() === repo
+  const repos = await checkoutRepos($)
+  if (repos === null) return null
+  const same = pr === null || repos.includes(pr.split('#')[0]?.toLowerCase() ?? '')
 
   return same ? '--local' : '--global'
 }

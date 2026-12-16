@@ -70,7 +70,7 @@ async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void
   const verb = bot.active === 'on' ? 'off' : 'on'
   const scope = await switchScope($, paneShows(await read($, view)), list.source)
   if (scope === null) {
-    const failed = "can't tell the repository of the checkout: gh repo view failed"
+    const failed = "can't tell the repositories of the checkout: git remote failed"
     await update($, view, old => ({ ...old, failed }))
     return
   }

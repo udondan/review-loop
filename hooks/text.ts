@@ -1,7 +1,12 @@
 import type { Bot, BotList, Entry, Readiness, ReadyBot } from '../types'
 
 /** A run of text and its color, a theme key. */
-export type Part = { text: string; color?: 'success' | 'warning' | 'error' | 'subtle' }
+export type Part = {
+  text: string
+  color?: 'success' | 'warning' | 'error' | 'subtle'
+  /** Drawn as a badge: the text on its color. */
+  chip?: boolean
+}
 
 type Tone = Part['color']
 
@@ -92,11 +97,9 @@ export function status(ready: Readiness): Part[] {
   return parts
 }
 
-const SEP: Part = { text: '│', color: 'subtle' }
-
-// The line of a pull request in the band, after its name: whether it can be
-// merged and what keeps it from that, then how each active bot reviewed its
-// head.
+// The line of a pull request in the band, after its name: a badge for
+// whether it can be merged or each thing that keeps it from that, then a
+// badge for each active bot with how it reviewed the head.
 export function line(entry: Entry | undefined): Part[] {
   if (entry === undefined || (entry.ready === null && entry.error === null)) return [{ text: '…' }]
   if (entry.ready === null) return [{ text: entry.error ?? '', color: 'error' }]
@@ -104,15 +107,12 @@ export function line(entry: Entry | undefined): Part[] {
   const open = (bot: string) => ready.open_threads.filter(thread => thread.bot === bot).length
   const merge = status(ready)
   const bots = ready.bots.map(bot => brief(bot, open(bot.bot)))
-
-  return [
-    { text: 'merge', color: 'subtle' },
+  const parts = [
     ...(merge.length > 0 ? merge : [{ text: '… waiting for reviews', color: 'warning' as const }]),
-    SEP,
-    { text: 'reviews', color: 'subtle' },
     ...(bots.length > 0 ? bots : [{ text: 'no active bot', color: 'subtle' as const }]),
-    SEP,
   ]
+
+  return parts.map(part => ({ ...part, chip: true }))
 }
 
 // The color of a pull request's name: green when ready, red when something
