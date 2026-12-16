@@ -73,6 +73,9 @@ fixing the code it points at, ask the user first.
   rlp fixed owner/repo#123 <id> --sha <commit>
   ```
 
+  The commit has to be in the pull request. If a rebase or a force push
+  replaced it later, correct it with `--amend --sha <new commit>`.
+
 - **Reject it** with a short reason if it is a false positive, contradicts an
   earlier round, or is an edge case that does not happen in practice:
 

@@ -62,6 +62,13 @@ async fn serve(server: &MockServer) {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "login": "me" })))
         .mount(server)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/commits"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            { "sha": "0ld" }, { "sha": "c0ffee" }, { "sha": "abc" }, { "sha": "headsha" },
+        ])))
+        .mount(server)
+        .await;
 }
 
 async fn expect_reply(server: &MockServer, id: u64, body: &str) {
@@ -233,6 +240,86 @@ async fn marks_a_comment_fixed_with_a_note() {
 }
 
 #[tokio::test]
+async fn refuses_a_fix_in_a_commit_of_another_pull_request() {
+    let (_server, setup) = start().await;
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1", "--sha", "f00"]).await),
+        "commit f00 is not in octo/repo#7"
+    );
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1", "--sha", " "]).await),
+        "commit  is not in octo/repo#7"
+    );
+    assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap(), vec![]);
+}
+
+#[tokio::test]
+async fn refuses_a_fix_before_the_finding() {
+    let (_server, setup) = start().await;
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1", "--sha", "0ld"]).await),
+        "commit 0ld comes before c0ffee, on which the finding was raised"
+    );
+    assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap(), vec![]);
+}
+
+#[tokio::test]
+async fn corrects_the_commit_of_a_fix() {
+    let (server, setup) = start().await;
+    assert_eq!(
+        err(setup
+            .run(&["fixed", PR, "1", "--sha", "abc", "--amend"])
+            .await),
+        "finding 1 is not recorded as fixed"
+    );
+    expect_reply(&server, 1, "Fixed in c0ffee.").await;
+    expect_resolve(&server, "T1", 1).await;
+    setup
+        .run(&["fixed", PR, "1", "--sha", "c0ffee"])
+        .await
+        .unwrap();
+    assert_eq!(
+        err(setup
+            .run(&["fixed", PR, "1", "--sha", "f00", "--amend"])
+            .await),
+        "commit f00 is not in octo/repo#7"
+    );
+    expect_reply(&server, 1, "Correction: fixed in abc, not in c0ffee.").await;
+    let out = setup
+        .run(&["fixed", PR, "1", "--sha", "abc", "--amend"])
+        .await
+        .unwrap();
+    assert_eq!(out, "FIXED 1 src/lib.rs:4 abc\n");
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].fixed_sha.as_deref(), Some("abc"));
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1"]).await),
+        "finding 1 is already recorded as fixed"
+    );
+}
+
+#[tokio::test]
+async fn corrects_a_fix_in_the_head_with_a_note() {
+    let (server, setup) = start().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
+        .expect(2)
+        .mount(&server)
+        .await;
+    setup
+        .run(&["fixed", PR, "3", "--sha", "abc", "--note", "Moved."])
+        .await
+        .unwrap();
+    setup.run(&["fixed", PR, "3", "--amend"]).await.unwrap();
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].fixed_sha.as_deref(), Some("headsha"));
+    assert_eq!(entries[0].reason.as_deref(), Some("Moved."));
+}
+
+#[tokio::test]
 async fn records_without_writing() {
     let (server, setup) = start().await;
     let out = setup.run(&["record", PR, "1", "1"]).await.unwrap();
@@ -337,6 +424,11 @@ async fn answers_findings_in_reviews_and_comments_with_several() {
         ) })))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
         .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/folo-rs/folo/pulls/1025/commits"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{ "sha": "abc" }])))
         .mount(&server)
         .await;
     let setup = Setup::new(&server.uri());

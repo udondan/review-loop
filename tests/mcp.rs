@@ -100,6 +100,13 @@ async fn serve(server: &MockServer, state: &str, threads: &Value) {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "login": "me" })))
         .mount(server)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/commits"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!([{ "sha": HEAD }, { "sha": "f00" }])),
+        )
+        .mount(server)
+        .await;
     serve_editors(server, &[], &[]).await;
     Mock::given(method("POST"))
         .and(path("/graphql"))

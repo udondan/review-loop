@@ -18,6 +18,9 @@ pub struct Replies {
     /// A fixed finding. Placeholders: `{sha}` of the fix and `{note}`, which
     /// is empty or the note with a space in front.
     pub fixed: String,
+    /// A fix that was recorded with the wrong commit. Placeholders: `{sha}`
+    /// of the fix, the `{wrong}` commit and `{note}`, like `fixed`.
+    pub amended: String,
     /// The answer to a finding that is a comment on the conversation, which
     /// has no thread to reply in. Placeholders: `{url}` of the finding and
     /// the `{reply}` rendered from one of the other templates.
@@ -46,6 +49,17 @@ impl Replies {
             .filter(|n| !n.is_empty())
             .map_or_default(|n| format!(" {n}"));
         render(&self.fixed, &[("sha", sha), ("note", &note)])
+    }
+
+    pub fn amended(&self, sha: &str, wrong: &str, note: Option<&str>) -> String {
+        let note = note
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map_or_default(|n| format!(" {n}"));
+        render(
+            &self.amended,
+            &[("sha", sha), ("wrong", wrong), ("note", &note)],
+        )
     }
 
     pub fn comment(&self, url: &str, reply: &str) -> String {
@@ -95,6 +109,7 @@ mod tests {
             rejected: "{reason}".into(),
             repeat: "Same as {url}: {reason}".into(),
             fixed: "Fixed in {sha}.{note} {unknown}".into(),
+            amended: "Fixed in {sha}, not in {wrong}.{note}".into(),
             comment: "{url}\n\n{reply}".into(),
             part: "{url}\n\n> {title}\n\n{reply}".into(),
             rule: "{reply} ({rule})".into(),
@@ -110,6 +125,10 @@ mod tests {
             "Same as https://x/1: Deliberate."
         );
         assert_eq!(r.fixed("abc1234", None), "Fixed in abc1234. {unknown}");
+        assert_eq!(
+            r.amended("abc1234", "def5678", Some("Added a test.")),
+            "Fixed in abc1234, not in def5678. Added a test."
+        );
         assert_eq!(
             r.fixed("abc1234", Some("  ")),
             "Fixed in abc1234. {unknown}"

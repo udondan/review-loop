@@ -159,6 +159,10 @@ pub struct FixedQuery {
     sha: Option<String>,
     /// A note to add to the reply.
     note: Option<String>,
+    /// Correct the commit of a finding already recorded as fixed, with a
+    /// reply that says so.
+    #[serde(default)]
+    amend: bool,
 }
 
 /// The arguments of `rlp_record`.
@@ -456,7 +460,8 @@ impl Server {
     async fn rlp_fixed(&self, Parameters(query): Parameters<FixedQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
             let id = finding_id(&query.id)?;
-            let entry = app::fixed(ctx, id, query.sha.as_deref(), query.note.as_deref()).await?;
+            let (sha, note) = (query.sha.as_deref(), query.note.as_deref());
+            let entry = app::fixed(ctx, id, sha, note, query.amend).await?;
             Ok(Entries {
                 entries: vec![entry],
             })
