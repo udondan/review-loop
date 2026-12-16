@@ -383,3 +383,15 @@ async fn takes_earlier_commits_from_the_store() {
     server.reset().await;
     assert_eq!(setup.run(&args).await.unwrap(), live);
 }
+
+/// What a commit changes doesn't age: with any `--max-age`, a later command
+/// compares no commit again, while it reads the rest anew.
+#[tokio::test]
+async fn compares_a_commit_once_for_good() {
+    let server = serve(Pull::default()).await;
+    let setup = Setup::new(&server.uri());
+    let args = ["--json", "ready", "octo/repo#7", "--max-age", "0"];
+    let first = setup.run(&args).await.unwrap();
+    // The comparisons may each be asked once: the server checks on drop.
+    assert_eq!(setup.run(&args).await.unwrap(), first);
+}

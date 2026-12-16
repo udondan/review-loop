@@ -5,7 +5,9 @@
 //! checks is kept in the store, part by part, each with the time it was read:
 //! whichever command read it last, `watch` included. A command given a
 //! maximum age takes each part from the store while it is that young, and
-//! reads only the older parts anew. What a command computes from the parts,
+//! reads only the older parts anew. What a commit changes and when it was
+//! made don't change, so those parts are taken at any age. What a command
+//! computes from the parts,
 //! such as whether the pull request is ready with the bots active now, is
 //! always computed anew. A write to the pull request forgets the parts it
 //! changes.
@@ -73,6 +75,8 @@ const COMMENTS: &str = "comments";
 const REVIEWS: &str = "reviews";
 const COMMIT_CHECKS: &str = "commit-checks";
 const EARLIER_HEADS: &str = "earlier-heads";
+/// How long a part that no longer changes is kept: as good as for ever.
+const LASTING: Duration = Duration::from_hours(100 * 365 * 24);
 
 fn checks_of(sha: &str) -> String {
     format!("checks-{sha}")
@@ -108,12 +112,34 @@ impl<F: Forge> Kept<F> {
         name: &str,
         read: impl Future<Output = Result<T>>,
     ) -> Result<T> {
+        self.kept(pr, name, self.max_age, read).await
+    }
+
+    /// The part `name` of `pr` that no longer changes once read, such as
+    /// what a commit changes: kept at any age, with a max age at all.
+    async fn lasting<T: Serialize + DeserializeOwned>(
+        &self,
+        pr: &PrRef,
+        name: &str,
+        read: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        let max_age = self.max_age.map(|_| LASTING);
+        self.kept(pr, name, max_age, read).await
+    }
+
+    async fn kept<T: Serialize + DeserializeOwned>(
+        &self,
+        pr: &PrRef,
+        name: &str,
+        max_age: Option<Duration>,
+        read: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
         if let Ok(mut read) = self.read.lock()
             && !read.contains(pr)
         {
             read.push(pr.clone());
         }
-        if let Some(value) = self.max_age.and_then(|age| self.store.saved(pr, name, age)) {
+        if let Some(value) = max_age.and_then(|age| self.store.saved(pr, name, age)) {
             return Ok(value);
         }
         let value = read.await?;
@@ -148,7 +174,8 @@ impl<F: Forge> Forge for Kept<F> {
 
     async fn commit_time(&self, pr: &PrRef, sha: &str) -> Result<Timestamp> {
         let name = format!("time-{sha}");
-        self.part(pr, &name, self.inner.commit_time(pr, sha)).await
+        self.lasting(pr, &name, self.inner.commit_time(pr, sha))
+            .await
     }
 
     async fn checks(&self, pr: &PrRef, sha: &str) -> Result<Vec<Check>> {
@@ -162,7 +189,7 @@ impl<F: Forge> Forge for Kept<F> {
 
     async fn changes(&self, pr: &PrRef, base: &str, sha: &str) -> Result<Option<String>> {
         let name = format!("changes-{}-{sha}", branch(base));
-        self.part(pr, &name, self.inner.changes(pr, base, sha))
+        self.lasting(pr, &name, self.inner.changes(pr, base, sha))
             .await
     }
 
