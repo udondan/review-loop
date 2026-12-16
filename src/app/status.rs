@@ -433,3 +433,22 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
             .map(|err| format!("{err}; results that bots report in checks are missing")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_reads_back_as_written() {
+        for progress in [
+            Progress::Waiting,
+            Progress::Reviewing,
+            Progress::Unknown,
+            Progress::Done(State::Quota),
+        ] {
+            let text = serde_json::to_string(&progress).unwrap();
+            assert_eq!(serde_json::from_str::<Progress>(&text).unwrap(), progress);
+        }
+        assert!(serde_json::from_str::<Progress>("\"later\"").is_err());
+    }
+}
