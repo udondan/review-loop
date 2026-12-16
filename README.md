@@ -763,8 +763,8 @@ took_part = { body_regex = "<!-- my-review -->" }
 # Check runs that report for the bot although another app runs them, such
 # as the job of a workflow that runs the bot in GitHub Actions: they count
 # as the bot's checks, the messages of their annotations at the end of
-# their summary. Such a run that was skipped means that the bot declined
-# to review the commit.
+# their summary. While such a run runs, the bot reviews; one that was
+# skipped means that the bot declined to review the commit.
 checks = ["My Review"]
 [bots.my-reviewer.issue_comments]
 # Comments of the bot that match are no findings.

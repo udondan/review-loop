@@ -76,15 +76,10 @@ commit = '(?:\A|\n)Review result: [^\n]* in (?P<commit>[0-9a-f]{7,40})\s*\z'
 # says so only in an annotation of its job.
 [[outcome]]
 in = "checks"
-when = { body_regex = '^Claude review\n(?s:.*)Skipping action due to workflow validation' }
+when = { body_regex = '(?m)^Skipping action due to workflow validation' }
 state = "declined"
 
 # The tracking comment of the action while it reviews.
 [[working]]
 in = "issue_comments"
 when = { body_regex = '(?i)Claude (Code )?is working' }
-
-# The job of the action while it runs.
-[[working]]
-in = "checks"
-when = { body_regex = '^Claude review\n' }

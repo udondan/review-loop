@@ -700,7 +700,10 @@ async fn the_job_of_the_claude_action_reports_for_claude() {
         bots(&none, &none, &json!([claude_job("success", 0)])).await,
         ""
     );
-    let server = serve_checks(&none, &none, &none, &json!([claude_job("success", 1)])).await;
+    // A workflow whose job has another name, which the configuration names.
+    let mut renamed = claude_job("success", 1);
+    renamed["name"] = json!("Review with Claude");
+    let server = serve_checks(&none, &none, &none, &json!([renamed])).await;
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/check-runs/153669070368/annotations"))
         .and(query_param("page", "1"))
@@ -715,10 +718,9 @@ async fn the_job_of_the_claude_action_reports_for_claude() {
         .expect(1)
         .mount(&server)
         .await;
-    let text = Setup::new(&server.uri())
-        .run(&["status", "octo/repo#7"])
-        .await
-        .unwrap();
+    let setup = Setup::new(&server.uri());
+    setup.configure("[bots.claude]\nchecks = [\"Review with Claude\"]\n");
+    let text = setup.run(&["status", "octo/repo#7"]).await.unwrap();
     assert_eq!(text, format!("HEAD {HEAD}\n{declined}"));
     // While the job runs, Claude reviews the head.
     let mut running = claude_job("success", 0);

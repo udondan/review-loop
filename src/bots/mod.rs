@@ -60,8 +60,8 @@ pub struct BotSpec {
     pub split: Vec<Split>,
     /// The names of check runs that report for the bot although another
     /// app runs them, such as the job of a workflow that runs the bot in
-    /// GitHub Actions. A run of a check of the bot that ends as skipped
-    /// means that the bot declined to review the commit.
+    /// GitHub Actions. While such a check runs, the bot reviews; a run that
+    /// ends as skipped means that the bot declined to review the commit.
     #[serde(default)]
     pub checks: Vec<String>,
     /// The comments, reviews and checks that report what a review came to.
@@ -222,6 +222,13 @@ impl BotSpec {
             });
         }
         self.verdict(ReportedIn::Checks, body)
+    }
+
+    /// Whether the running check `name` of the bot shows with `body` that a
+    /// review is under way, as every check that another app runs for it
+    /// does.
+    pub fn is_working_check(&self, name: &str, body: &str) -> bool {
+        self.checks.iter().any(|c| c == name) || self.is_working(ReportedIn::Checks, body)
     }
 
     /// Whether a comment, review or running check shows that a review is

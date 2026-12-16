@@ -179,6 +179,22 @@ impl<'a> Seen<'a> {
     /// Notes that the author of `comment` reviews the head, if the comment
     /// shows it.
     fn work(&mut self, place: ReportedIn, comment: &Comment) {
+        self.work_on(comment, |spec| spec.is_working(place, &comment.body));
+    }
+
+    /// Notes that the bot of the running check `check` reviews the head, if
+    /// the check shows it.
+    fn work_check(&mut self, check: &Check) {
+        if let Some(running) = &check.running {
+            self.work_on(running, |spec| {
+                spec.is_working_check(&check.name, &running.body)
+            });
+        }
+    }
+
+    /// Notes that the author of `comment` reviews the head, if the comment
+    /// is for the head and `shows` tells that it shows it.
+    fn work_on(&mut self, comment: &Comment, shows: impl Fn(&BotSpec) -> bool) {
         let Some((name, spec)) = self.bot(comment) else {
             return;
         };
@@ -186,7 +202,7 @@ impl<'a> Seen<'a> {
             Some(commit) => self.head.starts_with(commit),
             None => comment.updated_at >= self.since,
         };
-        if for_head && spec.is_working(place, &comment.body) {
+        if for_head && shows(spec) {
             let working = &mut self.track(name, spec).working;
             *working = (*working).max(Some(comment.updated_at));
         }
@@ -468,13 +484,8 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
     for check in checks {
         seen.read_check(check);
     }
-    for running in snapshot
-        .checks
-        .iter()
-        .flatten()
-        .filter_map(|c| c.running.as_ref())
-    {
-        seen.work(ReportedIn::Checks, running);
+    for check in snapshot.checks.iter().flatten() {
+        seen.work_check(check);
     }
     let bots = seen
         .tracks
