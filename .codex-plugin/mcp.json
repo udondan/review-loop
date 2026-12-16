@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "review-loop": { "command": "rlp", "args": ["mcp"] }
+  }
+}
