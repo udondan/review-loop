@@ -69,7 +69,8 @@ async function write($: EngineInterface, argv: string[], done: string): Promise<
 async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void> {
   const verb = bot.active === 'on' ? 'off' : 'on'
   const pr = paneShows(await read($, view))
-  const own = list.source === 'local' || (pr !== null && pr.split('#')[0] === (await checkoutRepo($)))
+  const repo = (await checkoutRepo($))?.toLowerCase()
+  const own = list.source === 'local' || (pr !== null && pr.split('#')[0]?.toLowerCase() === repo)
   await write($, [verb, own ? '--local' : '--global', bot.bot], `${bot.bot} ${verb}`)
 }
 

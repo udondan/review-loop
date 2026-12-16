@@ -243,6 +243,14 @@ test('a bot of another repository is switched in the user configuration', async 
   expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
   expect(await ui.find({ type: 'Button', key: 'reset' })).toBeUndefined()
 
+  // GitHub names a repository in any case.
+  runs.length = 0
+  await $.tool.call({ tool: 'Bash', command: 'rlp status OWNER/Repo#7' })
+  await settle()
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  await settle()
+
   await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
   await settle()
   await ui.press({ key: 'codex' })
