@@ -376,3 +376,16 @@ test('the band says when the bots of a pull request can not be read', async ($, 
   expect((await band.find({ type: 'Text', text: /a\/b#1/ }))?.text).toBe('a/b#1  no active bot')
   await band.unmount()
 })
+
+test('when every pull request is closed, the pane still lists the bots', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { closed: new Set(['owner/repo#7']) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /No pull request/ }))?.text).toBe(
+    'No pull request yet',
+  )
+  expect(runs).toContainEqual(['rlp', '--json', 'bots'])
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()
+  await ui.unmount()
+})

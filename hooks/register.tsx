@@ -76,10 +76,9 @@ async function refresh($: EngineInterface): Promise<void> {
   const { named } = await read($, view)
   const checkout = named.length === 0 ? await checkoutPr($) : null
   const prs = named.length > 0 ? named : checkout === null ? [] : [checkout]
-  const [results, plain] = await Promise.all([
-    Promise.all(prs.map(async pr => readPr($, pr))),
-    prs.length === 0 ? readBots($, null) : Promise.resolve(null),
-  ])
+  const results = await Promise.all(prs.map(async pr => readPr($, pr)))
+  // Without an open pull request, the pane still lists the bots.
+  const plain = results.every(r => r.closed) ? await readBots($, null) : null
   if (mine !== latest) return
   await update($, view, old => merged(old, results, checkout, plain))
 }
