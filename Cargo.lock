@@ -1454,6 +1454,7 @@ dependencies = [
  "assert_cmd",
  "clap",
  "directories",
+ "futures-util",
  "jiff",
  "predicates",
  "regex",
