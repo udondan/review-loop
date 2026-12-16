@@ -213,8 +213,9 @@ pub struct ReadyCmd {
     #[command(flatten)]
     pub ready: ReadyArgs,
     /// Show the readiness that `watch` or `ready` read last, if it is at most
-    /// this many seconds old, without asking GitHub. It is what they waited
-    /// for, whatever the other options say.
+    /// this many seconds old, without asking GitHub. It is used only if it was
+    /// read with the same `--bot`, `--clean-streak` and `--waive`, and the
+    /// same active bots; otherwise GitHub is asked.
     #[arg(long, value_name = "SECONDS")]
     pub max_age: Option<u64>,
 }

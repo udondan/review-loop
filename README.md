@@ -212,7 +212,7 @@ code 2 means an error.
 `rlp ready` and every poll of `rlp watch` keep what they found in the store,
 one file per pull request. `ready --max-age <seconds>` shows that instead of
 asking GitHub, as long as it is at most that old and was found with the same
-`--bot`, `--clean-streak` and `--waive`: a status line or an editor can show
+`--bot`, `--clean-streak` and `--waive` and the same active bots: a status line or an editor can show
 the pull request every few seconds while a `watch` polls it, without asking
 GitHub twice. `merge` removes the file once it merged, and so does `watch`
 when it sees the pull request closed. `watch --dry-run` keeps nothing.
