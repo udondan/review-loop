@@ -590,6 +590,7 @@ test('the state of a pull request and its bots has a color', async () => {
   expect(brief(bot('waiting', true), 0)).toEqual({ text: 'codex: … waiting (waived)', color: 'subtle' })
   expect(brief({ ...bot('new'), bot: 'qodo' }, 0)).toEqual({ text: 'qodo: new', color: undefined })
   expect(brief({ ...bot('clean'), passes: 1, needed: 2 }, 0).text).toBe('codex: ✓ no findings, 1 of 2 reviews')
+  expect(brief({ ...bot('findings'), passes: 1, needed: 2 }, 0).text).toBe('codex: ✗ findings resolved, 1 of 2 reviews')
   expect(brief({ ...bot('clean'), ready: true, passes: 2, needed: 2 }, 0).text).toBe('codex: ✓ no findings')
   // The pane names the last review of the head: clean, the findings still
   // open, or resolved; the counts after it are of the whole pull request.

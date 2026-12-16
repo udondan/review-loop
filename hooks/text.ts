@@ -55,13 +55,12 @@ const SAY: Record<string, string> = {
 // A bot's state for the head, in words: with its open findings, or how far
 // a clean streak has come.
 function say(bot: ReadyBot, open: number): string {
-  if (bot.state === 'findings') return open > 0 ? `${open} open` : 'findings resolved'
-  const text = SAY[bot.state] ?? bot.state
   // A clean streak waits for more reviews of the head than the bot has.
   const passes = bot.passes ?? 0
   const more = !bot.ready && (bot.needed ?? 0) > passes && passes > 0
-
   const streak = more ? `, ${passes} of ${bot.needed} reviews` : ''
+  if (bot.state === 'findings') return open > 0 ? `${open} open` : `findings resolved${streak}`
+  const text = SAY[bot.state] ?? bot.state
 
   return `${text}${streak}${open > 0 ? `, ${open} open` : ''}`
 }
