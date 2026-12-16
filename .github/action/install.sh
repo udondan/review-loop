@@ -5,7 +5,7 @@
 #
 # VERSION: the release tag (v1.2.3), a major tag (v1) for its latest release,
 # or empty for the latest release. ACTION_REPOSITORY is where the releases
-# are; GH_TOKEN reads them.
+# are.
 
 set -euo pipefail
 
@@ -13,16 +13,19 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 fingerprint=7B25F508D9CE8CD038695AC2F111A9BDD62F384A
 
+# The release tags, newest first. They come from git and not from the API,
+# whose rate limit the runner shares with the whole workflow.
 releases() {
-	gh api --paginate "repos/$ACTION_REPOSITORY/releases" \
-		--jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+	git ls-remote --tags --refs "https://github.com/$ACTION_REPOSITORY" 'refs/tags/v*' |
+		sed -n 's|^.*refs/tags/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' |
+		sort -t. -k1,1nr -k2,2nr -k3,3nr | sed 's/^/v/'
 }
 
 version=${VERSION:-}
 if [[ -z $version ]]; then
 	version=$(releases | awk 'NR == 1')
 elif [[ $version =~ ^v[0-9]+$ ]]; then
-	version=$(releases | awk -v major="$version" '!found && $0 ~ "^" major "\\.[0-9]+\\.[0-9]+$" { found = 1; print }')
+	version=$(releases | awk -v major="$version" '!found && index($0, major ".") == 1 { found = 1; print }')
 fi
 if [[ ! $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	echo "::error::No release of $ACTION_REPOSITORY matches '${VERSION:-latest}'."
