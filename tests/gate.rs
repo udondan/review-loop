@@ -944,3 +944,15 @@ async fn pending_while_behind_its_base() {
     let setup = Setup::new(&server.uri());
     setup.run(&["gate", "octo/repo#7"]).await.unwrap();
 }
+
+/// A bot gets at least one review: the gate refuses a limit of 0.
+#[tokio::test]
+async fn refuses_no_reviews() {
+    let setup = Setup::new("http://127.0.0.1:9");
+    let args = ["gate", "octo/repo#7", "--max-reviews", "codex=0"];
+    let err = setup.run(&args).await.unwrap_err();
+    assert!(
+        err.to_string().contains("max_reviews must be at least 1"),
+        "{err}"
+    );
+}

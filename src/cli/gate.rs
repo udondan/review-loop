@@ -5,7 +5,9 @@ use std::io::Write;
 use anyhow::Result;
 use clap::Args;
 
-use super::{Cli, Env, ctx, github, one_line, print_asked, print_readiness, streak, user_file};
+use super::{
+    Cli, Env, ctx, github, limit, one_line, print_asked, print_readiness, streak, user_file,
+};
 use crate::app;
 use crate::config::{Config, REPO_FILE};
 use crate::forge::Forge;
@@ -27,7 +29,7 @@ pub struct GateArgs {
     pub clean_streak: Vec<(String, u32)>,
     /// How many reviews of the pull request a bot gets at most, as bot=n.
     /// Repeatable.
-    #[arg(long, value_parser = streak)]
+    #[arg(long, value_parser = limit)]
     pub max_reviews: Vec<(String, u32)>,
     /// The bots not to wait for, by name.
     #[arg(long, value_delimiter = ',')]
