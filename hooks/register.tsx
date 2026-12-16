@@ -30,9 +30,12 @@ export function prOf(text: string): string | null {
 // `&&`, `;` or a path.
 const RLP = /(?:^|[\s;&|(/])rlp\s/g
 
+// A quoted argument that is just a pull request.
+const QUOTED_PR = new RegExp(`^(?:${PR.source})$`)
+
 // The pull request the last call of rlp in a shell command names, leaving
-// out quoted text such as a reason: null if it names none, undefined if it
-// runs no rlp.
+// out quoted text such as a reason unless it is just a pull request: null if
+// it names none, undefined if it runs no rlp.
 export function commandPr(command: string): string | null | undefined {
   const calls = [...command.matchAll(RLP)]
   const last = calls.at(-1)
@@ -40,7 +43,11 @@ export function commandPr(command: string): string | null | undefined {
   const call = command
     .slice(last.index + last[0].indexOf('rlp'))
     .split(/&&|\|\||[;|\n]/)[0]
-    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '')
+    .replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g, (_, double?: string, single?: string) => {
+      const inner = double ?? single ?? ''
+
+      return QUOTED_PR.test(inner) ? inner : ''
+    })
 
   return prOf(call)
 }
@@ -82,7 +89,13 @@ async function refresh($: EngineInterface): Promise<void> {
     await update($, view, old => ({ ...old, pr, list, error: null }))
   } else {
     const error = failure(ran.stderr, `rlp exited with ${ran.exitCode}`)
-    await update($, view, old => ({ ...old, pr, error }))
+    // The bots of another pull request are no longer the ones shown.
+    await update($, view, old => ({
+      ...old,
+      list: old.pr === pr ? old.list : null,
+      pr,
+      error,
+    }))
   }
 }
 

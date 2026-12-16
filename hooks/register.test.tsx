@@ -183,10 +183,12 @@ test('the pull request is the one the last call of rlp names', async ($, on) => 
   await shows('c/d#2')
   // A command without rlp, or a call that names none, keeps it.
   await $.tool.call({ tool: 'Bash', command: 'echo owner/repo#5' })
-  await $.tool.call({ tool: 'Bash', command: "rlp bots --reason 'x/y#6'" })
+  await $.tool.call({ tool: 'Bash', command: "rlp bots --reason 'see x/y#6'" })
   await shows('c/d#2')
   await $.tool.call({ tool: 'mcp__rlp__rlp_ready', pr: 'github:e/f#3' } as never)
   await shows('e/f#3')
+  await $.tool.call({ tool: 'Bash', command: `rlp status "g/h#4" --reason 'i/j#5'` })
+  await shows('g/h#4')
   await ui.unmount()
 })
 
@@ -220,5 +222,21 @@ test('a failed switch stays shown until one succeeds', async ($, on) => {
   fail = false
   await ui.press({ key: 'sourcery' })
   expect(await ui.find({ type: 'Text', text: /can't/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the bots of a pull request rlp can not read are not shown', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    answer: argv =>
+      argv.includes('x/y#9') ? { exitCode: 2, stdout: '', stderr: 'rlp: no access\n' } : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()
+
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  expect((await ui.find({ type: 'Text', text: /no access/ }))?.text).toBe('rlp: no access')
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeUndefined()
   await ui.unmount()
 })
