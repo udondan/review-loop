@@ -382,6 +382,11 @@
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "again": {
+          "default": false,
+          "description": "Ask the bots even if they were asked for the head already or show a\nreview under way, for example when a bot never answered. A bot asked\nby label is not asked again while it has the label.",
+          "type": "boolean"
+        },
         "bots": {
           "default": [],
           "description": "The bots to ask, by name, like codex. Default: the active bots (see\n`rlp_bots`), else every bot that took part or is configured as\nrequired.",

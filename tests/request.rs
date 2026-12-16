@@ -263,3 +263,40 @@ async fn asks_again_after_the_retry() {
         "SKIPPED busy reviewing\nSKIPPED coderabbit requested\n"
     );
 }
+
+/// With `--again`, a bot is asked although it was asked for the head or
+/// shows a review under way; not one that is done with it, declined or has
+/// its label already.
+#[tokio::test]
+async fn asks_again_when_told() {
+    let server = serve(0, &recent()).await;
+    let setup = setup(&server);
+    let mut args = vec![
+        "request",
+        "octo/repo#7",
+        "--bot",
+        "big,busy,coderabbit,lab,rev,sourcery",
+        "--dry-run",
+    ];
+    let before = setup.run(&args).await.unwrap();
+    assert_eq!(
+        before,
+        "SKIPPED big declined\n\
+         SKIPPED busy reviewing\n\
+         SKIPPED coderabbit requested\n\
+         SKIPPED lab requested\n\
+         SKIPPED rev requested\n\
+         SKIPPED sourcery done\n"
+    );
+    args.push("--again");
+    let again = setup.run(&args).await.unwrap();
+    assert_eq!(
+        again,
+        "SKIPPED big declined\n\
+         WOULD_REQUEST busy comment @busy review\n\
+         WOULD_REQUEST coderabbit comment @coderabbitai review\n\
+         SKIPPED lab requested\n\
+         WOULD_REQUEST rev reviewer rev[bot]\n\
+         SKIPPED sourcery done\n"
+    );
+}

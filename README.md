@@ -86,6 +86,8 @@ rlp status owner/repo#123
 # with --dry-run, WOULD_REQUEST for each bot.
 rlp request owner/repo#123
 rlp request owner/repo#123 --bot codex,sourcery --dry-run
+# Ask a bot again that never answered, although it was asked for the head.
+rlp request owner/repo#123 --bot greptile --again
 
 # Whether the pull request is ready to merge. Prints READY or NOT_READY and
 # exits with 0 or 1. With --json, one JSON object.
@@ -177,7 +179,10 @@ for the head is `clean` or `findings`, or that was already asked: by the same
 comment since the head was committed, as a pending reviewer, or with the
 label on the pull request. A bot asked by comment that still has no result
 for the head after `request.retry_secs` (3600) is asked again; `0` turns that
-off. `watch --request` and `gate --request` ask again the same way.
+off. `watch --request` and `gate --request` ask again the same way. With
+`--again`, `request` asks a bot by comment or as a reviewer even if it was
+asked already or shows a review under way, for example when it never
+answered; a bot asked by label is still skipped while it has the label.
 
 `ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting|waived <state>
 <passes>/<needed> <url>` for every required bot, the `OPEN` lines of

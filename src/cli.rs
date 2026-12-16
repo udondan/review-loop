@@ -127,6 +127,11 @@ pub enum Command {
         /// bots`), else every bot that took part or is configured as required.
         #[arg(long, value_delimiter = ',')]
         bot: Vec<String>,
+        /// Ask the bots even if they were asked for the head already or show
+        /// a review under way, for example when a bot never answered. A bot
+        /// asked by label is not asked again while it has the label.
+        #[arg(long)]
+        again: bool,
         /// Only report what would happen; write nothing.
         #[arg(long)]
         dry_run: bool,
@@ -368,10 +373,15 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             watch(args, cli.json, &ctx(&forge, &store, &config, &args.pr), out).await?;
             (&args.pr, None)
         }
-        Command::Request { pr, bot, dry_run } => {
+        Command::Request {
+            pr,
+            bot,
+            again,
+            dry_run,
+        } => {
             let forge = github(env, &config).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            let requests = app::request::request(&ctx, bot, *dry_run).await?;
+            let requests = app::request::request(&ctx, bot, (*again, *dry_run)).await?;
             warn(requests.warning.as_deref());
             print_asked(&requests.asked, cli.json, out)?;
             (pr, None)
