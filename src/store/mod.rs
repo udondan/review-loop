@@ -18,6 +18,9 @@ use crate::pr_ref::PrRef;
 /// The version of the entry format this build writes and reads.
 pub const VERSION: u32 = 1;
 
+/// How often [`Store::sweep`] looks for old files.
+const SWEEP_EVERY: Duration = Duration::from_hours(24);
+
 /// One answered finding.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
@@ -237,6 +240,56 @@ impl Store {
         let max_age = jiff::SignedDuration::try_from(max_age).ok()?;
         (saved.v == VERSION && age <= max_age).then_some(saved.value)
     }
+
+    /// The names of the values saved for `pr`, sorted.
+    pub fn names(&self, pr: &PrRef) -> Vec<String> {
+        let prefix = format!("{}.", pr.store_key());
+        let mut names: Vec<String> = fs::read_dir(self.dir.join("github"))
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter_map(|file| {
+                Some(
+                    file.strip_prefix(&prefix)?
+                        .strip_suffix(".json")?
+                        .to_owned(),
+                )
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Removes what is kept in the store and was not written for
+    /// `max_age`: the values of pull requests no command reads any more.
+    /// The entries stay, since later findings are compared with them, and so
+    /// do the locks: a lock file removed while a command opens it would let
+    /// two commands hold the lock. Looks at most once a day; returns how
+    /// many files it removed.
+    pub fn sweep(&self, max_age: Duration) -> usize {
+        let dir = self.dir.join("github");
+        let marker = dir.join(".swept");
+        let age = |path: &Path| {
+            fs::metadata(path)
+                .and_then(|m| m.modified())
+                .ok()?
+                .elapsed()
+                .ok()
+        };
+        if age(&marker).is_some_and(|age| age < SWEEP_EVERY) || fs::write(&marker, "").is_err() {
+            return 0;
+        }
+        let old = fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| {
+                let ext = path.extension().and_then(|e| e.to_str());
+                !matches!(ext, None | Some("jsonl" | "lock"))
+                    && age(path).is_some_and(|age| age > max_age)
+            });
+        old.filter(|path| fs::remove_file(path).is_ok()).count()
+    }
 }
 
 fn parse(line: &str) -> Result<Entry> {
@@ -328,6 +381,59 @@ mod tests {
         let err = store.forget(&pr(), "ready").unwrap_err();
         assert!(err.to_string().starts_with("can't remove"), "{err}");
     }
+    /// Sets the modification time of `path` to `days` days ago.
+    fn age(path: &Path, days: u64) {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        let then = std::time::SystemTime::now() - Duration::from_hours(days * 24);
+        file.set_modified(then).unwrap();
+    }
+
+    #[tokio::test]
+    async fn sweeps_what_was_not_written_for_long() {
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let month = Duration::from_hours(30 * 24);
+        // No directory yet: nothing to sweep.
+        assert_eq!(store.sweep(month), 0);
+
+        let other: PrRef = "octo/repo#70".parse().unwrap();
+        store.save(&pr(), "pull", &1_u32).unwrap();
+        store.save(&pr(), "behind-main-abc", &1_u32).unwrap();
+        store.save(&other, "pull", &1_u32).unwrap();
+        store.append(&pr(), &entry("a", None)).unwrap();
+        assert_eq!(store.names(&pr()), ["behind-main-abc", "pull"]);
+        drop(store.lock(&pr()).await.unwrap());
+        // All of it new: nothing to sweep.
+        assert_eq!(store.sweep(month), 0);
+
+        let github = dir.path().join("github");
+        for file in [
+            "octo__repo__7.pull.json",
+            "octo__repo__7.jsonl",
+            "octo__repo__7.lock",
+        ] {
+            age(&github.join(file), 31);
+        }
+        for file in ["octo__repo__7.stamp", "octo__repo__70.pull.json"] {
+            age(&github.join(file), 40);
+        }
+        age(&github.join("octo__repo__7.behind-main-abc.json"), 29);
+        // Looked at within a day: not again.
+        assert_eq!(store.sweep(month), 0);
+        age(&github.join(".swept"), 2);
+        // Old values and stamps go; entries and locks stay.
+        assert_eq!(store.sweep(month), 3);
+        assert_eq!(store.names(&pr()), ["behind-main-abc"]);
+        assert_eq!(store.names(&other), Vec::<String>::new());
+        assert!(github.join("octo__repo__7.jsonl").exists());
+        assert!(github.join("octo__repo__7.lock").exists());
+
+        // A store it can't write to is left as it is.
+        let blocked = Store::new(dir.path().join("file"));
+        fs::write(dir.path().join("file"), "").unwrap();
+        assert_eq!(blocked.sweep(month), 0);
+    }
+
     #[tokio::test]
     async fn one_command_at_a_time_holds_the_lock() {
         let dir = TempDir::new().unwrap();
