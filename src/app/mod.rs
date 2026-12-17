@@ -9,6 +9,7 @@ pub mod merge;
 pub mod ready;
 pub mod report;
 pub mod request;
+mod rerun;
 pub mod rounds;
 pub mod status;
 pub mod watch;

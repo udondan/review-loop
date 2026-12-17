@@ -259,6 +259,9 @@ async fn follows_the_configuration() {
             ],
             "open_threads": [],
             "checks": [],
+            "passed": [
+                { "name": "build", "state": "success", "url": "https://github.com/octo/repo/runs/1" },
+            ],
             "conflict": false,
             "behind": false,
             "closed": false,

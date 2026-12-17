@@ -52,6 +52,7 @@ export type Readiness = {
   bots: ReadyBot[]
   open_threads: Thread[]
   checks: Check[]
+  passed?: Check[]
   conflict: boolean
   behind: boolean
   closed: boolean

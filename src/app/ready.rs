@@ -26,6 +26,8 @@ pub struct Readiness {
     pub open_threads: Vec<OpenThread>,
     /// The checks that did not pass.
     pub checks: Vec<Check>,
+    /// The checks that passed, or were skipped.
+    pub passed: Vec<Check>,
     /// Whether it conflicts with its base branch.
     pub conflict: bool,
     /// Whether it lacks commits of its base branch that the base requires
@@ -316,13 +318,12 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         .collect();
     // Without the checks, nothing is ready: some bots report only in them.
     let checks = snapshot.checks?;
-    let checks: Vec<Check> = if options.ignore_checks {
-        Vec::new()
+    let (passed, checks): (Vec<Check>, Vec<Check>) = if options.ignore_checks {
+        (Vec::new(), Vec::new())
     } else {
         checks
             .into_iter()
-            .filter(|c| c.state != CheckState::Success)
-            .collect()
+            .partition(|c| c.state == CheckState::Success)
     };
     // Without a bot, nothing has reviewed the pull request yet, unless it needs no review.
     let reviewed = (!bots.is_empty() || all_waived.is_some()) && bots.iter().all(|b| b.ready);
@@ -339,5 +340,6 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         bots,
         open_threads: status.open_threads,
         checks,
+        passed,
     })
 }

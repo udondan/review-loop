@@ -193,6 +193,51 @@ async fn reports_changes_until_ready() {
     );
 }
 
+/// A check run again is reported with its new run: its failed run is not
+/// said to pass while the new one runs, and its pass links the new run.
+#[tokio::test]
+async fn reports_a_rerun_with_its_new_run() {
+    for running in [true, false] {
+        let server = MockServer::start().await;
+        let failed = json!({ "name": "build", "status": "completed", "conclusion": "failure",
+                             "html_url": "https://github.com/octo/repo/runs/1" });
+        let mut answers = vec![json!([failed])];
+        if running {
+            answers.push(json!([run("build", "in_progress", None)]));
+        }
+        for (priority, runs) in (1_u8..).zip(answers) {
+            Mock::given(method("GET"))
+                .and(path(format!("/repos/octo/repo/commits/{HEAD}/check-runs")))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(json!({ "check_runs": runs })),
+                )
+                .up_to_n_times(1)
+                .with_priority(priority)
+                .mount(&server)
+                .await;
+        }
+        serve(&server, Pull::default()).await;
+        let setup = Setup::new(&server.uri());
+        setup.configure("watch.interval_secs = 0\n");
+        let text = setup.run(&["watch", "octo/repo#7"]).await.unwrap();
+        let pending = if running {
+            "CHECK pending build https://github.com/octo/repo/runs/build\n"
+        } else {
+            ""
+        };
+        assert_eq!(
+            text,
+            format!(
+                "HEAD {HEAD}\n{BOTS_DONE}\
+                 CHECK failure build https://github.com/octo/repo/runs/1\n\
+                 {pending}\
+                 CHECK success build https://github.com/octo/repo/runs/build\n\
+                 READY\n"
+            )
+        );
+    }
+}
+
 /// A conflict is reported once, however often the watch polls.
 #[tokio::test]
 async fn reports_a_conflict_once() {
