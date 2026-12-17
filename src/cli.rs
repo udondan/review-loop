@@ -419,11 +419,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             (&args.pr, None)
         }
         Command::Report { pr, max_age } => {
-            let forge = github(env, &config, &store)
-                .await?
-                .max_age(seconds(*max_age));
-            let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
-            print_report(pr, &report, cli.json, out)?;
+            report((pr, *max_age), cli.json, env, (&config, &store), out).await?;
             (pr, None)
         }
         Command::Status { pr, max_age } => {
@@ -600,6 +596,18 @@ async fn status(
     let status = app::status::status(&ctx(&forge, store, config, pr)).await?;
     warn(status.warning.as_deref());
     print_status(&status, json, out)
+}
+
+async fn report(
+    (pr, max_age): (&PrRef, Option<u64>),
+    json: bool,
+    env: &Env,
+    (config, store): (&Config, &Store),
+    out: &mut (dyn Write + Send),
+) -> Result<()> {
+    let forge = github(env, config, store).await?.max_age(seconds(max_age));
+    let report = app::report::report(&ctx(&forge, store, config, pr)).await?;
+    print_report(pr, &report, json, out)
 }
 
 /// A `--max-age` in seconds as a duration.
