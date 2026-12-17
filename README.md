@@ -595,7 +595,9 @@ badges: first what `rlp ready` says of the pull request (ready, or its failed
 and running checks, open threads, a conflict), then each active bot with its
 state for the head and its open findings, for example `codex: ✓ no findings`
 or `codex: ✗ 2 open`. A badge is green when done, yellow while waiting and
-red when something failed. The session works on a pull request once a call of `rlp` names it;
+red when something failed. With several lines, the badges stand in columns
+of one width: what keeps a pull request waiting by its place in the line, a
+bot by its name, so a bot a line lacks leaves a gap there. The session works on a pull request once a call of `rlp` names it;
 until one does, the line is the pull request of `gh pr view` in its folder. A
 merged or closed pull request leaves the band. In an interactive session, the
 band looks every 1.5 seconds at the time of each pull request's stamp file,

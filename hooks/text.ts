@@ -6,6 +6,9 @@ export type Part = {
   color?: 'success' | 'warning' | 'error' | 'subtle'
   /** Drawn as a badge: the text on its color. */
   chip?: boolean
+  /** What the part stands for, the same in every line of the band, so the
+   * band can put the parts of its lines in columns. */
+  slot?: string
 }
 
 type Tone = Part['color']
@@ -124,11 +127,11 @@ export function line(entry: Entry | undefined): Part[] {
   const { ready } = entry
   const open = (bot: string) => ready.open_threads.filter(thread => thread.bot === bot).length
   const merge = status(ready)
-  const bots = ready.bots.map(bot => brief(bot, open(bot.bot)))
-  const parts = [
-    ...(merge.length > 0 ? merge : blocking(ready)),
-    ...(bots.length > 0 ? bots : [{ text: 'no active bot', color: 'subtle' as const }]),
-  ]
+  // The badges of what keeps it waiting stand by their place, the bots by
+  // their names.
+  const waits = (merge.length > 0 ? merge : blocking(ready)).map((part, i) => ({ ...part, slot: `status:${i}` }))
+  const bots = ready.bots.map(bot => ({ ...brief(bot, open(bot.bot)), slot: `bot:${bot.bot}` }))
+  const parts = [...waits, ...(bots.length > 0 ? bots : [{ text: 'no active bot', color: 'subtle' as const, slot: 'bot:' }])]
 
   return parts.map(part => ({ ...part, chip: true }))
 }

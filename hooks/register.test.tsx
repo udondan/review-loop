@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { columns } from './draw'
 import { failure } from './read'
 import { brief, line, prTone, row, status } from './text'
 import { flipped } from './view'
@@ -536,6 +537,54 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   await band.unmount()
 })
 
+test('the band puts the badges of its lines in columns, a bot a line lacks as a gap', async ($, on) => {
+  const runs: string[][] = []
+  const other = {
+    ...READY,
+    bots: [
+      { bot: 'codex', ready: true, waived: false, state: 'clean' },
+      { bot: 'claude', ready: false, waived: false, state: 'waiting' },
+    ],
+    open_threads: [],
+    checks: [],
+    behind: true,
+  }
+  engine(on, runs, 0, {
+    answer: argv =>
+      argv[2] === 'ready' && argv[3] === 'owner/repo#7'
+        ? { exitCode: 1, stdout: JSON.stringify(other), stderr: '' }
+        : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#7' })
+  await settle()
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  // The badges in a column are as wide as the widest, so the next one starts
+  // at the same place in every line: what keeps a pull request waiting by
+  // its place, a bot by its name.
+  expect((await band.find({ type: 'Text', text: /reviewing/ }))?.text).toBe(' codex: ⟳ reviewing, 1 open ')
+  expect((await band.find({ type: 'Text', text: /no findings/ }))?.text).toBe(' codex: ✓ no findings       ')
+  expect((await band.find({ type: 'Text', text: /behind/ }))?.text).toBe(' behind its base   ')
+  // A bot a line lacks leaves a gap as wide as its badge in the others.
+  expect((await band.find({ type: 'Text', text: /claude/ }))?.text).toBe(' claude: … waiting ')
+  expect((await band.find({ type: 'Text', text: /^ +$/ }))?.text).toBe(' '.repeat(19))
+  await band.unmount()
+})
+
+test('the columns of the band keep their order', () => {
+  const line = (...slots: string[]) => slots.map(slot => ({ text: slot, slot }))
+  expect(
+    columns([
+      line('status:0', 'bot:codex'),
+      line('status:0', 'status:1', 'bot:claude', 'bot:codex'),
+      [{ text: 'rlp: no token' }],
+      line('status:0', 'bot:qodo'),
+    ]),
+  ).toEqual(['status:0', 'status:1', 'bot:codex', 'bot:claude', 'bot:qodo'])
+})
+
 test('a merged pull request leaves the band', async ($, on) => {
   const runs: string[][] = []
   const closed = new Set<string>()
@@ -649,12 +698,12 @@ test('the band names the bot that will not review, instead of waiting for it', (
   const first = (bots: object[]) =>
     line({ ...entry, ready: { ...READY, ready: false, bots, open_threads: [], checks: [] } as never })[0]
   const clean = bot('codex', 'clean', { ready: true })
-  expect(first([bot('claude', 'declined'), clean])).toEqual({ text: 'claude declined', color: 'error', chip: true })
+  expect(first([bot('claude', 'declined'), clean])).toEqual({ text: 'claude declined', color: 'error', chip: true, slot: 'status:0' })
   expect(first([bot('claude', 'quota')])?.text).toBe('claude over quota')
   expect(first([bot('claude', 'error')])?.text).toBe('claude failed')
   // A bot still at work, or one waived, keeps the pull request waiting.
   for (const bots of [[bot('claude', 'reviewing'), clean], [bot('claude', 'declined', { waived: true }), bot('codex', 'waiting')]]) {
-    expect(first(bots)).toEqual({ text: '… waiting for reviews', color: 'warning', chip: true })
+    expect(first(bots)).toEqual({ text: '… waiting for reviews', color: 'warning', chip: true, slot: 'status:0' })
   }
   const both = line({ ...entry, ready: { ...READY, ready: false, bots: [bot('a', 'declined'), bot('b', 'error')], open_threads: [], checks: [] } as never })
   expect(both.slice(0, 2).map(part => part.text)).toEqual(['a declined', 'b failed'])
