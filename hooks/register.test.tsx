@@ -959,6 +959,25 @@ test('the tabs say when there is nothing, and the findings why rlp could not rep
   await ui.unmount()
 })
 
+test('the findings say when a later read failed, above what was read before', async ($, on) => {
+  const runs: string[][] = []
+  let fail = false
+  engine(on, runs, 0, {
+    report: { ...REPORT, open: [OPEN] },
+    answer: argv => (fail && argv[2] === 'report' ? { exitCode: 1, stdout: '', stderr: 'rlp: rate limited\n' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  fail = true
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#7' })
+  await settle()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /rate/ }))?.props).toMatchObject({ color: 'error' })
+  expect(await ui.find({ type: 'Link', text: /c\.rs/ })).toBeDefined()
+  await ui.unmount()
+})
+
 // The versions of the plugin and of rlp, in red when they differ; a build
 // of rlp compares by its x.y.z.
 for (const [version, text, color] of [

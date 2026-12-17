@@ -80,12 +80,18 @@ export function drawChecks(el: Elements, entry: Entry | undefined) {
 }
 
 // The findings of the pull request and how they were handled, each linked
-// to where it was raised.
+// to where it was raised. When a later read failed, its error shows above
+// what was read before, so that does not pass for the current state.
 export function drawFindings(el: Elements, entry: Entry | undefined) {
-  const { Text } = el
+  const { Box, Text } = el
   if (entry?.report == null) return <Text dimColor>{entry?.reportError ?? '…'}</Text>
   const rows = findingRows(entry.report)
-  if (rows.length === 0) return <Text dimColor>no findings</Text>
+  const error = entry.reportError === null ? null : <Text color="error">{entry.reportError}</Text>
 
-  return drawTable(el, rows, 'finding')
+  return (
+    <Box flexDirection="column">
+      {error}
+      {rows.length === 0 ? <Text dimColor>no findings</Text> : drawTable(el, rows, 'finding')}
+    </Box>
+  )
 }
