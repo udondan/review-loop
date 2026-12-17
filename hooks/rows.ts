@@ -1,4 +1,4 @@
-import type { Check, Entry, Open, Readiness, Recorded, Report, Tab, View } from '../types'
+import type { Check, Entry, Open, Readiness, Recorded, Report, Tab, Thread, View } from '../types'
 
 import type { Part } from './text'
 import { VERSION } from './version'
@@ -30,7 +30,7 @@ export function checkRows(ready: Readiness): Row[] {
 }
 
 // Where a finding is: its file and line, or the conversation.
-function place(finding: Open | Recorded): string {
+function place(finding: Open | Recorded | Thread): string {
   if (finding.path == null) return 'conversation'
 
   return finding.line == null ? finding.path : `${finding.path}:${finding.line}`
@@ -44,11 +44,12 @@ function handled(entry: Recorded): Part {
   return { text: `rejected: ${entry.reason ?? ''}`, color: 'subtle' }
 }
 
-// The findings of the pull request: the open ones first, then the recorded
-// ones as they were recorded, each linked by its place to where it was
-// raised. A finding that came back counts its repeats instead of a row of
-// each.
-export function findingRows(report: Report): Row[] {
+// The findings of the pull request: the open ones first, then the review
+// threads still open that rlp does not report among them, such as one a
+// person opened, then the recorded ones as they were recorded, each linked
+// by its place to where it was raised. A finding that came back counts its
+// repeats instead of a row of each.
+export function findingRows(report: Report, threads: Thread[] = []): Row[] {
   const ids = new Set(report.entries.map(entry => entry.id))
   const repeats = new Map<string, number>()
   for (const entry of report.entries) {
@@ -61,6 +62,14 @@ export function findingRows(report: Report): Row[] {
     url: finding.url,
     linked: 1,
   }))
+  const known = new Set(report.open.flatMap(finding => [finding.id, finding.url]))
+  const others = threads
+    .filter(thread => !known.has(String(thread.id)) && !known.has(thread.url ?? ''))
+    .map(thread => ({
+      cells: [{ text: thread.bot ?? thread.author ?? '?' }, { text: place(thread) }, { text: 'open', color: 'error' as const }],
+      url: thread.url ?? null,
+      linked: 1,
+    }))
   const recorded = report.entries
     .filter(entry => entry.same_as == null || !ids.has(entry.same_as))
     .map(entry => {
@@ -71,7 +80,7 @@ export function findingRows(report: Report): Row[] {
       return { cells: [{ text: entry.bot ?? '?' }, { text: place(entry) }, { ...state, text }], url: entry.url, linked: 1 }
     })
 
-  return [...open, ...recorded]
+  return [...open, ...others, ...recorded]
 }
 
 // The tab the pane opens on until the user chose one: the one that shows

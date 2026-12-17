@@ -1020,6 +1020,18 @@ test('the rows of the checks and findings tabs', () => {
     ['?', 'a.rs', 'fixed'],
     ['codex', 'b.rs:2', 'rejected: '],
   ])
+  // A review thread rlp does not report, such as one a person opened, shows
+  // as open too; one it reports shows once.
+  const threads = [
+    { id: 3, bot: 'codex', url: 'u3' },
+    { id: 4, author: 'alice', path: 'c.rs', line: 7, url: 'u4' },
+    { id: 5 },
+  ]
+  expect(findingRows({ entries: [], open: [{ id: '3', url: 'u3' }] }, threads)).toEqual([
+    { cells: [{ text: '?' }, { text: 'conversation' }, { text: 'open', color: 'error' }], url: 'u3', linked: 1 },
+    { cells: [{ text: 'alice' }, { text: 'c.rs:7' }, { text: 'open', color: 'error' }], url: 'u4', linked: 1 },
+    { cells: [{ text: '?' }, { text: 'conversation' }, { text: 'open', color: 'error' }], url: null, linked: 1 },
+  ])
   expect(versions(null)).toEqual({ text: `plugin ${VERSION} · rlp …`, color: 'subtle' })
   expect(versions({ version: 'x' }).color).toBe('error')
 })

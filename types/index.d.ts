@@ -50,7 +50,15 @@ export type ReadyBot = {
 }
 
 /** An open review thread, as `rlp --json ready` prints it. */
-export type Thread = { bot?: string | null }
+/** An open review thread: its first comment, and the bot that opened it, if one did. */
+export type Thread = {
+  id?: number
+  bot?: string | null
+  author?: string | null
+  path?: string | null
+  line?: number | null
+  url?: string
+}
 
 /** What `rlp --json ready <pr>` prints, as far as the plugin reads it. */
 export type Readiness = {

@@ -85,7 +85,7 @@ export function drawChecks(el: Elements, entry: Entry | undefined) {
 export function drawFindings(el: Elements, entry: Entry | undefined) {
   const { Box, Text } = el
   if (entry?.report == null) return <Text dimColor>{entry?.reportError ?? '…'}</Text>
-  const rows = findingRows(entry.report)
+  const rows = findingRows(entry.report, entry.ready?.open_threads)
   const error = entry.reportError === null ? null : <Text color="error">{entry.reportError}</Text>
 
   return (
