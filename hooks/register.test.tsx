@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { failure } from './read'
-import { brief, prTone, row, status } from './text'
+import { brief, line, prTone, row, status } from './text'
 import { flipped } from './view'
 
 declare function setTimeout(run: () => void, ms: number): unknown
@@ -641,6 +641,24 @@ test('the state of a pull request and its bots has a color', async () => {
   expect(prTone({ ...entry, ready: { ...ready, ready: true } })).toBe('success')
   expect(prTone({ ...entry, ready: { ...ready, conflict: true } })).toBe('error')
   expect(prTone({ ...entry, ready })).toBe('warning')
+})
+
+test('the band names the bot that will not review, instead of waiting for it', () => {
+  const entry = { list: null, listError: null, error: null }
+  const bot = (name: string, state: string, more = {}) => ({ bot: name, ready: false, waived: false, state, ...more })
+  const first = (bots: object[]) =>
+    line({ ...entry, ready: { ...READY, ready: false, bots, open_threads: [], checks: [] } as never })[0]
+  const clean = bot('codex', 'clean', { ready: true })
+  expect(first([bot('claude', 'declined'), clean])).toEqual({ text: 'claude declined', color: 'error', chip: true })
+  expect(first([bot('claude', 'quota')])?.text).toBe('claude over quota')
+  expect(first([bot('claude', 'error')])?.text).toBe('claude failed')
+  // A bot still at work, or one waived, keeps the pull request waiting.
+  for (const bots of [[bot('claude', 'reviewing'), clean], [bot('claude', 'declined', { waived: true }), bot('codex', 'waiting')]]) {
+    expect(first(bots)).toEqual({ text: '… waiting for reviews', color: 'warning', chip: true })
+  }
+  const both = line({ ...entry, ready: { ...READY, ready: false, bots: [bot('a', 'declined'), bot('b', 'error')], open_threads: [], checks: [] } as never })
+  expect(both.slice(0, 2).map(part => part.text)).toEqual(['a declined', 'b failed'])
+  expect(prTone({ ...entry, ready: { ...READY, ready: false, bots: [bot('claude', 'declined')], open_threads: [], checks: [] } as never })).toBe('error')
 })
 
 test('a readiness rlp can no longer read is not shown', async ($, on) => {
