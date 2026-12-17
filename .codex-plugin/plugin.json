@@ -1,6 +1,6 @@
 {
   "name": "review-loop",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Work through the findings of AI review bots on GitHub pull requests with rlp until they are ready to merge",
   "author": {
     "name": "udondan",

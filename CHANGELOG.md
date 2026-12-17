@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.7](https://github.com/udondan/review-loop/compare/v0.1.6...v0.1.7) (2026-12-17)
+
+
+### Features
+
+* refresh the band as soon as rlp keeps something new of a pull request ([#115](https://github.com/udondan/review-loop/issues/115)) ([8e3bc95](https://github.com/udondan/review-loop/commit/8e3bc951e4fdf4cb685a2a07c03d1279a4f8a6c8))
+
+
+### Bug Fixes
+
+* show codex as reviewing while its summary comment says running ([#116](https://github.com/udondan/review-loop/issues/116)) ([79902fd](https://github.com/udondan/review-loop/commit/79902fd3bc2b6d877ffeb3c8d1370bc6e673ef22))
+* show the background of the band's bots button in VS Code ([#110](https://github.com/udondan/review-loop/issues/110)) ([0170bff](https://github.com/udondan/review-loop/commit/0170bffabdbc289e74187135af969f8cd88157d4))
+
 ## [0.1.6](https://github.com/udondan/review-loop/compare/v0.1.5...v0.1.6) (2026-12-16)
 
 
