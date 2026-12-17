@@ -6,6 +6,7 @@ pub(crate) mod gate;
 pub(crate) mod merge;
 mod offline;
 pub(crate) mod rule;
+mod waive;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -201,6 +202,20 @@ pub enum Command {
     /// git directory of the checkout, else from `ready.bots` of your
     /// configuration. A running `watch` sees a change at its next poll.
     Bots(BotsArgs),
+    /// Waive bots for a pull request: add the label `ready.waive_label`
+    /// names for each, so `ready`, `merge`, `watch` and the gate no longer
+    /// wait for them, for example for one that declined to review it.
+    /// Prints `WAIVED` or, with `--drop`, `UNWAIVED` and the bot.
+    Waive {
+        /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+        pr: PrRef,
+        /// The bots, by name.
+        #[arg(required = true, value_delimiter = ',')]
+        bots: Vec<String>,
+        /// Remove the label instead: wait for the bots again.
+        #[arg(long)]
+        drop: bool,
+    },
     /// List the recorded findings of a pull request.
     List {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
@@ -461,6 +476,10 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             let forge = github(env, &config, &store).await?;
             let entry = app::reject(&ctx(&forge, &store, &config, pr), *id, &reason).await?;
             (pr, Some(vec![entry]))
+        }
+        Command::Waive { pr, bots, drop } => {
+            waive::waive((pr, bots, *drop), cli.json, env, (&config, &store), out).await?;
+            (pr, None)
         }
         Command::Fixed { pr, id, fix } => {
             let forge = github(env, &config, &store).await?;

@@ -145,6 +145,18 @@ pub struct RejectQuery {
     reason: String,
 }
 
+/// The arguments of `rlp_waive`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WaiveQuery {
+    /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
+    pr: String,
+    /// The bots, by name.
+    bots: Vec<String>,
+    /// Remove the waive label instead: wait for the bots again.
+    #[serde(default)]
+    drop: bool,
+}
+
 /// The arguments of `rlp_fixed`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct FixedQuery {
@@ -343,6 +355,12 @@ struct Entries {
     entries: Vec<Entry>,
 }
 
+/// The bots `rlp_waive` waived, or no longer waives.
+#[derive(Debug, Serialize)]
+struct WaivedBots {
+    bots: Vec<app::waive::Waived>,
+}
+
 /// What `rlp_watch` saw change.
 #[derive(Debug, Serialize)]
 struct Watched {
@@ -445,6 +463,22 @@ impl Server {
             Ok(Entries {
                 entries: vec![entry],
             })
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Waives bots for a pull request with a label, so readiness, merge, watch and the commit status gate no longer wait for them, for example for a bot that declined to review it. Ask the user first. With drop, removes the label and waits for them again. Returns the bots and their labels.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn rlp_waive(&self, Parameters(query): Parameters<WaiveQuery>) -> CallToolResult {
+        self.with_pr(&query.pr, async |ctx| {
+            let bots = app::waive::waive(ctx, &query.bots, query.drop).await?;
+            Ok(WaivedBots { bots })
         })
         .await
     }

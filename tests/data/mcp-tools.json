@@ -642,6 +642,41 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
+    "description": "Waives bots for a pull request with a label, so readiness, merge, watch and the commit status gate no longer wait for them, for example for a bot that declined to review it. Ask the user first. With drop, removes the label and waits for them again. Returns the bots and their labels.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "bots": {
+          "description": "The bots, by name.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "drop": {
+          "default": false,
+          "description": "Remove the waive label instead: wait for the bots again.",
+          "type": "boolean"
+        },
+        "pr": {
+          "description": "The pull request: owner/repo#123, github:owner/repo#123 or its URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pr",
+        "bots"
+      ],
+      "type": "object"
+    },
+    "name": "rlp_waive"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
     "description": "Waits until something changes on a pull request and returns the changes as events: a new head commit, new findings, answered repeats, bots, open threads, checks, a conflict with the base branch and falling behind it. Answers findings that repeat rejected ones on the way. The first call reports the current state; each further call for the same pull request reports only what changed since. Call it again while end is paused or timeout (nothing changed in time); ready, declined and closed end the watch.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

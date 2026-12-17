@@ -333,6 +333,12 @@ impl<F: Forge> Forge for Kept<F> {
         done
     }
 
+    async fn remove_label(&self, pr: &PrRef, label: &str) -> Result<()> {
+        let done = self.inner.remove_label(pr, label).await;
+        self.forget(pr, PULL);
+        done
+    }
+
     async fn file_at(&self, pr: &PrRef, path: &str, git_ref: &str) -> Result<Option<String>> {
         self.inner.file_at(pr, path, git_ref).await
     }
@@ -442,12 +448,14 @@ mod tests {
             assert!(failed);
             assert_eq!(kept(), [PULL, THREADS, check.as_str()]);
         }
-        for write in 0..3 {
+        for write in 0..4 {
             keep();
             let message = MergeMessage::default();
             let failed = match write {
                 0 => forge.request_reviewer(&pr, "bot").await.is_err(),
                 1 => forge.add_label(&pr, "label").await.is_err(),
+                // To remove a label it does not have is fine.
+                2 => forge.remove_label(&pr, "label").await.is_ok(),
                 _ => forge
                     .merge(&pr, "abc", MergeMethod::Squash, message)
                     .await
