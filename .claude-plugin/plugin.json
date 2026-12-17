@@ -1,6 +1,6 @@
 {
   "name": "review-loop",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Work through the findings of AI review bots with rlp, and see and switch the bots in a pane",
   "author": {
     "name": "udondan"

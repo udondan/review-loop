@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.9](https://github.com/udondan/review-loop/compare/v0.1.8...v0.1.9) (2026-12-17)
+
+
+### Features
+
+* install the plugins for Claude Code and Codex with rlp plugin ([#131](https://github.com/udondan/review-loop/issues/131)) ([ce10b93](https://github.com/udondan/review-loop/commit/ce10b9387332a48a26eaa47065359fe1e63f5c37))
+
+
+### Bug Fixes
+
+* draw the band and the pane so they work in VS Code ([#126](https://github.com/udondan/review-loop/issues/126)) ([4726749](https://github.com/udondan/review-loop/commit/4726749edea2e3af312abfd46f3d391f579bc8e3))
+
+
+### Dependencies
+
+* **deps:** update rust crate rmcp to v3.14.0 ([#130](https://github.com/udondan/review-loop/issues/130)) ([7e94b11](https://github.com/udondan/review-loop/commit/7e94b1151736af61dc0ecf00a507e010c0f2429d))
+
 ## [0.1.8](https://github.com/udondan/review-loop/compare/v0.1.7...v0.1.8) (2026-12-17)
 
 
