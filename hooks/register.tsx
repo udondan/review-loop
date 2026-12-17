@@ -123,7 +123,8 @@ async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void
   // One switch at a time; the pressed bot says so until it is done.
   if (v.busy !== null) return
   await update($, view, old => ({ ...old, busy: bot.bot }))
-  const verb = bot.active === 'on' ? 'off' : 'on'
+  // A bot on by itself (auto) is active too: a press turns it off.
+  const verb = bot.active === 'off' ? 'on' : 'off'
   const scope = await switchScope($, paneShows(v), list.source)
   if (scope === null) {
     const failed = "can't tell the repositories of the checkout: git remote failed"

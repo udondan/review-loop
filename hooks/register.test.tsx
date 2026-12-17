@@ -262,6 +262,18 @@ test('a press switches the bot', async ($, on) => {
   await ui.unmount()
 })
 
+test('a press turns off a bot that is on by itself', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { list: { ...LIST, bots: LIST.bots.map(bot => (bot.bot === 'codex' ? { ...bot, active: 'auto' } : bot)) } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Button', key: 'codex' }))?.props).toMatchObject({ label: 'turn off' })
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  await ui.unmount()
+})
+
 test('without a call of rlp, the pull request of the checkout counts', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs)
@@ -931,6 +943,9 @@ test('the pane opens on a failed check, and then on the tab the user chose', asy
   expect((await ui.find({ type: 'Button', key: 'tab:checks' }))?.props).toMatchObject({ label: 'Checks  🔴 1  🟡 1  🟢 1', variant: 'primary' })
   expect((await ui.find({ type: 'Button', key: 'tab:findings' }))?.props).toMatchObject({ label: 'Findings  🔴 1  🟢 1  ⚪ 2', dimColor: true })
   expect((await ui.find({ type: 'Link', text: 'failed' }))?.props).toMatchObject({ href: 'https://run/1' })
+  // A long name is cut before the link to the run.
+  expect((await ui.find({ type: 'Box', key: 'check:col:1' }))?.props).toMatchObject({ flexShrink: 1, minWidth: 0 })
+  expect((await ui.find({ type: 'Box', key: 'check:col:2' }))?.props).toMatchObject({ flexShrink: 0 })
   expect((await ui.find({ type: 'Text', text: /lint/ }))?.props).toMatchObject({ color: 'success' })
   expect((await ui.find({ type: 'Text', text: /skipped/ }))?.props).toMatchObject({ color: 'subtle' })
   expect(runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#7', '--max-age', '120'])

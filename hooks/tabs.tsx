@@ -64,9 +64,12 @@ export function drawTabs(el: Elements, entry: Entry | undefined, shown: Tab, cho
 // the signs, centered; a row with a page links one cell to it; the last
 // column takes the room that is left and cuts what does not fit, or VS Code
 // would wrap the whole column below the others.
-function drawTable(el: Elements, rows: Row[], at: string) {
+// The column at `shrink` holds the long texts: it shrinks and cuts them
+// when the pane is narrow, so the others, such as a link, keep their place.
+function drawTable(el: Elements, rows: Row[], at: string, shrink?: number) {
   const { Box, Text, Link } = el
   const count = Math.max(0, ...rows.map(row => row.cells.length))
+  const cut = shrink ?? count - 1
 
   return (
     <Box flexDirection="row" gap={2} marginTop={1}>
@@ -75,10 +78,10 @@ function drawTable(el: Elements, rows: Row[], at: string) {
           key={`${at}:col:${i}`}
           flexDirection="column"
           alignItems={i === 0 ? 'center' : undefined}
-          flexShrink={i === count - 1 ? 1 : 0}
+          flexShrink={i === cut ? 1 : 0}
           flexGrow={i === count - 1 ? 1 : 0}
-          minWidth={i === count - 1 ? 0 : undefined}
-          overflow={i === count - 1 ? 'hidden' : undefined}
+          minWidth={i === cut ? 0 : undefined}
+          overflow={i === cut ? 'hidden' : undefined}
         >
           {rows.map((row, n) => {
             const cell = row.cells[i]
@@ -103,7 +106,7 @@ export function drawChecks(el: Elements, entry: Entry | undefined) {
   const rows = checkRows(entry.ready)
   if (rows.length === 0) return <Text dimColor>no checks</Text>
 
-  return drawTable(el, rows, 'check')
+  return drawTable(el, rows, 'check', 1)
 }
 
 // The findings of the pull request and how they were handled, each linked
