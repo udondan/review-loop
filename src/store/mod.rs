@@ -262,8 +262,10 @@ impl Store {
 
     /// Removes what is kept in the store and was not written for
     /// `max_age`: the values of pull requests no command reads any more.
-    /// The entries stay, since later findings are compared with them. Looks
-    /// at most once a day; returns how many files it removed.
+    /// The entries stay, since later findings are compared with them, and so
+    /// do the locks: a lock file removed while a command opens it would let
+    /// two commands hold the lock. Looks at most once a day; returns how
+    /// many files it removed.
     pub fn sweep(&self, max_age: Duration) -> usize {
         let dir = self.dir.join("github");
         let marker = dir.join(".swept");
@@ -283,19 +285,11 @@ impl Store {
             .filter_map(|entry| Some(entry.ok()?.path()))
             .filter(|path| {
                 let ext = path.extension().and_then(|e| e.to_str());
-                !matches!(ext, None | Some("jsonl"))
+                !matches!(ext, None | Some("jsonl" | "lock"))
                     && age(path).is_some_and(|age| age > max_age)
-                    && !in_use(path)
             });
         old.filter(|path| fs::remove_file(path).is_ok()).count()
     }
-}
-
-/// Whether `path` is a lock that a command holds now.
-fn in_use(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "lock")
-        && fs::File::open(path)
-            .is_ok_and(|file| matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)))
 }
 
 fn parse(line: &str) -> Result<Entry> {
@@ -408,8 +402,7 @@ mod tests {
         store.save(&other, "pull", &1_u32).unwrap();
         store.append(&pr(), &entry("a", None)).unwrap();
         assert_eq!(store.names(&pr()), ["behind-main-abc", "pull"]);
-        let held = store.lock(&pr()).await.unwrap();
-        drop(store.lock(&other).await.unwrap());
+        drop(store.lock(&pr()).await.unwrap());
         // All of it new: nothing to sweep.
         assert_eq!(store.sweep(month), 0);
 
@@ -421,25 +414,19 @@ mod tests {
         ] {
             age(&github.join(file), 31);
         }
-        for file in [
-            "octo__repo__7.stamp",
-            "octo__repo__70.lock",
-            "octo__repo__70.pull.json",
-        ] {
+        for file in ["octo__repo__7.stamp", "octo__repo__70.pull.json"] {
             age(&github.join(file), 40);
         }
         age(&github.join("octo__repo__7.behind-main-abc.json"), 29);
         // Looked at within a day: not again.
         assert_eq!(store.sweep(month), 0);
         age(&github.join(".swept"), 2);
-        // Old values, stamps and free locks go; entries and held locks stay.
-        assert_eq!(store.sweep(month), 4);
+        // Old values and stamps go; entries and locks stay.
+        assert_eq!(store.sweep(month), 3);
         assert_eq!(store.names(&pr()), ["behind-main-abc"]);
         assert_eq!(store.names(&other), Vec::<String>::new());
         assert!(github.join("octo__repo__7.jsonl").exists());
         assert!(github.join("octo__repo__7.lock").exists());
-        assert!(!github.join("octo__repo__70.lock").exists());
-        drop(held);
 
         // A store it can't write to is left as it is.
         let blocked = Store::new(dir.path().join("file"));
