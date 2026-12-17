@@ -231,6 +231,10 @@ pub enum Command {
     Report {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
+        /// Take each part of the pull request that any rlp command read at most
+        /// this many seconds ago from the store, without asking GitHub.
+        #[arg(long, value_name = "SECONDS")]
+        max_age: Option<u64>,
     },
     /// Serve the commands as tools of an MCP server on stdin and stdout, for
     /// agents that use MCP instead of the shell.
@@ -414,10 +418,8 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             gate::gate(args, cli, env, (&config, &store), out).await?;
             (&args.pr, None)
         }
-        Command::Report { pr } => {
-            let forge = github(env, &config, &store).await?;
-            let report = app::report::report(&ctx(&forge, &store, &config, pr)).await?;
-            print_report(pr, &report, cli.json, out)?;
+        Command::Report { pr, max_age } => {
+            report((pr, *max_age), cli.json, env, (&config, &store), out).await?;
             (pr, None)
         }
         Command::Status { pr, max_age } => {
@@ -594,6 +596,18 @@ async fn status(
     let status = app::status::status(&ctx(&forge, store, config, pr)).await?;
     warn(status.warning.as_deref());
     print_status(&status, json, out)
+}
+
+async fn report(
+    (pr, max_age): (&PrRef, Option<u64>),
+    json: bool,
+    env: &Env,
+    (config, store): (&Config, &Store),
+    out: &mut (dyn Write + Send),
+) -> Result<()> {
+    let forge = github(env, config, store).await?.max_age(seconds(max_age));
+    let report = app::report::report(&ctx(&forge, store, config, pr)).await?;
+    print_report(pr, &report, json, out)
 }
 
 /// A `--max-age` in seconds as a duration.

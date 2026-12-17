@@ -1,9 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { BotList, Readiness } from '../types'
+import type { BotList, Readiness, Report } from '../types'
 
 import { prOf } from './pr'
-import type { Read } from './view'
+import type { Findings, Read } from './view'
 
 // How old a readiness may be that `rlp watch` or an earlier `rlp ready`
 // read, so the band does not ask GitHub what a running watch already asks.
@@ -110,14 +110,32 @@ async function readReady(
   return parsed<Readiness>(await run($, argv), [0, 1])
 }
 
-/** What a refresh reads, besides the readiness: the bots too. */
-export type Want = { bots: boolean }
+// The findings of a pull request and how they were handled, from what any
+// rlp command read of it at most MAX_AGE_S ago, and from GitHub the rest.
+async function readReport($: EngineInterface, pr: string): Promise<Findings> {
+  const argv = ['--json', 'report', pr, '--max-age', String(MAX_AGE_S)]
+  const { value, error } = parsed<Report>(await run($, argv), [0])
+
+  return { report: value, error }
+}
+
+// The version rlp tells, or null when it does not run.
+export async function readVersion($: EngineInterface): Promise<string | null> {
+  const ran = await run($, ['--version'])
+  if (ran.exitCode !== 0) return null
+
+  return ran.stdout.trim().split(/\s+/).at(-1) || null
+}
+
+/** What a refresh reads, besides the readiness: for the open pane, the bots and findings too. */
+export type Want = { pane: boolean }
 
 export async function readPr($: EngineInterface, pr: string, want: Want): Promise<Read> {
-  // One after the other: the bots then come from what the readiness just
-  // read, without asking GitHub a second time.
+  // One after the other: the bots and findings then come from what the
+  // readiness just read, without asking GitHub a second time.
   const ready = await readReady($, pr)
-  const bots = want.bots ? await readBots($, pr) : null
+  const bots = want.pane ? await readBots($, pr) : null
+  const findings = want.pane ? await readReport($, pr) : null
 
   return {
     pr,
@@ -125,5 +143,6 @@ export async function readPr($: EngineInterface, pr: string, want: Want): Promis
     ready: ready.value,
     error: ready.error,
     bots,
+    findings,
   }
 }

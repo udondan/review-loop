@@ -28,8 +28,14 @@ export type BotList = {
   warning?: string
 }
 
-/** A check that did not pass, as `rlp --json ready` prints it. */
-export type Check = { name: string; state: 'pending' | 'success' | 'failure'; url?: string | null }
+/** A check of the head, as `rlp --json ready` prints it. */
+export type Check = {
+  name: string
+  state: 'pending' | 'success' | 'failure'
+  url?: string | null
+  /** Whether it passed by being skipped. */
+  skipped?: boolean
+}
 
 /** A bot the pull request waits for, as `rlp --json ready` prints it. */
 export type ReadyBot = {
@@ -44,7 +50,15 @@ export type ReadyBot = {
 }
 
 /** An open review thread, as `rlp --json ready` prints it. */
-export type Thread = { bot?: string | null }
+/** An open review thread: its first comment, and the bot that opened it, if one did. */
+export type Thread = {
+  id?: number
+  bot?: string | null
+  author?: string | null
+  path?: string | null
+  line?: number | null
+  url?: string
+}
 
 /** What `rlp --json ready <pr>` prints, as far as the plugin reads it. */
 export type Readiness = {
@@ -60,6 +74,37 @@ export type Readiness = {
   stamp?: string
 }
 
+/** A recorded finding, as `rlp --json report` prints it. */
+export type Recorded = {
+  id: string
+  kind: 'fixed' | 'rejected'
+  bot?: string | null
+  path?: string | null
+  line?: number | null
+  url: string
+  reason?: string | null
+  fixed_sha?: string | null
+  /** The finding this one repeats. */
+  same_as?: string | null
+  /** The rule that answered it. */
+  rule?: string
+}
+
+/** A finding of a bot that nobody answered yet, as `rlp --json report` prints it. */
+export type Open = {
+  id: string
+  bot?: string | null
+  path?: string | null
+  line?: number | null
+  url: string
+}
+
+/** What `rlp --json report <pr>` prints, as far as the plugin reads it. */
+export type Report = { entries: Recorded[]; open: Open[] }
+
+/** A tab of the pane. */
+export type Tab = 'checks' | 'findings' | 'bots'
+
 /**
  * One pull request: whether it is ready and why that could not be read last
  * time, which the band shows; its bots and why they could not be read last
@@ -70,6 +115,9 @@ export type Entry = {
   error: string | null
   list: BotList | null
   listError: string | null
+  /** Its findings and how they were handled, which the pane reads only while it is open. */
+  report: Report | null
+  reportError: string | null
 }
 
 /**
@@ -91,6 +139,10 @@ export type View = {
   busy: string | null
   /** Whether the pane lists the bots that are off. */
   offOpen: boolean
+  /** The tab of the pane the user chose; null until they chose one. */
+  tab: Tab | null
+  /** The version of rlp, null if `rlp --version` failed; null until read. */
+  cli: { version: string | null } | null
 }
 
 declare module 'claude-code' {

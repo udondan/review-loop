@@ -1,7 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Bot, BotList, View } from '../types'
+import type { Bot, BotList, Tab, View } from '../types'
 
+import { tabOf, versions } from './rows'
+import { drawChecks, drawFindings, drawTabs } from './tabs'
 import { line, prTone, row, status } from './text'
 import type { Part } from './text'
 import { paneList, paneShows, shown } from './view'
@@ -15,6 +17,8 @@ export type Actions = {
   reset: () => unknown
   /** Shows or hides the bots that are off. */
   fold: () => unknown
+  /** Shows a tab. */
+  tab: (tab: Tab) => unknown
 }
 
 function parts({ Text }: Elements, list: Part[], at: string) {
@@ -172,14 +176,33 @@ function drawBots(el: Elements, list: BotList, v: View, act: Actions) {
   )
 }
 
-// The bots of one pull request: the active ones with their reviews, then
-// those switched off; each a button that switches it.
+// The bots of a pull request, or of the configuration while there is none,
+// and why they could not be read.
+function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null) {
+  const { Box, Text } = el
+  const { list, error, reading } = paneList(v, pr)
+
+  return (
+    <Box flexDirection="column">
+      {list === null && error === null && <Text dimColor>…</Text>}
+      {list !== null && reading && <Text dimColor>reading the reviews from GitHub…</Text>}
+      {list !== null && drawBots(el, list, v, act)}
+      {list?.warning !== undefined && <Text dimColor>{list.warning}</Text>}
+      {error !== null && <Text dimColor>{error}</Text>}
+    </Box>
+  )
+}
+
+// The pane on one pull request: a button for each shown, if there are
+// several; its state; then a tab of its checks, its findings or its bots.
+// Without a pull request, the bots of the configuration.
 export function drawPane(el: Elements, v: View, act: Actions) {
   const { Box, Text, Button } = el
   const prs = shown(v)
   const pr = paneShows(v)
   const entry = pr === null ? v.plain : v.entries[pr]
-  const { list, error, reading } = paneList(v, pr)
+  const tab = pr === null ? 'bots' : tabOf(v, entry)
+  const footer = versions(v.cli)
 
   return (
     <Box flexDirection="column">
@@ -188,7 +211,7 @@ export function drawPane(el: Elements, v: View, act: Actions) {
           {prs.map(other => (
             <Button
               key={`pr:${other}`}
-              label={other}
+              label={short(other, v.repos)}
               dimColor={other !== pr}
               onPress={() => act.select(other)}
             />
@@ -196,17 +219,24 @@ export function drawPane(el: Elements, v: View, act: Actions) {
         </Box>
       )}
       <Box flexDirection="row" gap={1}>
-        <Text bold color={pr === null ? undefined : prTone(entry)}>
-          {pr ?? 'No pull request yet'}
-        </Text>
+        {/* The buttons name the pull request already. */}
+        {prs.length < 2 && (
+          <Text bold color={pr === null ? undefined : prTone(entry)}>
+            {pr === null ? 'No pull request yet' : short(pr, v.repos)}
+          </Text>
+        )}
         {entry?.ready != null && parts(el, status(entry.ready), 'status')}
       </Box>
-      {list === null && error === null && <Text dimColor>…</Text>}
-      {list !== null && reading && <Text dimColor>reading the reviews from GitHub…</Text>}
-      {list !== null && drawBots(el, list, v, act)}
-      {list?.warning !== undefined && <Text dimColor>{list.warning}</Text>}
+      {pr !== null && drawTabs(el, entry, tab, act.tab)}
+      {tab === 'checks' && drawChecks(el, entry)}
+      {tab === 'findings' && drawFindings(el, entry)}
+      {tab === 'bots' && drawBotsTab(el, v, act, pr)}
       {v.failed !== null && <Text dimColor>{v.failed}</Text>}
-      {error !== null && <Text dimColor>{error}</Text>}
+      <Box marginTop={1}>
+        <Text color={footer.color} dimColor={footer.color === 'subtle'}>
+          {footer.text}
+        </Text>
+      </Box>
     </Box>
   )
 }

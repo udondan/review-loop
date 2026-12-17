@@ -91,7 +91,7 @@ pub struct Check {
     #[serde(skip)]
     pub running: Option<Comment>,
     /// Whether the check run completed as skipped.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub skipped: bool,
     /// How many annotations the check run has.
     #[serde(skip)]

@@ -590,7 +590,7 @@ each new finding and stop when it is ready. The instructions for that are in
 ### Claude Code plugin
 
 The plugin brings the skill, a line above the prompt for each open pull
-request the session works on, and a pane, "Review bots". A line shows
+request the session works on, and a pane, "Review loop". A line shows
 badges: first what `rlp ready` says of the pull request (ready, or its failed
 and running checks, open threads, a conflict), then each active bot with its
 state for the head and its open findings, for example `codex: ✓ no findings`
@@ -607,7 +607,13 @@ refresh with `rlp ready --max-age 120`, which takes what that command read
 and doesn't ask GitHub again. Without a change, they refresh after every
 call of `rlp` and once what they show is 130 seconds old.
 
-The button `[bots]` of a line, or `/review-bots`, opens the pane. It lists
+The button `[bots]` of a line, or `/review-bots`, opens the pane. With
+several pull requests, a button for each switches between them. The pane has
+three tabs. **Checks** lists every check of the head (failed, running,
+passed, skipped), a failed one linked to its run. **Findings** lists every
+finding with its bot and place: open, fixed with its commit, rejected with
+its reason or answered by a rule, and how often it came back. It reads them
+with `rlp report <pr> --max-age 120`. **Bots** lists
 every bot with how it reviewed the pull request: whether it is on, its state,
 its review rounds and how each ended (clean, with findings, over quota,
 failed, declined), how many are pending, and how many findings it raised.
@@ -621,8 +627,11 @@ of any remote of the checkout, such as a fork's `origin` and its `upstream`.
 For a pull request of another repository, it writes your configuration
 (`--global`), which counts for every repository without a choice of its own.
 While `git` can't tell the remotes of the checkout, the press writes nothing
-and says so. The plugin needs `rlp` with `ready --max-age`, `gh` and `git` on
-the `PATH`.
+and says so. Until you choose a tab, the pane opens the one that shows what
+keeps the pull request from being ready: Checks for a failed check, Findings
+for an open finding or thread, else Bots. Its last line names the versions
+of the plugin and of `rlp`, in red when they differ. The plugin needs `rlp`
+with `report --max-age`, `gh` and `git` on the `PATH`.
 
 ```text
 /plugin install review-loop --marketplace udondan/review-loop

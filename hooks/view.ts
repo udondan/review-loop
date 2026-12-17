@@ -1,4 +1,4 @@
-import type { BotList, Entry, Readiness, View } from '../types'
+import type { BotList, Entry, Readiness, Report, View } from '../types'
 
 // The pull requests the band shows: those named, or else the checkout's.
 export function shown(v: View): string[] {
@@ -17,9 +17,12 @@ export function paneShows(v: View): string | null {
 /** The bots rlp listed, or why it could not. */
 export type Bots = { list: BotList | null; error: string | null }
 
+/** The findings rlp reported, or why it could not. */
+export type Findings = { report: Report | null; error: string | null }
+
 /**
- * What a refresh read of a pull request: its readiness, and its bots if the
- * pane is open on it.
+ * What a refresh read of a pull request: its readiness, and its bots and
+ * findings if the pane is open on it.
  */
 export type Read = {
   pr: string
@@ -27,12 +30,14 @@ export type Read = {
   ready: Readiness | null
   error: string | null
   bots: Bots | null
+  findings: Findings | null
 }
 
-export const EMPTY: Entry = { ready: null, error: null, list: null, listError: null }
+export const EMPTY: Entry = { ready: null, error: null, list: null, listError: null, report: null, reportError: null }
 
 // The view after a refresh: merged and closed pull requests leave it. One
-// whose bots were not read, or could not be, keeps the bots read before, but
+// whose bots or findings were not read, or could not be, keeps those read
+// before, but
 // never an old readiness, which would claim a state the head may no longer
 // have. A pull request named while the refresh ran keeps its entry.
 export function merged(old: View, results: Read[], checkout: string | null, plain: Bots | null): View {
@@ -42,7 +47,7 @@ export function merged(old: View, results: Read[], checkout: string | null, plai
     const kept = old.entries[pr]
     if (kept !== undefined) entries[pr] = kept
   }
-  for (const { pr, ready, error, bots } of results) {
+  for (const { pr, ready, error, bots, findings } of results) {
     if (closed.has(pr)) {
       delete entries[pr]
       continue
@@ -53,6 +58,8 @@ export function merged(old: View, results: Read[], checkout: string | null, plai
       error,
       list: bots?.list ?? before.list,
       listError: bots === null ? before.listError : bots.error,
+      report: findings?.report ?? before.report,
+      reportError: findings === null ? before.reportError : findings.error,
     }
   }
 
