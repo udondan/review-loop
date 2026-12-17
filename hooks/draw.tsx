@@ -60,7 +60,7 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown) {
           </Text>
           {parts(el, line(v.entries[pr]), pr)}
           <Button key={`open:${pr}`} plain label="bots" onPress={() => open(pr)}>
-            <Text backgroundColor="text" color="inverseText" bold>
+            <Text inverse bold>
               {' bots '}
             </Text>
           </Button>
@@ -107,7 +107,7 @@ function drawBots(el: Elements, list: BotList, v: View, act: Actions) {
           {list.source === 'local' && <Text dimColor>(this checkout only)</Text>}
           {list.source === 'local' && (
             <Button key="reset" plain label="reset" onPress={() => act.reset()}>
-              <Text backgroundColor="text" color="inverseText" bold>
+              <Text inverse bold>
                 {' ↺ reset '}
               </Text>
             </Button>
