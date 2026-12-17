@@ -34,7 +34,10 @@ async fn connect(setup: &Setup) -> Client {
             .arg("mcp")
             .current_dir(setup.dir.path())
             .env_remove("GITHUB_TOKEN")
-            .env("GH_TOKEN", "test-token");
+            .env("GH_TOKEN", "test-token")
+            // rlp updates its plugins from its data directory: never the real one.
+            .env("HOME", setup.dir.path())
+            .env("XDG_DATA_HOME", setup.dir.path().join("data"));
     });
     let (transport, _) = TokioChildProcess::builder(command).spawn().unwrap();
     ().serve(transport).await.unwrap()

@@ -18,6 +18,7 @@ pub(super) async fn execute(
 ) -> Result<()> {
     match command {
         Command::Mcp => crate::mcp::serve(cli.config.clone(), env.clone()).await,
+        Command::Plugin(command) => crate::plugin::execute(command, cli.json, env, out).await,
         Command::List { pr } => super::print(&store.load(pr)?, None, cli.json, out),
         Command::Rule(command) => super::rule::execute(command, config, store, cli.json, out),
         Command::Bots(args) => {

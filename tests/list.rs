@@ -31,7 +31,12 @@ impl Setup {
 
     fn rlp(&self, cwd: &Path) -> Command {
         let mut cmd = Command::cargo_bin("rlp").unwrap();
-        cmd.current_dir(cwd).arg("--config").arg(self.config());
+        // rlp updates its plugins from its data directory: never the real one.
+        cmd.current_dir(cwd)
+            .env("HOME", self.dir.path())
+            .env("XDG_DATA_HOME", self.dir.path().join("data"))
+            .arg("--config")
+            .arg(self.config());
         cmd
     }
 }
@@ -157,6 +162,8 @@ fn reports_errors() {
 
     Command::cargo_bin("rlp")
         .unwrap()
+        .env("HOME", setup.dir.path())
+        .env("XDG_DATA_HOME", setup.dir.path().join("data"))
         .args([
             "list",
             "octo/repo#7",
