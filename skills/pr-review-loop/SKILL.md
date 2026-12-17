@@ -52,7 +52,7 @@ after each change; call it again until `end` is `ready`, `declined` or
    | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED` | Nothing; they show progress. |
    | `WARNING …`, `ERROR …` | Note it; `rlp` goes on. Look into it if it keeps coming. |
    | `READY` | Run `rlp report owner/repo#123` and show it to the user. Merge only if the user allowed it. |
-   | `DECLINED <bot> <url>` | The bot would not review the pull request, for example because it is too large. Ask the user whether to go on without it; if so, start the watch again with `--waive <bot>` and pass that to `ready` too. |
+   | `DECLINED <bot> <url>` | The bot would not review the pull request, for example because it is too large. Ask the user whether to go on without it; if so, run `rlp waive owner/repo#123 <bot>` and start the watch again. The waiver stays with the pull request, so `ready` and `merge` need no `--waive`. |
    | `CLOSED` | Stop. |
    | `TIMEOUT` | Start the watch again. |
 

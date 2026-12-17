@@ -240,6 +240,8 @@ pub trait Forge {
     fn request_reviewer(&self, pr: &PrRef, login: &str) -> impl Future<Output = Result<()>>;
     /// Adds `label` to the pull request.
     fn add_label(&self, pr: &PrRef, label: &str) -> impl Future<Output = Result<()>>;
+    /// Removes `label` from the pull request; one it does not have is fine.
+    fn remove_label(&self, pr: &PrRef, label: &str) -> impl Future<Output = Result<()>>;
     /// The text of the file `path` of the repository at `git_ref`; `None`
     /// if there is no such file.
     fn file_at(

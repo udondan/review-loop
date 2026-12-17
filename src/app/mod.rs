@@ -12,6 +12,7 @@ pub mod request;
 mod rerun;
 pub mod rounds;
 pub mod status;
+pub mod waive;
 pub mod watch;
 
 use anyhow::{Context, Result, bail};

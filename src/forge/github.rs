@@ -1312,6 +1312,21 @@ impl Forge for GitHub {
         Ok(())
     }
 
+    async fn remove_label(&self, pr: &PrRef, label: &str) -> Result<()> {
+        let url = format!(
+            "{}/repos/{}/{}/issues/{}/labels/{}",
+            self.api_url,
+            pr.owner(),
+            pr.repo(),
+            pr.number(),
+            segment(label)
+        );
+        let what = format!("remove the label {label} from {pr}");
+        self.send_optional(self.request(Method::DELETE, &url), &what)
+            .await?;
+        Ok(())
+    }
+
     async fn file_at(&self, pr: &PrRef, path: &str, git_ref: &str) -> Result<Option<String>> {
         let mut url = reqwest::Url::parse(&format!(
             "{}/repos/{}/{}/contents/{path}",

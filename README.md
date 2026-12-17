@@ -96,7 +96,11 @@ rlp request owner/repo#123 --bot greptile --again
 # exits with 0 or 1. With --json, one JSON object.
 rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
-rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery
+rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery, this once
+# Don't wait for sourcery on this pull request from now on: adds the label
+# rlp-waive:sourcery, which every later command and the gate see. --drop
+# removes it again.
+rlp waive owner/repo#123 sourcery
 # The same, but each part of the pull request that any rlp command read at
 # most 120 seconds ago comes from the store instead of GitHub.
 rlp ready owner/repo#123 --max-age 120
@@ -253,7 +257,11 @@ A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive
 <bot>` (comma-separated, like `--bot`) and the label `rlp-waive:<bot>` on
 the pull request (`ready.waive_label`) waive a bot: the pull request no
-longer waits for it, and `report` lists the waivers of labels. A bot with
+longer waits for it, and `report` lists the waivers of labels. `--waive`
+counts for the one command it is given to; the label counts for every
+later `ready`, `merge`, `watch`, the gate and whatever shows the pull
+request. `rlp waive <pr> <bot>[,<bot>]` adds the label (`WAIVED <bot>
+<label>`), and with `--drop` removes it (`UNWAIVED <bot> <label>`). A bot with
 `ready.on_declined = "skip"` is not required once it declined the head.
 
 A bot that reviews through a workflow with secrets, such as the Claude Code

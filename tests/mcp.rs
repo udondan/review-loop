@@ -361,6 +361,24 @@ async fn answers_findings() {
     let list = success(&client, "rlp_list", json!({ "pr": PR })).await;
     assert_eq!(ids(&list["entries"], "id"), ["1", "2", "3"], "{list}");
 
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/labels"))
+        .and(body_partial_json(json!({ "labels": ["rlp-waive:claude"] })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let waived = success(
+        &client,
+        "rlp_waive",
+        json!({ "pr": PR, "bots": ["claude"] }),
+    )
+    .await;
+    assert_eq!(
+        waived,
+        json!({ "bots": [{ "bot": "claude", "label": "rlp-waive:claude", "waived": true }] })
+    );
+
     let message = failure(
         &client,
         "rlp_reject",
