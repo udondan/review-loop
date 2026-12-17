@@ -187,9 +187,13 @@ fn stamp(dir: &Path) -> Result<()> {
 }
 
 /// Updates the plugins once a newer `rlp` runs `cli`, except for `rlp
-/// plugin`, which does it itself, and says so on stderr.
+/// plugin update`, which does it itself, and says so on stderr. `rlp plugin
+/// install` updates the other agents first, as it marks the folder as new.
 pub async fn heal_before(cli: &Cli, env: &Env) {
-    if matches!(cli.command, None | Some(Command::Plugin(_))) {
+    if matches!(
+        cli.command,
+        None | Some(Command::Plugin(PluginCommand::Update))
+    ) {
         return;
     }
     if let Some(news) = heal(env).await {

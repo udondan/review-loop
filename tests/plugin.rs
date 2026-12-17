@@ -351,19 +351,21 @@ async fn a_newer_rlp_updates_the_plugin_by_itself() {
         format!("{VERSION}\n")
     );
 
-    // Through the command line, not for `rlp plugin` or without a command.
+    // Through the command line, not for `rlp plugin update` or without a command.
     written_by(&setup, "0.0.1");
     for args in [&["rlp"][..], &["rlp", "plugin", "update"]] {
         plugin::heal_before(&Cli::try_parse_from(args).unwrap(), &env).await;
         assert!(log(&setup).ends_with(&format!("claude plugin update {ID} --json\n")));
     }
-    let before = log(&setup);
-    plugin::heal_before(
-        &Cli::try_parse_from(["rlp", "list", "octo/repo#1"]).unwrap(),
-        &env,
-    )
-    .await;
-    assert!(log(&setup).len() > before.len());
+    for args in [
+        &["rlp", "list", "octo/repo#1"][..],
+        &["rlp", "plugin", "install", "codex"],
+    ] {
+        written_by(&setup, "0.0.1");
+        let before = log(&setup);
+        plugin::heal_before(&Cli::try_parse_from(args).unwrap(), &env).await;
+        assert!(log(&setup).len() > before.len());
+    }
 }
 
 #[tokio::test]
