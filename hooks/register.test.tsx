@@ -708,8 +708,9 @@ test('the band reads anew once rlp stamps a shown pull request, else when it gre
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
   await settle()
-  // The first look only notes the time of the stamp.
-  expect(await asked(1_500)).toBe(false)
+  // The first look at a stamp reads once more, as rlp may have kept
+  // something since; then the band reads only on a change.
+  expect(await asked(1_500)).toBe(true)
   expect(await asked(1_500)).toBe(false)
 
   // A command of rlp kept something: the band reads at once, from the cache.
