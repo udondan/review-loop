@@ -15,7 +15,7 @@ use super::request::{Asking, request_except};
 use super::status::{OpenThread, Progress};
 use super::{Checked, Ctx, check_new};
 use crate::bots::State;
-use crate::forge::{Check, CheckState, Forge};
+use crate::forge::{Check, Forge};
 use crate::matcher::LlmBackend;
 
 /// How many polls in a row may fail before `watch` gives up.
@@ -280,7 +280,7 @@ async fn poll<F: Forge, L: LlmBackend>(
             emit(&Event::Thread(thread))?;
         }
     }
-    checks(readiness.checks, seen, emit)?;
+    checks(readiness.checks, &readiness.passed, seen, emit)?;
     // Reported once each time it comes to conflict.
     if readiness.conflict && !seen.conflict {
         emit(&Event::Conflict)?;
@@ -379,9 +379,13 @@ async fn requests<F: Forge>(
     Ok(())
 }
 
-/// Reports the checks that changed: `failed` are those that did not pass.
+/// Reports the checks that changed: `failed` are those that did not pass,
+/// `passed` those that did. A check that no longer fails is reported with
+/// the check that took its place: itself once it passed, or the check of
+/// the same name a rerun started, whose own line says how it stands.
 fn checks(
     failed: Vec<Check>,
+    passed: &[Check],
     seen: &mut Seen,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
@@ -394,13 +398,12 @@ fn checks(
             emit(&Event::Check(check.clone()))?;
         }
     }
-    for (key, check) in &seen.checks {
-        if !checks.contains_key(key) {
-            emit(&Event::Check(Check {
-                state: CheckState::Success,
-                ..check.clone()
-            }))?;
-        }
+    let gone = seen
+        .checks
+        .iter()
+        .filter(|(key, _)| !checks.contains_key(*key));
+    for check in super::rerun::passed_in_place(gone.map(|(_, c)| c), &checks, passed) {
+        emit(&Event::Check(check))?;
     }
     seen.checks = checks;
     Ok(())
