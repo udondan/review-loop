@@ -238,7 +238,8 @@ fn older(written: &str, current: &str) -> bool {
     let parse = |v: &str| -> Option<Vec<u64>> { v.split('.').map(|n| n.parse().ok()).collect() };
     match (parse(written), parse(current)) {
         (Some(written), Some(current)) => written < current,
-        _ => true,
+        // Such as `0.2.0-rc.1`: only another version is older.
+        _ => written != current,
     }
 }
 
@@ -440,6 +441,8 @@ mod tests {
         assert!(older("nonsense", "0.1.9"));
         assert!(!older("0.1.9", "0.1.9"));
         assert!(!older("0.2.0", "0.1.9"));
+        assert!(!older("0.2.0-rc.1", "0.2.0-rc.1"));
+        assert!(older("0.1.9", "0.2.0-rc.1"));
     }
 
     /// Every file of the plugins in the repository is in [`FILES`], so a
