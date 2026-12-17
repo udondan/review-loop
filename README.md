@@ -828,7 +828,7 @@ fallback = true
 # `status` says `reviewing` instead of `waiting`. `in` is reviews,
 # issue_comments or checks; for checks, the runs of the bot's app that have
 # not completed. A comment counts for the head if it was changed after the
-# head was committed.
+# head was committed, or, with `commit`, if the commit it names is the head.
 [[bots.my-reviewer.working]]
 in = "checks"
 when = { body_regex = '^My Review\nReview in progress' }

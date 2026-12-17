@@ -194,7 +194,7 @@ impl<'a> Seen<'a> {
     /// Notes that the author of `comment` reviews the head, if the comment
     /// shows it.
     fn work(&mut self, place: ReportedIn, comment: &Comment) {
-        self.work_on(comment, |spec| spec.is_working(place, &comment.body));
+        self.work_on(comment, |spec| spec.working(place, &comment.body));
     }
 
     /// Notes that the bot of the running check `check` reviews the head, if
@@ -203,21 +203,26 @@ impl<'a> Seen<'a> {
         if let Some(running) = &check.running {
             self.work_on(running, |spec| {
                 spec.is_working_check(&check.name, &running.body)
+                    .then_some(None)
             });
         }
     }
 
-    /// Notes that the author of `comment` reviews the head, if the comment
-    /// is for the head and `shows` tells that it shows it.
-    fn work_on(&mut self, comment: &Comment, shows: impl Fn(&BotSpec) -> bool) {
+    /// Notes that the author of `comment` reviews the head, if `shows` tells
+    /// that it shows a review, and the comment or the commit it names is for
+    /// the head.
+    fn work_on(&mut self, comment: &Comment, shows: impl Fn(&BotSpec) -> Option<Option<String>>) {
         let Some((name, spec)) = self.bot(comment) else {
             return;
         };
-        let for_head = match comment.commit.as_deref() {
+        let Some(named) = shows(spec) else {
+            return;
+        };
+        let for_head = match comment.commit.as_deref().or(named.as_deref()) {
             Some(commit) => self.head.starts_with(commit),
             None => comment.updated_at >= self.since,
         };
-        if for_head && shows(spec) {
+        if for_head {
             let working = &mut self.track(name, spec).working;
             *working = (*working).max(Some(comment.updated_at));
         }
