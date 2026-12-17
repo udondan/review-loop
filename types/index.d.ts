@@ -55,6 +55,8 @@ export type Readiness = {
   conflict: boolean
   behind: boolean
   closed: boolean
+  /** The file rlp moves on whenever it keeps or forgets a part of the pull request. */
+  stamp?: string
 }
 
 /**

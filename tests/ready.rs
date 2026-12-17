@@ -262,8 +262,12 @@ async fn follows_the_configuration() {
             "conflict": false,
             "behind": false,
             "closed": false,
+            // Saved or forgotten parts of it move this file on.
+            "stamp": setup.store().stamp(&"octo/repo#7".parse().unwrap()),
         })
     );
+    let stamp = setup.store().stamp(&"octo/repo#7".parse().unwrap());
+    assert!(stamp.exists(), "{}", stamp.display());
 }
 
 /// A check that did not pass blocks a pull request that is ready otherwise.

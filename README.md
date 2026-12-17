@@ -226,7 +226,11 @@ after `rlp bots on|off` the answer changes without asking GitHub. A status
 line or an editor can show the pull request every few seconds while a
 `watch` polls it, without asking GitHub twice. A command that changes the
 pull request (a reply, a resolved thread, a comment, a label, a merge)
-drops the parts it changed. `merge` always asks GitHub.
+drops the parts it changed. `merge` always asks GitHub. Each time a command
+keeps or drops a part of a pull request, it writes the stamp file of that
+pull request anew; `rlp --json ready` names the file as `stamp`. Whatever
+shows the pull request can watch the file's time and read again as soon as
+it changes.
 
 A bot that finds something in every push keeps a pull request in the loop.
 `ready.max_reviews` caps how many reviews of the pull request a bot gets,
@@ -579,9 +583,12 @@ or `codex: ✗ 2 open`. A badge is green when done, yellow while waiting and
 red when something failed. The session works on a pull request once a call of `rlp` names it;
 until one does, the line is the pull request of `gh pr view` in its folder. A
 merged or closed pull request leaves the band. In an interactive session, the
-lines refresh every minute and after every call of `rlp`, with `rlp ready --max-age 120`: while an
-`rlp watch` polls the pull request, they show what it read and don't ask
-GitHub again.
+band looks every 1.5 seconds at the time of each pull request's stamp file,
+which asks neither `rlp` nor GitHub. As soon as any `rlp` command, such as a
+running `rlp watch`, kept something new of the pull request, the lines
+refresh with `rlp ready --max-age 120`, which takes what that command read
+and doesn't ask GitHub again. Without a change, they refresh after every
+call of `rlp` and once what they show is 130 seconds old.
 
 The button `[bots]` of a line, or `/review-bots`, opens the pane. It lists
 every bot with how it reviewed the pull request: whether it is on, its state,

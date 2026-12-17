@@ -9,7 +9,7 @@ pub(crate) mod rule;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -548,7 +548,8 @@ async fn ready(
         ..Default::default()
     };
     let readiness = app::ready::ready(ctx, &options).await?;
-    print_readiness(&readiness, json, out)?;
+    let stamp = json.then(|| store.stamp(&args.pr));
+    print_readiness(&readiness, stamp.as_deref(), out)?;
     if readiness.ready {
         Ok(())
     } else {
@@ -820,10 +821,14 @@ impl std::error::Error for NotReady {}
 
 /// Prints whether a pull request is ready: its head, a line per required
 /// bot, per open thread and per check that did not pass, `CONFLICT` and
-/// `CLOSED` if they apply, then `READY` or `NOT_READY`.
-fn print_readiness(readiness: &Readiness, json: bool, out: &mut dyn Write) -> Result<()> {
-    if json {
-        writeln!(out, "{}", serde_json::to_string(readiness)?)?;
+/// `CLOSED` if they apply, then `READY` or `NOT_READY`. With the `stamp` of
+/// the pull request, it prints JSON instead, with the stamp in it: where to
+/// look whether what rlp keeps of the pull request changed.
+fn print_readiness(readiness: &Readiness, stamp: Option<&Path>, out: &mut dyn Write) -> Result<()> {
+    if let Some(stamp) = stamp {
+        let mut value = serde_json::to_value(readiness)?;
+        value["stamp"] = stamp.display().to_string().into();
+        writeln!(out, "{value}")?;
         return Ok(());
     }
     writeln!(out, "HEAD {}", one_line(&readiness.head))?;
