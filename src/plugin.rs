@@ -132,12 +132,18 @@ pub async fn execute(
         PluginCommand::Install { agent } => {
             let dir = write(env)?;
             setup(env, *agent, &dir, true).await?;
+            stamp(&dir)?;
             ("INSTALLED", vec![*agent])
         }
         PluginCommand::Update => {
             let agents = installed(env).await?;
             if agents.is_empty() {
-                return writeln!(out, "{HOW_TO_INSTALL}").map_err(Into::into);
+                return if json {
+                    let none = serde_json::json!({"action": "NONE", "message": HOW_TO_INSTALL});
+                    writeln!(out, "{none}").map_err(Into::into)
+                } else {
+                    writeln!(out, "{HOW_TO_INSTALL}").map_err(Into::into)
+                };
             }
             update(env, &agents).await?;
             ("UPDATED", agents)
@@ -170,7 +176,14 @@ async fn update(env: &Env, agents: &[Agent]) -> Result<()> {
     for &agent in agents {
         setup(env, agent, &dir, false).await?;
     }
-    Ok(())
+    stamp(&dir)
+}
+
+/// Marks the folder in `dir` as the plugin of this `rlp`, once the agents
+/// have it: before, a failed update would never be tried again.
+fn stamp(dir: &Path) -> Result<()> {
+    // `write` just wrote this folder.
+    Ok(fs::write(dir.join(MARKER), format!("{VERSION}\n"))?)
 }
 
 /// Updates the plugins once a newer `rlp` runs `cli`, except for `rlp
@@ -278,7 +291,10 @@ fn write(env: &Env) -> Result<PathBuf> {
         fs::create_dir_all(parent).with_context(|| format!("can't create {}", parent.display()))?;
         fs::write(&file, content).with_context(|| format!("can't write {}", file.display()))?;
     }
-    fs::write(new.join(MARKER), format!("{VERSION}\n"))?;
+    // The version of the agents stays until `stamp` tells they are updated.
+    if let Ok(old) = fs::read(dir.join(MARKER)) {
+        fs::write(new.join(MARKER), old)?;
+    }
     if dir.exists() {
         fs::remove_dir_all(&dir).with_context(|| format!("can't remove {}", dir.display()))?;
     }

@@ -85,6 +85,10 @@ async fn update_without_any_agent_says_how_to_install() {
     );
     let out = setup.run(&["plugin", "update"]).await.unwrap();
     assert!(out.starts_with("No agent has the plugin"), "{out}");
+    let out = setup.run(&["--json", "plugin", "update"]).await.unwrap();
+    let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(out["action"], "NONE");
+    assert!(out["message"].as_str().unwrap().starts_with("No agent"));
 }
 
 #[tokio::test]
@@ -383,6 +387,11 @@ async fn tells_when_it_could_not_update_the_plugin() {
             ..Fake::default()
         },
     );
+    assert_eq!(
+        plugin::heal(&env).await.unwrap(),
+        format!("can't update the plugin to {VERSION}: claude failed: it broke")
+    );
+    // The next run tries again.
     assert_eq!(
         plugin::heal(&env).await.unwrap(),
         format!("can't update the plugin to {VERSION}: claude failed: it broke")
