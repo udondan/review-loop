@@ -644,6 +644,8 @@ test('a readiness rlp can no longer read is not shown', async ($, on) => {
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await band.find({ type: 'Text', text: ' ✓ ready ' }))?.props).toMatchObject({ inverse: true, color: 'success' })
+  // A theme colour as background shows in the terminal but not in VS Code.
+  expect((await band.find({ type: 'Text', text: ' bots ' }))?.props).toMatchObject({ inverse: true })
   fail = true
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
   expect(await band.find({ type: 'Text', text: ' ✓ ready ' })).toBeUndefined()
