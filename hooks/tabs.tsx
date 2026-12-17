@@ -3,63 +3,90 @@ import type { EngineInterface } from 'claude-code'
 import type { Entry, Tab } from '../types'
 
 import { checkRows, findingRows, openCount } from './rows'
+import { dots, line } from './text'
 import type { Row } from './rows'
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 
-// The names of the tabs, with what each holds that keeps the pull request
-// from being ready.
+// The names of the tabs, each with what it holds counted by color: the
+// checks that failed, run and passed; the findings open, fixed and
+// rejected; the active bots by how they stand.
 function names(entry: Entry | undefined): Record<Tab, string> {
-  const failed = entry?.ready?.checks.filter(check => check.state === 'failure').length ?? 0
-  const open = openCount(entry)
+  const ready = entry?.ready
+  const rows = findingRows(entry?.report ?? null, ready?.open_threads)
+  const bots = line(entry).filter(part => part.slot?.startsWith('bot:') === true)
+  const tones = ['error', 'warning', 'success', 'subtle'] as const
+  const name = (label: string, counts: string) => (counts === '' ? label : `${label}  ${counts}`)
 
   return {
-    checks: failed > 0 ? `Checks (${failed} failed)` : 'Checks',
-    findings: open > 0 ? `Findings (${open} open)` : 'Findings',
-    bots: 'Bots',
+    checks: name(
+      'Checks',
+      dots([
+        ['error', ready?.checks.filter(check => check.state === 'failure').length ?? 0],
+        ['warning', ready?.checks.filter(check => check.state === 'pending').length ?? 0],
+        ['success', ready?.passed?.filter(check => check.skipped !== true).length ?? 0],
+      ]),
+    ),
+    findings: name(
+      'Findings',
+      dots([
+        ['error', openCount(entry)],
+        ['success', rows.filter(row => row.cells[1]?.text === 'fixed').length],
+        ['subtle', rows.filter(row => row.cells[1]?.text === 'rejected').length],
+      ]),
+    ),
+    bots: name('Bots', dots(tones.map(tone => [tone, bots.filter(part => (part.color ?? 'subtle') === tone).length]))),
   }
 }
 
-// A button per tab; the one shown stands out.
+// A button per tab: the one shown is the primary one, the others dim.
 export function drawTabs(el: Elements, entry: Entry | undefined, shown: Tab, choose: (tab: Tab) => unknown) {
-  const { Box, Text, Button } = el
+  const { Box, Button } = el
   const label = names(entry)
 
   return (
     <Box flexDirection="row" gap={1} marginTop={1}>
       {(['checks', 'findings', 'bots'] as const).map(tab => (
-        <Button key={`tab:${tab}`} plain label={tab} onPress={() => choose(tab)}>
-          {tab === shown ? (
-            <Text inverse bold>{` ${label[tab]} `}</Text>
-          ) : (
-            <Text dimColor>{` ${label[tab]} `}</Text>
-          )}
-        </Button>
+        <Button
+          key={`tab:${tab}`}
+          label={label[tab]}
+          variant={tab === shown ? 'primary' : 'secondary'}
+          dimColor={tab !== shown}
+          onPress={() => choose(tab)}
+        />
       ))}
     </Box>
   )
 }
 
-// Rows in columns; a row with a page links one cell to it.
+// Rows in columns, a Box per column: off the terminal the text is
+// proportional, and spaces would line nothing up. The first column holds
+// the signs, centered; a row with a page links one cell to it; the last
+// column takes the room that is left and cuts what does not fit, or VS Code
+// would wrap the whole column below the others.
 function drawTable(el: Elements, rows: Row[], at: string) {
   const { Box, Text, Link } = el
-  const width = (i: number) => Math.max(0, ...rows.map(r => r.cells[i]?.text.length ?? 0))
+  const count = Math.max(0, ...rows.map(row => row.cells.length))
 
   return (
-    <Box flexDirection="column" marginTop={1}>
-      {rows.map((row, n) => (
-        <Box key={`${at}:${n}`} flexDirection="row">
-          {row.cells.map((cell, i) => {
-            const last = i === row.cells.length - 1
-            // The padding stays outside the link.
-            const pad = last ? '' : ' '.repeat(Math.max(0, width(i) - cell.text.length))
+    <Box flexDirection="row" gap={2} marginTop={1}>
+      {[...Array(count).keys()].map(i => (
+        <Box
+          key={`${at}:col:${i}`}
+          flexDirection="column"
+          alignItems={i === 0 ? 'center' : undefined}
+          flexShrink={i === count - 1 ? 1 : 0}
+          flexGrow={i === count - 1 ? 1 : 0}
+          minWidth={i === count - 1 ? 0 : undefined}
+          overflow={i === count - 1 ? 'hidden' : undefined}
+        >
+          {rows.map((row, n) => {
+            const cell = row.cells[i]
             const linked = i === row.linked && row.url !== null
 
             return (
-              <Text key={`cell:${i}`} color={cell.color} wrap="truncate-end">
-                {i === 0 ? '' : '  '}
-                {linked ? <Link href={row.url ?? ''}>{cell.text}</Link> : cell.text}
-                {pad}
+              <Text key={`${at}:${n}`} color={cell?.color} wrap="truncate-end">
+                {linked ? <Link href={row.url ?? ''}>{cell?.text ?? ''}</Link> : (cell?.text ?? '') || ' '}
               </Text>
             )
           })}

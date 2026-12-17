@@ -591,13 +591,16 @@ each new finding and stop when it is ready. The instructions for that are in
 
 The plugin brings the skill, a line above the prompt for each open pull
 request the session works on, and a pane, "Review loop". A line shows
-badges: first what `rlp ready` says of the pull request (ready, or its failed
-and running checks, open threads, a conflict), then each active bot with its
-state for the head and its open findings, for example `codex: ✓ no findings`
-or `codex: ✗ 2 open`. A badge is green when done, yellow while waiting and
-red when something failed. With several lines, the badges stand in columns
-of one width: what keeps a pull request waiting by its place in the line, a
-bot by its name, so a bot a line lacks leaves a gap there. The session works on a pull request once a call of `rlp` names it;
+badges: the checks of the head, as counts of failed 🔴, running 🟡 and
+passed 🟢 ones; what keeps the pull request from a merge, by signs (💥 a
+conflict, ⏬ behind its base, 💬 open threads of people), or `✓ ready`; then
+each active bot with a sign for its state for the head and its open
+findings, for example `codex ✓`, `codex ✗ 2` or `claude ⏳`. A badge is
+green when done, yellow while waiting and red when something failed. The
+pane explains the signs below its tabs. With several lines, the badges stand
+in columns: the checks, the merge state, then a
+bot by its name, so a bot a line lacks leaves a gap there. The session works on a pull request once a call of `rlp` names it, also
+after a resume, such as a reload of VS Code;
 until one does, the line is the pull request of `gh pr view` in its folder. A
 merged or closed pull request leaves the band. In an interactive session, the
 band looks every 1.5 seconds at the time of each pull request's stamp file,
@@ -607,9 +610,10 @@ refresh with `rlp ready --max-age 120`, which takes what that command read
 and doesn't ask GitHub again. Without a change, they refresh after every
 call of `rlp` and once what they show is 130 seconds old.
 
-The button `[bots]` of a line, or `/review-bots`, opens the pane. With
-several pull requests, a button for each switches between them. The pane has
-three tabs. **Checks** lists every check of the head (failed, running,
+The button `↗` of a line, or `/review-bots`, opens the pane. With
+several pull requests, a button for each switches between them. Its heading
+spells out what keeps the pull request from a merge and links to it. The
+pane has three tabs, each with the counts of its rows by color. **Checks** lists every check of the head (failed, running,
 passed, skipped), a failed one linked to its run. **Findings** lists every
 finding with its bot and place: open, fixed with its commit, rejected with
 its reason or answered by a rule, and how often it came back. It reads them
@@ -617,8 +621,8 @@ with `rlp report <pr> --max-age 120`. **Bots** lists
 every bot with how it reviewed the pull request: whether it is on, its state,
 its review rounds and how each ended (clean, with findings, over quota,
 failed, declined), how many are pending, and how many findings it raised.
-It reads them with `rlp bots <pr>` only while it is open. A press on a bot
-switches it on or off with `rlp bots on` or `rlp bots off`, and a running
+It reads them with `rlp bots <pr>` only while it is open. Its buttons switch a bot
+on or off with `rlp bots on` or `rlp bots off`, and a running
 `rlp watch` without `--bot` follows at its next poll; one started with
 `--bot` keeps the bots it was given until it is started again. The press
 writes the local file of the checkout (`--local`), starting from the bots
@@ -629,7 +633,7 @@ For a pull request of another repository, it writes your configuration
 While `git` can't tell the remotes of the checkout, the press writes nothing
 and says so. Until you choose a tab, the pane opens the one that shows what
 keeps the pull request from being ready: Checks for a failed check, Findings
-for an open finding or thread, else Bots. Its last line names the versions
+for an open finding or thread, else Bots. Its last lines explain the signs and name the versions
 of the plugin and of `rlp`, in red when they differ. The plugin needs `rlp`
 with `report --max-age`, `gh` and `git` on the `PATH`.
 

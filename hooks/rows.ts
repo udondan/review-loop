@@ -10,7 +10,7 @@ export type Row = { cells: Part[]; url: string | null; linked: number }
 // what keeps the pull request from being ready comes first.
 function stand(check: Check): { mark: string; word: string; color: Part['color']; rank: number } {
   if (check.state === 'failure') return { mark: '✗', word: 'failed', color: 'error', rank: 0 }
-  if (check.state === 'pending') return { mark: '…', word: 'running', color: 'warning', rank: 1 }
+  if (check.state === 'pending') return { mark: '⏳', word: 'running', color: 'warning', rank: 1 }
   if (check.skipped === true) return { mark: '–', word: 'skipped', color: 'subtle', rank: 3 }
 
   return { mark: '✓', word: 'passed', color: 'success', rank: 2 }
@@ -23,9 +23,9 @@ export function checkRows(ready: Readiness): Row[] {
     .map(check => ({ check, ...stand(check) }))
     .sort((a, b) => a.rank - b.rank)
     .map(({ check, mark, word, color }) => ({
-      cells: [{ text: `${mark} ${check.name}`, color }, { text: word, color }],
+      cells: [{ text: mark, color }, { text: check.name, color }, { text: word, color }],
       url: check.state === 'failure' ? (check.url ?? null) : null,
-      linked: 1,
+      linked: 2,
     }))
 }
 
@@ -36,12 +36,15 @@ function place(finding: Open | Recorded | Thread): string {
   return finding.line == null ? finding.path : `${finding.path}:${finding.line}`
 }
 
-// What happened to a recorded finding.
-function handled(entry: Recorded): Part {
-  if (entry.kind === 'fixed') return { text: `fixed ${(entry.fixed_sha ?? '').slice(0, 7)}`.trim(), color: 'success' }
-  if (entry.rule !== undefined) return { text: `rule ${entry.rule}`, color: 'subtle' }
+// What happened to a recorded finding: its sign, its word and the commit,
+// rule or reason.
+function handled(entry: Recorded): Part[] {
+  if (entry.kind === 'fixed') {
+    return [{ text: '✓', color: 'success' }, { text: 'fixed', color: 'success' }, { text: (entry.fixed_sha ?? '').slice(0, 7), color: 'subtle' }]
+  }
+  const note = entry.rule === undefined ? (entry.reason ?? '') : `rule ${entry.rule}`
 
-  return { text: `rejected: ${entry.reason ?? ''}`, color: 'subtle' }
+  return [{ text: '–', color: 'subtle' }, { text: 'rejected', color: 'subtle' }, { text: note, color: 'subtle' }]
 }
 
 // The findings of the pull request: the open ones first, then the review
@@ -62,10 +65,10 @@ export function findingRows(report: Report | null, threads: Thread[] = []): Row[
     .filter(entry => entry.same_as == null || !ids.has(entry.same_as))
     .map(entry => {
       const times = repeats.get(entry.id) ?? 0
-      const state = handled(entry)
-      const text = times > 0 ? `${state.text} · came back ${times}×` : state.text
+      const [mark, word, note] = handled(entry) as [Part, Part, Part]
+      const text = [note.text, times > 0 ? `came back ${times}×` : ''].filter(t => t !== '').join(' · ')
 
-      return { cells: [{ text: entry.bot ?? '?' }, { text: place(entry) }, { ...state, text }], url: entry.url, linked: 1 }
+      return { cells: [mark, word, { text: entry.bot ?? '?' }, { text: place(entry) }, { ...note, text }], url: entry.url, linked: 3 }
     })
 
   return [...openRows(report, threads), ...recorded]
@@ -78,9 +81,9 @@ function openRows(report: Report | null, threads: Thread[]): Row[] {
   const known = new Set(found.flatMap(finding => [finding.id, finding.url]))
   const others = threads.filter(thread => !known.has(String(thread.id)) && !known.has(thread.url ?? ''))
   const row = (who: string, finding: Open | Thread, url: string | null) => ({
-    cells: [{ text: who }, { text: place(finding) }, { text: 'open', color: 'error' as const }],
+    cells: [{ text: '●', color: 'error' as const }, { text: 'open', color: 'error' as const }, { text: who }, { text: place(finding) }],
     url,
-    linked: 1,
+    linked: 3,
   })
 
   return [
