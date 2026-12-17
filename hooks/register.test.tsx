@@ -369,7 +369,7 @@ test('a bot of another repository is switched in the user configuration', async 
   await ui.unmount()
 })
 
-test('a bot on by itself of another repository is turned off by naming the others', async ($, on) => {
+test('a bot on by itself is turned off by naming the others', async ($, on) => {
   const runs: string[][] = []
   const auto = (name: string) => (bot: (typeof LIST.bots)[number]) => (bot.bot === name ? { ...bot, active: 'auto' } : bot)
   engine(on, runs, 0, { list: { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(auto('codex')).map(auto('graphite')) } })
@@ -377,6 +377,11 @@ test('a bot on by itself of another repository is turned off by naming the other
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // The checkout's own repository too: without a list, rlp starts from the
+  // required bots there as well.
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'on', '--local', 'graphite'])
+  await settle()
   await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
   await settle()
   await ui.press({ key: 'codex' })
