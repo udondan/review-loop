@@ -3,10 +3,12 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Bot, BotList, View } from '../types'
 
+import { KEPT, kept, restored, union } from './kept'
 import { toolPr } from './pr'
 import { MAX_AGE_S, checkoutPr, checkoutRepos, failure, readBots, readPr, readVersion, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
+import { switchArgs } from './switch'
 import { EMPTY, flipped, merged, paneShows, shown } from './view'
 
 const PANE = 'review-bots'
@@ -36,6 +38,14 @@ const view = atom(
   } as View,
   { shape: 'view-9' },
 )
+
+// Keeps the named pull requests of the session for a resume, when they
+// changed.
+async function keep($: EngineInterface): Promise<void> {
+  const { named } = await read($, view)
+  const next = kept(await $.store.get(KEPT), await $.session.id(), named, await $.clock.now())
+  if (next !== null) await $.store.set(KEPT, next)
+}
 
 // Each refresh has a number. One saves what it read unless a later one
 // already did, so a slow one can't bring back an older state, and a new one
@@ -76,6 +86,7 @@ async function refresh($: EngineInterface): Promise<void> {
   if (mine < saved) return
   saved = mine
   await update($, view, old => ({ ...merged(old, results, checkout, plain), repos, cli: cli ?? old.cli }))
+  await keep($)
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
@@ -113,14 +124,15 @@ async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void
   // One switch at a time; the pressed bot says so until it is done.
   if (v.busy !== null) return
   await update($, view, old => ({ ...old, busy: bot.bot }))
-  const verb = bot.active === 'on' ? 'off' : 'on'
+  // A bot on by itself (auto) is active too: a press turns it off.
+  const verb = bot.active === 'off' ? 'on' : 'off'
   const scope = await switchScope($, paneShows(v), list.source)
   if (scope === null) {
     const failed = "can't tell the repositories of the checkout: git remote failed"
     await update($, view, old => ({ ...old, failed, busy: null }))
     return
   }
-  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`, { pr: paneShows(v), bot: bot.bot, verb })
+  await write($, switchArgs(bot, list, verb, scope), `${bot.bot} ${verb}`, { pr: paneShows(v), bot: bot.bot, verb })
 }
 
 async function reset($: EngineInterface): Promise<void> {
@@ -175,6 +187,9 @@ export const register: Register = on => {
       name: COMMAND,
       description: 'Show the checks, findings and review bots of a pull request, and switch the bots on or off',
     })
+    // The pull requests named before a resume come back.
+    const named = restored(await $.store.get(KEPT), await $.session.id())
+    await update($, view, old => ({ ...old, named: union(old.named, named) }))
     $.clock.every(TICK_MS, () => tick($))
     void look($)
 
@@ -206,6 +221,7 @@ export const register: Register = on => {
         named: old.named.includes(pr) ? old.named : [...old.named, pr],
         selected: pr,
       }))
+      await keep($)
       void look($)
     }
     const ran = await next(e)
@@ -222,7 +238,7 @@ export const register: Register = on => {
     const v = await read($, view)
     const prs = shown(v)
     if (prs.length === 0) return next(e)
-    return drawBand($.ui.resolve(e), v, pr => togglePane($, pr))
+    return drawBand($.ui.resolve(e), v, pr => togglePane($, pr), e.surface)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -232,6 +248,6 @@ export const register: Register = on => {
       reset: () => reset($),
       fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
       tab: tab => update($, view, old => ({ ...old, tab })),
-    })
+    }, e.surface)
   })
 }

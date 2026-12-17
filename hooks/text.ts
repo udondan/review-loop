@@ -9,6 +9,8 @@ export type Part = {
   /** What the part stands for, the same in every line of the band, so the
    * band can put the parts of its lines in columns. */
   slot?: string
+  /** What its signs mean, shown under it on hover. */
+  legend?: string[]
 }
 
 type Tone = Part['color']
@@ -23,22 +25,22 @@ const TONE: Record<string, Tone> = {
   unknown: 'subtle',
 }
 
+// A bot's state for the head as the band shows it, in a sign.
 const MARK: Record<string, string> = {
-  waiting: '…',
-  reviewing: '⟳',
+  waiting: '⏳',
+  reviewing: '👀',
   unknown: '?',
   clean: '✓',
-  findings: '✗',
   quota: '⏸',
-  error: '!',
-  declined: '–',
+  error: '❗',
+  declined: '🚫',
 }
 
 // How a bot stands for the head: green when it is done without open
 // findings, yellow while it works, red when it has open findings or can't
 // review.
 function tone(state: string, open: number): Tone {
-  if (state === 'findings') return open > 0 ? 'error' : 'success'
+  if (state === 'findings' || state === 'clean') return open > 0 ? 'error' : 'success'
 
   return TONE[state]
 }
@@ -55,23 +57,22 @@ const SAY: Record<string, string> = {
   declined: 'declined',
 }
 
-// A bot's state for the head, in words: with its open findings, or how far
-// a clean streak has come.
-function say(bot: ReadyBot, open: number): string {
-  // A clean streak waits for more reviews of the head than the bot has.
-  const passes = bot.passes ?? 0
-  const more = !bot.ready && (bot.needed ?? 0) > passes && passes > 0
-  const streak = more ? `, ${passes} of ${bot.needed} reviews` : ''
-  if (bot.state === 'findings') return open > 0 ? `${open} open` : `findings resolved${streak}`
-  const text = SAY[bot.state] ?? bot.state
+// A bot's state for the head in a sign: findings are a cross while one is
+// open, else a check.
+function sign(state: string, open: number): string {
+  if (state === 'findings' || state === 'clean') return open > 0 ? '✗' : '✓'
 
-  return `${text}${streak}${open > 0 ? `, ${open} open` : ''}`
+  return MARK[state] ?? state
 }
 
-// A bot in the band: its name, then its state for the head.
+// A bot in the band: its name, then its state for the head in a sign, with
+// its open findings, or how far a clean streak has come.
 export function brief(bot: ReadyBot, open: number): Part {
-  const mark = MARK[bot.state]
-  const text = `${bot.bot}: ${mark === undefined ? '' : `${mark} `}${say(bot, open)}`
+  const passes = bot.passes ?? 0
+  const more = !bot.ready && (bot.needed ?? 0) > passes && passes > 0
+  const streak = more ? ` ${passes}/${bot.needed}` : ''
+  const count = open > 0 ? ` ${open}` : ''
+  const text = `${bot.bot} ${sign(bot.state, open)}${count}${streak}`
   if (bot.waived) return { text: `${text} (waived)`, color: 'subtle' }
 
   return { text, color: tone(bot.state, open) }
@@ -81,57 +82,71 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-// What keeps a pull request from being ready, as far as it is not its bots:
-// checks, open threads, a conflict, a base it lags behind.
-export function status(ready: Readiness): Part[] {
-  if (ready.ready) return [{ text: '✓ ready', color: 'success' }]
+// A colored circle for each tone: a native button draws its label in one
+// color, an emoji keeps its own.
+const DOT: Record<NonNullable<Tone>, string> = { error: '🔴', warning: '🟡', success: '🟢', subtle: '⚪' }
+
+/** Counts by their color, each after its circle; a count of 0 is left out. */
+export function dots(counts: [NonNullable<Tone>, number][]): string {
+  return counts
+    .filter(([, n]) => n > 0)
+    .map(([color, n]) => `${DOT[color]} ${n}`)
+    .join('  ')
+}
+
+// The checks of the head in one badge: how many failed, run and passed, red
+// while one failed, yellow while one runs. None without a check.
+function checks(ready: Readiness): Part[] {
   const failed = ready.checks.filter(c => c.state === 'failure').length
   const running = ready.checks.filter(c => c.state === 'pending').length
+  const passed = (ready.passed ?? []).filter(c => c.skipped !== true).length
+  if (failed + running + passed === 0) return []
+  const color = failed > 0 ? 'error' : running > 0 ? 'warning' : 'success'
+  const text = `checks ${dots([['error', failed], ['warning', running], ['success', passed]])}`
+
+  return [{ text, color, legend: ['🔴 failed', '🟡 running', '🟢 passed'] }]
+}
+
+// The open review threads no active bot answers for, such as those of
+// people: the badge of a bot counts its own.
+function people(ready: Readiness): number {
+  return ready.open_threads.filter(thread => !ready.bots.some(bot => bot.bot === thread.bot)).length
+}
+
+/**
+ * Whether the pull request can be merged, as far as it is not its checks or
+ * its bots: ready, or a conflict, a base it lags behind and the open threads
+ * of people. Long, a badge for each in words; else one badge of signs, which
+ * a hover explains.
+ */
+export function merge(ready: Readiness, long = false): Part[] {
+  if (ready.ready) return [{ text: '✓ ready', color: 'success' }]
+  const threads = people(ready)
   const parts: Part[] = []
-  if (failed > 0) parts.push({ text: `✗ ${plural(failed, 'check')} failed`, color: 'error' })
-  if (running > 0) parts.push({ text: `… ${plural(running, 'check')} running`, color: 'warning' })
-  if (ready.open_threads.length > 0) {
-    parts.push({ text: plural(ready.open_threads.length, 'open thread'), color: 'error' })
-  }
-  if (ready.conflict) parts.push({ text: 'conflict', color: 'error' })
-  if (ready.behind) parts.push({ text: 'behind its base', color: 'warning' })
+  if (ready.conflict) parts.push({ text: '💥 conflict with its base', color: 'error' })
+  if (ready.behind) parts.push({ text: '⏬ behind its base', color: 'warning' })
+  if (threads > 0) parts.push({ text: `💬 ${plural(threads, 'open thread')}`, color: 'error' })
+  if (long || parts.length === 0) return parts
+  const signs = [ready.conflict ? '💥' : '', ready.behind ? '⏬' : '', threads > 0 ? `💬 ${threads}` : '']
+  const color = ready.conflict || threads > 0 ? 'error' : 'warning'
 
-  return parts
+  return [{ text: signs.filter(sign => sign !== '').join(' '), color, legend: parts.map(part => part.text) }]
 }
 
-// The states in which a bot will not review the head without help, in
-// words for the band.
-const STUCK: Record<string, string> = {
-  declined: 'declined',
-  quota: 'over quota',
-  error: 'failed',
-}
-
-// What the bots keep a pull request waiting for, when nothing else does: a
-// badge for each bot that will not review the head, else that it waits for
-// the reviews still to come.
-function blocking(ready: Readiness): Part[] {
-  const stuck = ready.bots
-    .filter(bot => !bot.ready && !bot.waived && STUCK[bot.state] !== undefined)
-    .map(bot => ({ text: `${bot.bot} ${STUCK[bot.state]}`, color: 'error' as const }))
-
-  return stuck.length > 0 ? stuck : [{ text: '… waiting for reviews', color: 'warning' }]
-}
-
-// The line of a pull request in the band, after its name: a badge for
-// whether it can be merged or each thing that keeps it from that, then a
-// badge for each active bot with how it reviewed the head.
+// The line of a pull request in the band, after its name: a badge of its
+// checks, one of whether it can be merged, then one for each active bot
+// with how it reviewed the head. Each stands in its slot, so a badge a line
+// lacks leaves a gap and the others stay in their columns.
 export function line(entry: Entry | undefined): Part[] {
-  if (entry === undefined || (entry.ready === null && entry.error === null)) return [{ text: '…' }]
-  if (entry.ready === null) return [{ text: entry.error ?? '', color: 'error' }]
+  if (entry === undefined || (entry.ready === null && entry.error === null)) return [{ text: '…', slot: 'status:0' }]
+  if (entry.ready === null) return [{ text: entry.error ?? '', color: 'error', slot: 'status:0' }]
   const { ready } = entry
   const open = (bot: string) => ready.open_threads.filter(thread => thread.bot === bot).length
-  const merge = status(ready)
-  // The badges of what keeps it waiting stand by their place, the bots by
-  // their names.
-  const waits = (merge.length > 0 ? merge : blocking(ready)).map((part, i) => ({ ...part, slot: `status:${i}` }))
-  const bots = ready.bots.map(bot => ({ ...brief(bot, open(bot.bot)), slot: `bot:${bot.bot}` }))
-  const parts = [...waits, ...(bots.length > 0 ? bots : [{ text: 'no active bot', color: 'subtle' as const, slot: 'bot:' }])]
+  const parts = [
+    ...checks(ready).map(part => ({ ...part, slot: 'status:0' })),
+    ...merge(ready).map(part => ({ ...part, slot: 'status:1' })),
+    ...ready.bots.map(bot => ({ ...brief(bot, open(bot.bot)), slot: `bot:${bot.bot}` })),
+  ]
 
   return parts.map(part => ({ ...part, chip: true }))
 }
@@ -157,18 +172,18 @@ function last(state: string, open: number): string {
 // The ends of a bot's review rounds.
 const ROUND = ['clean', 'findings', 'quota', 'error', 'declined'] as const
 
-// A bot in the pane: whether it is on, its state and, while it is on, its
-// reviews of the pull request and the findings it raised; `busy` while a
-// press switches it.
+// A bot in the pane: its name, the sign and word of its state, and, while
+// it is on, its reviews of the pull request and the findings it raised;
+// `busy` while a press switches it. Each part is a column of the tab.
 export function row(bot: Bot, busy = false): Part[] {
-  if (busy) return [{ text: `◌ ${bot.bot}` }, { text: 'switching…', color: 'subtle' }]
-  const mark = bot.active === 'on' ? '●' : bot.active === 'off' ? '○' : '◌'
   const off = bot.active === 'off'
-  const parts: Part[] = [{ text: `${mark} ${bot.bot}`, color: off ? 'subtle' : undefined }]
+  const name: Part = { text: bot.bot, color: off ? 'subtle' : undefined }
+  if (busy) return [name, { text: '◌', color: 'subtle' }, { text: 'switching…', color: 'subtle' }]
   const review = bot.review
-  if (review === undefined) return parts
-  const color = off ? 'subtle' : tone(review.state, review.findings.open)
-  parts.push({ text: last(review.state, review.findings.open), color })
+  if (review === undefined) return [name]
+  const open = review.findings.open
+  const color = off ? 'subtle' : tone(review.state, open)
+  const parts: Part[] = [name, { text: sign(review.state, open), color }, { text: last(review.state, open), color }]
   if (off) return parts
   const { rounds, findings } = review
   const total = ROUND.reduce((sum, key) => sum + rounds[key], 0)
@@ -179,4 +194,3 @@ export function row(bot: Bot, busy = false): Part[] {
 
   return parts
 }
-

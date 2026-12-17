@@ -4,7 +4,7 @@ import { columns } from './draw'
 import { failure } from './read'
 import { checkRows, findingRows, versions } from './rows'
 import { VERSION } from './version'
-import { brief, line, prTone, row, status } from './text'
+import { brief, line, merge, prTone, row } from './text'
 import { flipped } from './view'
 
 declare function setTimeout(run: () => void, ms: number): unknown
@@ -119,9 +119,18 @@ function engine(
     hold = (_: readonly string[]): Promise<void> | null => null,
     surfaces = ['terminal'] as string[],
     stats = new Map<string, number>(),
+    store = new Map<string, unknown>(),
+    session = 's1',
   } = {},
 ) {
   on('session.surfaces', () => ({ value: [...surfaces] }))
+  on('session.id', () => ({ value: session }))
+  on('store.get', (_: unknown, e: { key: string }) => ({ value: store.get(e.key) }))
+  on('store.set', (_: unknown, e: { key: string; value: unknown }) => {
+    store.set(e.key, e.value)
+
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'review-bots' } }))
   on('ui.open', (_: unknown, e: { id: string }) => {
     opened.push(e.id)
@@ -209,24 +218,29 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     const ui = await $.ui.mount({ ...PANE, surface })
     // A pull request of a remote of the checkout is named by its number alone.
-    expect((await ui.find({ type: 'Text', text: /#42/ }))?.text).toBe('#42')
+    expect((await ui.find({ type: 'Link', text: /#42/ }))?.text).toMatch(/#42 ↗$/)
     // A choice for the checkout alone says so, by the button that undoes it.
     expect((await ui.find({ type: 'Text', text: /checkout/ }))?.text).toBe('(this checkout only)')
-    expect((await ui.find({ type: 'Button', key: 'reset' }))?.text).toBe(' ↺ reset ')
+    expect((await ui.find({ type: 'Button', key: 'reset' }))?.props).toMatchObject({ label: '↺ reset' })
     expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
-    expect((await ui.find({ type: 'Button', key: 'codex' }))?.text).toBe(
-      '● codex  reviewing  4 reviews · 1 pending · 3 findings, 1 open',
-    )
+    // A bot in columns: its name, the sign and word of its state, its
+    // reviews and the button that switches it.
+    expect((await ui.find({ type: 'Button', key: 'codex' }))?.props).toMatchObject({ label: 'turn off' })
+    expect(await ui.find({ type: 'Text', text: '👀' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'reviewing' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '4 reviews · 1 pending · 3 findings, 1 open' })).toBeDefined()
     // Off: a bot that reviewed shows its state, in the columns of its part;
     // the others share a line.
     expect(await ui.find({ type: 'Text', text: 'ACTIVE' })).toBeDefined()
     // The bots that are off show once unfolded.
-    expect((await ui.find({ type: 'Button', key: 'fold' }))?.text).toBe('▸ OFF (2)')
+    expect((await ui.find({ type: 'Button', key: 'fold' }))?.props).toMatchObject({ label: '▸ off (2)' })
     expect(await ui.find({ type: 'Button', key: 'sourcery' })).toBeUndefined()
     await ui.press({ key: 'fold' })
-    expect((await ui.find({ type: 'Button', key: 'fold' }))?.text).toBe('▾ OFF (2)')
-    expect((await ui.find({ type: 'Button', key: 'graphite' }))?.text).toBe('○ graphite  resolved')
-    expect((await ui.find({ type: 'Button', key: 'sourcery' }))?.text).toBe('○ sourcery')
+    expect((await ui.find({ type: 'Button', key: 'fold' }))?.props).toMatchObject({ label: '▾ off (2)' })
+    expect((await ui.find({ type: 'Button', key: 'graphite' }))?.props).toMatchObject({ label: 'turn on' })
+    expect((await ui.find({ type: 'Text', text: 'graphite' }))?.props).toMatchObject({ color: 'subtle' })
+    expect(await ui.find({ type: 'Text', text: 'resolved' })).toBeDefined()
+    expect((await ui.find({ type: 'Button', key: 'sourcery' }))?.props).toMatchObject({ label: '+ sourcery' })
     await ui.unmount()
   })
 }
@@ -248,6 +262,18 @@ test('a press switches the bot', async ($, on) => {
   await ui.unmount()
 })
 
+test('a press turns off a bot that is on by itself', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { list: { ...LIST, bots: LIST.bots.map(bot => (bot.bot === 'codex' ? { ...bot, active: 'auto' } : bot)) } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Button', key: 'codex' }))?.props).toMatchObject({ label: 'turn off' })
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  await ui.unmount()
+})
+
 test('without a call of rlp, the pull request of the checkout counts', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs)
@@ -255,7 +281,7 @@ test('without a call of rlp, the pull request of the checkout counts', async ($,
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /#7$/ }))?.text).toBe('#7')
+  expect((await ui.find({ type: 'Link', text: /#7/ }))?.text).toMatch(/#7 ↗$/)
   await ui.unmount()
 })
 
@@ -291,6 +317,9 @@ test('an error of rlp is shown', async ($, on) => {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   mock.clock(on)
   on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('session.id', () => ({ value: 's1' }))
+  on('store.get', () => ({ value: undefined }))
+  on('store.set', () => ({ value: undefined }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.panes', () => ({
     value: [{ id: 'review-bots', title: '', isShown: true, isFocused: false, isPlaced: true }],
@@ -332,6 +361,43 @@ test('a bot of another repository is switched in the user configuration', async 
   expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
   await settle()
 
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await settle()
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--global', 'codex'])
+  await settle()
+  await ui.unmount()
+})
+
+test('a bot on by itself is turned off by naming the others', async ($, on) => {
+  const runs: string[][] = []
+  const auto = (name: string) => (bot: (typeof LIST.bots)[number]) => (bot.bot === name ? { ...bot, active: 'auto' } : bot)
+  engine(on, runs, 0, { list: { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(auto('codex')).map(auto('graphite')) } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // The checkout's own repository too: without a list, rlp starts from the
+  // required bots there as well.
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'on', '--local', 'graphite'])
+  await settle()
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await settle()
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'on', '--global', 'graphite'])
+  await settle()
+  await ui.unmount()
+})
+
+test('the only bot on by itself of another repository is turned off by name', async ($, on) => {
+  const runs: string[][] = []
+  const list = { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(bot => (bot.bot === 'codex' ? { ...bot, active: 'auto' } : bot)) }
+  engine(on, runs, 0, { list })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
   await settle()
   await ui.press({ key: 'codex' })
@@ -413,7 +479,7 @@ test('the pull request is the one the last call of rlp names', async ($, on) => 
     tool: 'Bash',
     command: 'rlp reject owner/repo#42 1 --reason "fixed in https://github.com/owner/repo/pull/9"',
   })
-  expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('#42')
+  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#42 ↗$/)
   await $.tool.call({
     tool: 'Bash',
     command: 'rlp status a/b#1 && ~/.cargo/bin/rlp ready https://github.com/c/d/pull/2; echo a/b#3',
@@ -443,7 +509,7 @@ test('without a call of rlp, the pull request follows the checkout', async ($, o
   await $.command.run({ command: 'review-bots', args: '' } as never)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('#8')
+  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#8 ↗$/)
   await ui.unmount()
 })
 
@@ -501,7 +567,7 @@ test('a running rlp call already shows its pull request', async ($, on) => {
   await new Promise<void>(resolve => setTimeout(resolve, 20))
   expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#9', '--max-age', '120'])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /#9/ }))?.text).toBe('#9')
+  expect((await ui.find({ type: 'Link', text: /#9/ }))?.text).toMatch(/#9 ↗$/)
   done()
   await call
   await ui.unmount()
@@ -538,17 +604,22 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   expect((await band.find({ type: 'Link', text: 'other/repo#5' }))?.props).toMatchObject({
     href: 'https://github.com/other/repo/pull/5',
   })
-  expect((await band.find({ type: 'Text', text: /codex/ }))?.text).toBe(' codex: ⟳ reviewing, 1 open ')
-  expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe(' … 1 check running ')
+  expect((await band.find({ type: 'Text', text: /codex/ }))?.text).toBe('codex 👀 1')
+  expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe('checks 🟡 1')
+  expect((await band.find({ type: 'Text', text: /💬/ }))?.text).toBe('💬 1')
+  expect((await band.find({ type: 'Button', key: 'open:owner/repo#42' }))?.props).toMatchObject({ label: '↗' })
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual(['review-bots'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  // The buttons name the pull requests as the band does; the heading below
-  // them does not repeat the name.
+  // The buttons name the pull requests as the band does; the one shown is
+  // primary, and the heading links to it.
   const button = async (pr: string) => (await pane.find({ type: 'Button', key: `pr:${pr}` }))?.props
-  expect(await button('owner/repo#42')).toMatchObject({ label: '#42', dimColor: false })
-  expect(await button('other/repo#5')).toMatchObject({ label: 'other/repo#5', dimColor: true })
-  expect(await pane.find({ type: 'Text', text: /#\d+$/ })).toBeUndefined()
+  expect(await button('owner/repo#42')).toMatchObject({ label: '#42', dimColor: false, variant: 'primary' })
+  expect(await button('other/repo#5')).toMatchObject({ label: 'other/repo#5', dimColor: true, variant: 'secondary' })
+  expect((await pane.find({ type: 'Link', text: /↗/ }))?.props).toMatchObject({ href: 'https://github.com/owner/repo/pull/42' })
+  // The heading spells out what the band says by its signs.
+  expect(await pane.find({ type: 'Text', text: '💬 1 open thread' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /🔴 failed, open/ })).toBeDefined()
   await pane.press({ key: 'pr:other/repo#5' })
   expect(await button('other/repo#5')).toMatchObject({ dimColor: false })
   await pane.unmount()
@@ -589,15 +660,17 @@ test('the band puts the badges of its lines in columns, a bot a line lacks as a 
   await settle()
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  // The badges in a column are as wide as the widest, so the next one starts
-  // at the same place in every line: what keeps a pull request waiting by
-  // its place, a bot by its name.
-  expect((await band.find({ type: 'Text', text: /reviewing/ }))?.text).toBe(' codex: ⟳ reviewing, 1 open ')
-  expect((await band.find({ type: 'Text', text: /no findings/ }))?.text).toBe(' codex: ✓ no findings       ')
-  expect((await band.find({ type: 'Text', text: /behind/ }))?.text).toBe(' behind its base   ')
-  // A bot a line lacks leaves a gap as wide as its badge in the others.
-  expect((await band.find({ type: 'Text', text: /claude/ }))?.text).toBe(' claude: … waiting ')
-  expect((await band.find({ type: 'Text', text: /^ +$/ }))?.text).toBe(' '.repeat(19))
+  // A badge of one kind stands in one column in every line: the checks,
+  // the merge state, then a bot by its name.
+  expect((await band.find({ type: 'Text', text: /👀/ }))?.text).toBe('codex 👀 1')
+  expect((await band.find({ type: 'Text', text: /codex ✓/ }))?.text).toBe('codex ✓')
+  expect((await band.find({ type: 'Box', key: 'slot:bot:codex' }))?.text).toBe('codex 👀 1codex ✓')
+  expect((await band.find({ type: 'Box', key: 'slot:status:1' }))?.text).toMatch(/^💬 1.*⏬/)
+  // A bot a line lacks leaves a gap.
+  expect((await band.find({ type: 'Box', key: 'slot:bot:claude' }))?.text).toBe(' claude ⏳')
+  // What the signs mean shows under a badge on hover.
+  const tip = await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#42' })
+  expect((tip?.children[1] as { props?: object } | undefined)?.props).toMatchObject({ position: 'absolute', display: 'none' })
   await band.unmount()
 })
 
@@ -650,7 +723,7 @@ test('the band says when the bots of a pull request can not be read', async ($, 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await band.find({ type: 'Text', text: 'x/y#9' })).toBeDefined()
   expect(await band.find({ type: 'Text', text: 'rlp: no access' })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: 'no active bot' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: 'checks 🟡 1' })).toBeDefined()
   await band.unmount()
 })
 
@@ -670,72 +743,88 @@ test('when every pull request is closed, the pane still lists the bots', async (
 
 test('the state of a pull request and its bots has a color', async () => {
   const ready = { ...READY, bots: [], open_threads: [], checks: [] }
-  expect(status({ ...ready, ready: true })).toEqual([{ text: '✓ ready', color: 'success' }])
-  expect(
-    status({
-      ...ready,
-      checks: [
-        { name: 'a', state: 'failure' },
-        { name: 'b', state: 'failure' },
-        { name: 'c', state: 'pending' },
-      ],
-      open_threads: [{}],
-      conflict: true,
-      behind: true,
-    }),
-  ).toEqual([
-    { text: '✗ 2 checks failed', color: 'error' },
-    { text: '… 1 check running', color: 'warning' },
-    { text: '1 open thread', color: 'error' },
-    { text: 'conflict', color: 'error' },
-    { text: 'behind its base', color: 'warning' },
+  const entry = { list: null, listError: null, error: null, report: null, reportError: null }
+  expect(merge({ ...ready, ready: true })).toEqual([{ text: '✓ ready', color: 'success' }])
+  expect(merge(ready)).toEqual([])
+  const blocked: any = {
+    ...ready,
+    checks: [
+      { name: 'a', state: 'failure' },
+      { name: 'b', state: 'failure' },
+      { name: 'c', state: 'pending' },
+    ],
+    passed: [{ name: 'd', state: 'success' }, { name: 'e', state: 'success', skipped: true }],
+    open_threads: [{}],
+    conflict: true,
+    behind: true,
+  }
+  // The band says it by signs, the pane in words.
+  expect(merge(blocked).map(part => [part.text, part.color])).toEqual([['💥 ⏬ 💬 1', 'error']])
+  expect(merge(blocked, true).map(part => [part.text, part.color])).toEqual([
+    ['💥 conflict with its base', 'error'],
+    ['⏬ behind its base', 'warning'],
+    ['💬 1 open thread', 'error'],
   ])
+  expect(merge({ ...ready, behind: true })[0]?.color).toBe('warning')
+  // A thread of a bot is a finding, not one of a person.
+  expect(merge({ ...ready, open_threads: [{ bot: 'codex' }], bots: [{ bot: 'codex', ready: false, waived: false, state: 'findings' }] } as never)).toEqual([])
+  const parts = line({ ...entry, ready: blocked } as never)
+  expect(parts[0]).toMatchObject({ text: 'checks 🔴 2  🟡 1  🟢 1', color: 'error', slot: 'status:0' })
+  expect(line({ ...entry, ready: { ...ready, checks: [{ name: 'c', state: 'pending' }] } } as never)[0]?.color).toBe('warning')
+  expect(line({ ...entry, ready: { ...ready, passed: [{ name: 'd', state: 'success' }] } } as never)[0]?.color).toBe('success')
+  expect(line({ ...entry, ready: null })).toEqual([{ text: '…', slot: 'status:0' }])
   const bot = (state: string, waived = false) => ({ bot: 'codex', ready: false, waived, state })
-  expect(brief(bot('clean'), 0)).toEqual({ text: 'codex: ✓ no findings', color: 'success' })
-  expect(brief(bot('findings'), 2)).toEqual({ text: 'codex: ✗ 2 open', color: 'error' })
-  expect(brief(bot('findings'), 0)).toEqual({ text: 'codex: ✗ findings resolved', color: 'success' })
-  expect(brief(bot('quota'), 0).color).toBe('error')
-  expect(brief(bot('waiting', true), 0)).toEqual({ text: 'codex: … waiting (waived)', color: 'subtle' })
-  expect(brief({ ...bot('new'), bot: 'qodo' }, 0)).toEqual({ text: 'qodo: new', color: undefined })
-  expect(brief({ ...bot('clean'), passes: 1, needed: 2 }, 0).text).toBe('codex: ✓ no findings, 1 of 2 reviews')
-  expect(brief({ ...bot('findings'), passes: 1, needed: 2 }, 0).text).toBe('codex: ✗ findings resolved, 1 of 2 reviews')
-  expect(brief({ ...bot('clean'), ready: true, passes: 2, needed: 2 }, 0).text).toBe('codex: ✓ no findings')
+  expect(brief(bot('clean'), 0)).toEqual({ text: 'codex ✓', color: 'success' })
+  expect(brief(bot('findings'), 2)).toEqual({ text: 'codex ✗ 2', color: 'error' })
+  expect(brief(bot('findings'), 0)).toEqual({ text: 'codex ✓', color: 'success' })
+  expect(brief(bot('quota'), 0)).toEqual({ text: 'codex ⏸', color: 'error' })
+  expect(brief(bot('declined'), 0).text).toBe('codex 🚫')
+  expect(brief(bot('waiting', true), 0)).toEqual({ text: 'codex ⏳ (waived)', color: 'subtle' })
+  expect(brief({ ...bot('new'), bot: 'qodo' }, 0)).toEqual({ text: 'qodo new', color: undefined })
+  expect(brief({ ...bot('clean'), passes: 1, needed: 2 }, 0).text).toBe('codex ✓ 1/2')
+  expect(brief({ ...bot('clean'), ready: true, passes: 2, needed: 2 }, 0).text).toBe('codex ✓')
   // The pane names the last review of the head: clean, the findings still
   // open, or resolved; the counts after it are of the whole pull request.
   const rounds = { clean: 0, findings: 1, quota: 0, error: 0, declined: 0, pending: 0 }
-  const said = (state: string, open: number) =>
+  const said = (state: string, open: number, active = 'on') =>
     row({
       bot: 'codex',
-      active: 'on',
+      active,
       can_request: true,
       review: { state, rounds, findings: { total: 2, open } },
-    } as never)[1]
-  expect(said('clean', 0)).toEqual({ text: 'clean', color: 'success' })
-  expect(said('findings', 2)).toEqual({ text: '2 open', color: 'error' })
-  expect(said('findings', 0)).toEqual({ text: 'resolved', color: 'success' })
-  expect(said('quota', 0)?.text).toBe('over quota')
-  const entry = { list: null, listError: null, error: null, report: null, reportError: null }
+    } as never)
+  expect(said('clean', 0)[2]).toEqual({ text: 'clean', color: 'success' })
+  expect(said('findings', 2).slice(1, 3)).toEqual([{ text: '✗', color: 'error' }, { text: '2 open', color: 'error' }])
+  expect(said('findings', 0)[2]).toEqual({ text: 'resolved', color: 'success' })
+  expect(said('quota', 0)[2]?.text).toBe('over quota')
+  expect(said('clean', 0)[3]?.text).toBe('1 review · 2 findings, 0 open')
+  // A bot that is off shows its last review, in grey, without the counts.
+  expect(said('clean', 0, 'off')).toEqual([
+    { text: 'codex', color: 'subtle' },
+    { text: '✓', color: 'subtle' },
+    { text: 'clean', color: 'subtle' },
+  ])
   expect(prTone({ ...entry, ready: { ...ready, ready: true } })).toBe('success')
   expect(prTone({ ...entry, ready: { ...ready, conflict: true } })).toBe('error')
   expect(prTone({ ...entry, ready })).toBe('warning')
 })
 
-test('the band names the bot that will not review, instead of waiting for it', () => {
+test('a bot that will not review shows by its sign in its own column', () => {
   const entry = { list: null, listError: null, error: null, report: null, reportError: null }
   const bot = (name: string, state: string, more = {}) => ({ bot: name, ready: false, waived: false, state, ...more })
-  const first = (bots: object[]) =>
-    line({ ...entry, ready: { ...READY, ready: false, bots, open_threads: [], checks: [] } as never })[0]
-  const clean = bot('codex', 'clean', { ready: true })
-  expect(first([bot('claude', 'declined'), clean])).toEqual({ text: 'claude declined', color: 'error', chip: true, slot: 'status:0' })
-  expect(first([bot('claude', 'quota')])?.text).toBe('claude over quota')
-  expect(first([bot('claude', 'error')])?.text).toBe('claude failed')
-  // A bot still at work, or one waived, keeps the pull request waiting.
-  for (const bots of [[bot('claude', 'reviewing'), clean], [bot('claude', 'declined', { waived: true }), bot('codex', 'waiting')]]) {
-    expect(first(bots)).toEqual({ text: '… waiting for reviews', color: 'warning', chip: true, slot: 'status:0' })
-  }
-  const both = line({ ...entry, ready: { ...READY, ready: false, bots: [bot('a', 'declined'), bot('b', 'error')], open_threads: [], checks: [] } as never })
-  expect(both.slice(0, 2).map(part => part.text)).toEqual(['a declined', 'b failed'])
-  expect(prTone({ ...entry, ready: { ...READY, ready: false, bots: [bot('claude', 'declined')], open_threads: [], checks: [] } as never })).toBe('error')
+  const parts = line({ ...entry, ready: { ...READY, ready: false, bots: [bot('claude', 'declined'), bot('codex', 'error')], open_threads: [], checks: [] } as never })
+  expect(parts.map(part => [part.text, part.slot])).toEqual([
+    ['claude 🚫', 'bot:claude'],
+    ['codex ❗', 'bot:codex'],
+  ])
+  expect(prTone({ ...entry, ready: { ...READY, ready: false, bots: [bot('claude', 'declined')], open_threads: [], checks: [] } as never })).toBe('warning')
+})
+
+test('a bot clean with the head but with an open thread shows a cross', () => {
+  const entry = { list: null, listError: null, error: null, report: null, reportError: null }
+  const bot = { bot: 'codex', ready: false, waived: false, state: 'clean' }
+  const parts = line({ ...entry, ready: { ...READY, bots: [bot], open_threads: [{ bot: 'codex' }], checks: [] } as never })
+  expect(parts.find(part => part.slot === 'bot:codex')).toMatchObject({ text: 'codex ✗ 1', color: 'error' })
 })
 
 test('a readiness rlp can no longer read is not shown', async ($, on) => {
@@ -748,12 +837,13 @@ test('a readiness rlp can no longer read is not shown', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ type: 'Text', text: ' ✓ ready ' }))?.props).toMatchObject({ inverse: true, color: 'success' })
-  // A theme colour as background shows in the terminal but not in VS Code.
-  expect((await band.find({ type: 'Text', text: ' bots ' }))?.props).toMatchObject({ inverse: true })
+  // A badge is its text on a box of its color, which VS Code draws too.
+  expect((await band.find({ type: 'Text', text: '✓ ready' }))?.props).toMatchObject({ color: 'inverseText', bold: true })
+  expect((await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#42' }))?.props).toMatchObject({ backgroundColor: 'success' })
   fail = true
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
-  expect(await band.find({ type: 'Text', text: ' ✓ ready ' })).toBeUndefined()
+  expect(await band.find({ type: 'Text', text: '✓ ready' })).toBeUndefined()
+  expect((await band.find({ type: 'Text', text: 'rlp: timeout' }))?.props).toMatchObject({ color: 'error' })
   await band.unmount()
 })
 
@@ -847,16 +937,16 @@ test('the pane shows which bot is on before GitHub answers, and the bot a press 
   await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
   await open($)
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).toMatch(/^● codex/)
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.props).toMatchObject({ label: 'turn off' })
   expect(await pane.find({ type: 'Text', text: 'reading the reviews from GitHub…' })).toBeDefined()
   const pressed = pane.press({ key: 'codex' })
   await settle()
-  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).toBe('◌ codex  switching…')
+  expect(await pane.find({ type: 'Text', text: 'switching…' })).toBeDefined()
   finish()
   release()
   await pressed
   await settle()
-  expect((await pane.find({ type: 'Button', key: 'codex' }))?.text).not.toMatch(/switching/)
+  expect(await pane.find({ type: 'Text', text: 'switching…' })).toBeUndefined()
   await pane.unmount()
 })
 
@@ -894,11 +984,14 @@ test('the pane opens on a failed check, and then on the tab the user chose', asy
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Button', key: 'tab:checks' }))?.text).toBe(' Checks (1 failed) ')
-  expect((await ui.find({ type: 'Button', key: 'tab:findings' }))?.text).toBe(' Findings (1 open) ')
+  expect((await ui.find({ type: 'Button', key: 'tab:checks' }))?.props).toMatchObject({ label: 'Checks  🔴 1  🟡 1  🟢 1', variant: 'primary' })
+  expect((await ui.find({ type: 'Button', key: 'tab:findings' }))?.props).toMatchObject({ label: 'Findings  🔴 1  🟢 1  ⚪ 2', dimColor: true })
   expect((await ui.find({ type: 'Link', text: 'failed' }))?.props).toMatchObject({ href: 'https://run/1' })
-  expect((await ui.find({ type: 'Text', text: /lint/ }))?.text).toBe('✓ lint ')
-  expect((await ui.find({ type: 'Text', text: /skipped/ }))?.text).toBe('  skipped')
+  // A long name is cut before the link to the run.
+  expect((await ui.find({ type: 'Box', key: 'check:col:1' }))?.props).toMatchObject({ flexShrink: 1, minWidth: 0 })
+  expect((await ui.find({ type: 'Box', key: 'check:col:2' }))?.props).toMatchObject({ flexShrink: 0 })
+  expect((await ui.find({ type: 'Text', text: /lint/ }))?.props).toMatchObject({ color: 'success' })
+  expect((await ui.find({ type: 'Text', text: /skipped/ }))?.props).toMatchObject({ color: 'subtle' })
   expect(runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#7', '--max-age', '120'])
   // The choice stays, also for the next refresh.
   await ui.press({ key: 'tab:bots' })
@@ -917,11 +1010,13 @@ test('the pane opens on the findings while one is open', async ($, on) => {
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Link', text: /c\.rs/ }))?.props).toMatchObject({ href: 'https://x/5' })
-  expect((await ui.find({ type: 'Text', text: /came back/ }))?.text).toBe('  rejected: Checked in parse(). · came back 1×')
-  expect((await ui.find({ type: 'Text', text: /fixed/ }))?.text).toBe('  fixed abcdef1')
-  expect((await ui.find({ type: 'Text', text: /unwrap/ }))?.text).toBe('  rule unwrap')
+  expect((await ui.find({ type: 'Text', text: /came back/ }))?.text).toBe('Checked in parse(). · came back 1×')
+  expect(await ui.find({ type: 'Text', text: 'fixed' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'abcdef1' })).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /unwrap/ }))?.text).toBe('rule unwrap')
   await ui.press({ key: 'tab:checks' })
-  expect((await ui.find({ type: 'Text', text: /e2e|build/ }))?.text).toBe('… build')
+  expect((await ui.find({ type: 'Text', text: /e2e|build/ }))?.text).toBe('build')
+  expect(await ui.find({ type: 'Text', text: '⏳' })).toBeDefined()
   await ui.unmount()
 })
 
@@ -989,7 +1084,7 @@ test('a thread a person opened counts and shows in the findings, also when rlp c
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /Findings/ }))?.text).toBe(' Findings (1 open) ')
+  expect((await ui.find({ type: 'Button', key: 'tab:findings' }))?.props).toMatchObject({ label: 'Findings  🔴 1' })
   expect((await ui.find({ type: 'Text', text: /rate/ }))?.props).toMatchObject({ color: 'error' })
   expect((await ui.find({ type: 'Link', text: 'd.rs:3' }))?.props).toMatchObject({ href: 'https://x/9' })
   expect(await ui.find({ type: 'Text', text: 'no findings' })).toBeUndefined()
@@ -1020,10 +1115,50 @@ for (const [version, text, color] of [
   })
 }
 
+const OPEN_SIGN = { text: '●', color: 'error' }
+const OPEN_WORD = { text: 'open', color: 'error' }
+
+test('the pull requests the session named are kept for a resume', async ($, on) => {
+  const runs: string[][] = []
+  // Each session keeps its own, and only those that named one last.
+  const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`old${i}`, { prs: ['x/y#1'], at: -1 - i }]))
+  const store = new Map<string, unknown>([['named', many]])
+  engine(on, runs, 0, { store })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await settle()
+  const kept = store.get('named') as Record<string, unknown>
+  expect(Object.keys(kept)).toHaveLength(20)
+  expect(kept.s1).toMatchObject({ prs: ['owner/repo#42'] })
+  // Naming it again keeps it as it is; a store that holds something else
+  // starts afresh.
+  const same = { s1: kept.s1 }
+  store.set('named', same)
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  await settle()
+  expect(store.get('named')).toBe(same)
+  store.set('named', 'garbage')
+  await $.tool.call({ tool: 'Bash', command: 'rlp status a/b#4' })
+  await settle()
+  expect(Object.keys(store.get('named') as object)).toEqual(['s1'])
+})
+
+test('the pull requests named before a resume come back', async ($, on) => {
+  const runs: string[][] = []
+  const store = new Map<string, unknown>([['named', { s1: { prs: ['owner/repo#42', 'other/repo#5'], at: 1 } }]])
+  engine(on, runs, 0, { store })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Link', text: '#42' })).toBeDefined()
+  expect(await band.find({ type: 'Link', text: 'other/repo#5' })).toBeDefined()
+  await band.unmount()
+})
+
 test('the rows of the checks and findings tabs', () => {
   const ready = { ...QUIET, checks: [{ name: 'a', state: 'failure' }] } as never
   expect(checkRows(ready)).toEqual([
-    { cells: [{ text: '✗ a', color: 'error' }, { text: 'failed', color: 'error' }], url: null, linked: 1 },
+    { cells: [{ text: '✗', color: 'error' }, { text: 'a', color: 'error' }, { text: 'failed', color: 'error' }], url: null, linked: 2 },
   ])
   const rows = findingRows({
     entries: [
@@ -1033,9 +1168,9 @@ test('the rows of the checks and findings tabs', () => {
     open: [{ id: '3', url: 'u3' }],
   })
   expect(rows.map(row => row.cells.map(cell => cell.text))).toEqual([
-    ['?', 'conversation', 'open'],
-    ['?', 'a.rs', 'fixed'],
-    ['codex', 'b.rs:2', 'rejected: '],
+    ['●', 'open', '?', 'conversation'],
+    ['✓', 'fixed', '?', 'a.rs', ''],
+    ['–', 'rejected', 'codex', 'b.rs:2', ''],
   ])
   // A review thread rlp does not report, such as one a person opened, shows
   // as open too; one it reports shows once.
@@ -1045,9 +1180,9 @@ test('the rows of the checks and findings tabs', () => {
     { id: 5 },
   ]
   expect(findingRows({ entries: [], open: [{ id: '3', url: 'u3' }] }, threads)).toEqual([
-    { cells: [{ text: '?' }, { text: 'conversation' }, { text: 'open', color: 'error' }], url: 'u3', linked: 1 },
-    { cells: [{ text: 'alice' }, { text: 'c.rs:7' }, { text: 'open', color: 'error' }], url: 'u4', linked: 1 },
-    { cells: [{ text: '?' }, { text: 'conversation' }, { text: 'open', color: 'error' }], url: null, linked: 1 },
+    { cells: [OPEN_SIGN, OPEN_WORD, { text: '?' }, { text: 'conversation' }], url: 'u3', linked: 3 },
+    { cells: [OPEN_SIGN, OPEN_WORD, { text: 'alice' }, { text: 'c.rs:7' }], url: 'u4', linked: 3 },
+    { cells: [OPEN_SIGN, OPEN_WORD, { text: '?' }, { text: 'conversation' }], url: null, linked: 3 },
   ])
   expect(versions(null)).toEqual({ text: `plugin ${VERSION} · rlp …`, color: 'subtle' })
   expect(versions({ version: 'x' }).color).toBe('error')

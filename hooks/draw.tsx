@@ -4,7 +4,7 @@ import type { Bot, BotList, Tab, View } from '../types'
 
 import { tabOf, versions } from './rows'
 import { drawChecks, drawFindings, drawTabs } from './tabs'
-import { line, prTone, row, status } from './text'
+import { line, merge, prTone, row } from './text'
 import type { Part } from './text'
 import { paneList, paneShows, shown } from './view'
 
@@ -21,19 +21,58 @@ export type Actions = {
   tab: (tab: Tab) => unknown
 }
 
-function parts({ Text }: Elements, list: Part[], at: string) {
-  return list.map((part, i) =>
-    part.chip === true ? (
-      <Text key={`${at}:${i}`} color={part.color} inverse bold wrap="truncate-end">
-        {` ${part.text} `}
-      </Text>
-    ) : (
-      <Text key={`${at}:${i}`} color={part.color} wrap="truncate-end">
+// A badge: its text on its color. What its signs mean shows under it on
+// hover, where the surface draws hover (VS Code does not yet).
+function chip({ Box, Text }: Elements, key: string, part: Part) {
+  return (
+    <Box key={key} backgroundColor={part.color ?? 'subtle'} paddingLeft={1} paddingRight={1}>
+      <Text color="inverseText" bold wrap="truncate-end">
         {part.text}
       </Text>
-    ),
+      {part.legend !== undefined && (
+        <Box
+          position="absolute"
+          top={1}
+          left={0}
+          display="none"
+          hover={{ display: 'flex' }}
+          flexDirection="column"
+          backgroundColor="userMessageBackground"
+          borderStyle="round"
+          borderColor="subtle"
+          paddingLeft={1}
+          paddingRight={1}
+        >
+          {part.legend.map(text => (
+            <Text key={text} wrap="truncate-end">
+              {text}
+            </Text>
+          ))}
+        </Box>
+      )}
+    </Box>
   )
 }
+
+// What the signs of the band and the tabs mean: the last lines of the pane,
+// since VS Code shows no tooltip on hover.
+export const LEGEND = [
+  '🔴 failed, open',
+  '🟡 running, waiting',
+  '🟢 passed, fixed',
+  '⚪ rejected, unknown',
+  '✓ done, passed',
+  '✗ findings, failed',
+  '⏳ waiting, running',
+  '👀 reviewing',
+  '? unknown',
+  '⏸ over quota',
+  '❗ failed',
+  '🚫 declined',
+  '💥 conflict with its base',
+  '⏬ behind its base',
+  '💬 open threads of people',
+]
 
 // A pull request's page on GitHub.
 function url(pr: string): string {
@@ -61,78 +100,119 @@ export function columns(lines: Part[][]): string[] {
   return slots.sort((a, b) => rank(a) - rank(b))
 }
 
+// How high a line of the band is, in lines: off the terminal a button is
+// taller than a line of text, and every cell of a line takes its height, so
+// the cells of the columns stay in line.
+function rowHeight(surface: string | undefined): number {
+  return surface === undefined || surface === 'terminal' ? 1 : 1.6
+}
+
 // A line per pull request, each with its name linked to its page and a
-// button that opens the pane on it. The names, the badges of one kind and
-// the buttons stand in columns of one width, a badge a line lacks as a gap.
-export function drawBand(el: Elements, v: View, open: (pr: string) => unknown) {
+// button that opens the pane on it. The band is laid out in columns, since
+// off the terminal the text is proportional and spaces line nothing up: the
+// names, the badges of one slot and the buttons each stand in a column, as
+// wide as its widest cell, every badge filling it; a badge a line lacks
+// leaves a gap.
+export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, surface?: string) {
   const { Box, Text, Button, Link } = el
   const prs = shown(v)
   const lines = new Map(prs.map(pr => [pr, line(v.entries[pr])]))
-  const slots = columns([...lines.values()])
-  const width = (slot: string) =>
-    Math.max(0, ...[...lines.values()].map(list => list.find(p => p.slot === slot)?.text.length ?? 0))
-  const widths = new Map(slots.map(slot => [slot, width(slot)]))
-  const names = Math.max(0, ...prs.map(pr => short(pr, v.repos).length))
-  const cells = (pr: string, list: Part[]) => {
-    // A line without slots, such as an error, is not put in columns.
-    if (!list.some(part => part.slot !== undefined)) return parts(el, list, pr)
-
-    return slots.map(slot => {
-      const part = list.find(p => p.slot === slot)
-      const w = widths.get(slot) ?? 0
-      if (part === undefined) return <Text key={`${pr}:${slot}`}>{' '.repeat(w + 2)}</Text>
-
+  const height = rowHeight(surface)
+  const cell = (key: string, content: ReturnType<typeof Text>) => (
+    <Box key={key} height={height} flexDirection="column" justifyContent="center" alignItems="stretch">
+      {content}
+    </Box>
+  )
+  const badge = (key: string, part: Part | undefined) => {
+    if (part === undefined) return <Text> </Text>
+    if (part.chip !== true) {
       return (
-        <Text key={`${pr}:${slot}`} color={part.color} inverse bold wrap="truncate-end">
-          {` ${part.text.padEnd(w)} `}
+        <Text color={part.color} wrap="truncate-end">
+          {part.text}
         </Text>
       )
-    })
+    }
+
+    return chip(el, `badge:${key}`, part)
   }
 
   return (
-    <Box flexDirection="column">
-      {prs.map(pr => (
-        <Box key={pr} flexDirection="row" gap={1}>
-          <Text bold color={prTone(v.entries[pr])}>
-            <Link href={url(pr)}>{short(pr, v.repos)}</Link>
-            {' '.repeat(names - short(pr, v.repos).length)}
-          </Text>
-          {cells(pr, lines.get(pr) ?? [])}
-          <Button key={`open:${pr}`} plain label="bots" onPress={() => open(pr)}>
-            <Text inverse bold>
-              {' bots '}
-            </Text>
-          </Button>
+    <Box flexDirection="row" gap={1}>
+      <Box flexDirection="column" flexShrink={0}>
+        {prs.map(pr =>
+          cell(
+            `name:${pr}`,
+            <Text bold color={prTone(v.entries[pr])}>
+              <Link href={url(pr)}>{short(pr, v.repos)}</Link>
+            </Text>,
+          ),
+        )}
+      </Box>
+      {columns([...lines.values()]).map(slot => (
+        <Box key={`slot:${slot}`} flexDirection="column" alignItems="stretch" flexShrink={0}>
+          {prs.map(pr => cell(`${slot}:${pr}`, badge(`${slot}:${pr}`, lines.get(pr)?.find(p => p.slot === slot))))}
         </Box>
       ))}
+      <Box flexDirection="column" flexShrink={0}>
+        {prs.map(pr =>
+          cell(`open:${pr}`, <Button key={`open:${pr}`} plain label="↗" onPress={() => open(pr)} />),
+        )}
+      </Box>
     </Box>
   )
 }
 
-// The rows of bots in the pane, their names and states in columns: each a
-// button that switches its bot.
-function drawRows(el: Elements, bots: Bot[], v: View, act: Actions, list: BotList) {
-  const { Text, Button } = el
-  const rows = bots.map(bot => ({ bot, parts: row(bot, v.busy === bot.bot) }))
-  const width = (i: number) => Math.max(0, ...rows.map(r => r.parts[i]?.text.length ?? 0))
-  const widths = [width(0), width(1)]
+// The rows of bots in the pane in columns: name, the sign and word of its
+// state, its reviews, and a button that switches it. Every cell is one
+// height, since a button is taller than a line of text.
+type Rows = { v: View; act: Actions; list: BotList; height: number }
 
-  return rows.map(({ bot, parts: cells }) => (
-    <Button key={bot.bot} plain label={bot.bot} onPress={() => act.toggle(bot, list)}>
-      {cells.map((part, i) => (
-        <Text key={`part:${i}`} color={part.color}>
-          {`${i === 0 ? '' : '  '}${i < cells.length - 1 ? part.text.padEnd(widths[i] ?? 0) : part.text}`}
-        </Text>
-      ))}
-    </Button>
-  ))
+function drawRows(el: Elements, bots: Bot[], { v, act, list, height }: Rows) {
+  const { Box, Text, Button } = el
+  if (bots.length === 0) return null
+  const rows = bots.map(bot => ({ bot, parts: row(bot, v.busy === bot.bot) }))
+  const column = (at: string, i: number, last = false) => (
+    <Box key={at} flexDirection="column" alignItems={i === 1 ? 'center' : undefined} flexShrink={last ? 1 : 0}>
+      {rows.map(({ bot, parts: cells }) => {
+        const part = cells[i]
+
+        return (
+          <Box key={`${at}:${bot.bot}`} height={height} flexDirection="column" justifyContent="center">
+            <Text bold={i === 0} color={part?.color} wrap="truncate-end">
+              {part?.text ?? ' '}
+            </Text>
+          </Box>
+        )
+      })}
+    </Box>
+  )
+
+  return (
+    <Box flexDirection="row" gap={2}>
+      {column('name', 0)}
+      {column('sign', 1)}
+      {column('state', 2)}
+      {column('details', 3, true)}
+      <Box key="switch" flexDirection="column" flexShrink={0}>
+        {rows.map(({ bot }) => (
+          <Box key={`switch:${bot.bot}`} height={height} flexDirection="column" justifyContent="center">
+            <Button
+              key={bot.bot}
+              label={bot.active === 'off' ? 'turn on' : 'turn off'}
+              dimColor
+              onPress={() => act.toggle(bot, list)}
+            />
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  )
 }
 
 // The bots of a list in two parts, active and off, each after a blank line.
 // The bots that are off show only when unfolded; those that never reviewed
 // share one line.
-function drawBots(el: Elements, list: BotList, v: View, act: Actions) {
+function drawBots(el: Elements, list: BotList, v: View, act: Actions, height: number) {
   const { Box, Text, Button } = el
   const on = list.bots.filter(bot => bot.active !== 'off')
   const off = list.bots.filter(bot => bot.active === 'off')
@@ -146,29 +226,21 @@ function drawBots(el: Elements, list: BotList, v: View, act: Actions) {
           <Text bold dimColor>ACTIVE</Text>
           {list.source === 'local' && <Text dimColor>(this checkout only)</Text>}
           {list.source === 'local' && (
-            <Button key="reset" plain label="reset" onPress={() => act.reset()}>
-              <Text inverse bold>
-                {' ↺ reset '}
-              </Text>
-            </Button>
+            <Button key="reset" label="↺ reset" dimColor onPress={() => act.reset()} />
           )}
         </Box>
       )}
-      {drawRows(el, on, v, act, list)}
+      {drawRows(el, on, { v, act, list, height })}
       {off.length > 0 && (
         <Box marginTop={on.length > 0 ? 1 : 0}>
-          <Button key="fold" plain label="off" onPress={() => act.fold()}>
-            <Text bold dimColor>{`${v.offOpen ? '▾' : '▸'} OFF (${off.length})`}</Text>
-          </Button>
+          <Button key="fold" label={`${v.offOpen ? '▾' : '▸'} off (${off.length})`} dimColor onPress={() => act.fold()} />
         </Box>
       )}
-      {v.offOpen && drawRows(el, seen, v, act, list)}
+      {v.offOpen && drawRows(el, seen, { v, act, list, height })}
       {v.offOpen && quiet.length > 0 && (
-        <Box flexDirection="row" gap={2} flexWrap="wrap">
+        <Box flexDirection="row" gap={1} flexWrap="wrap" marginTop={1}>
           {quiet.map(bot => (
-            <Button key={bot.bot} plain label={bot.bot} onPress={() => act.toggle(bot, list)}>
-              <Text dimColor>{`○ ${bot.bot}`}</Text>
-            </Button>
+            <Button key={bot.bot} label={`+ ${bot.bot}`} dimColor onPress={() => act.toggle(bot, list)} />
           ))}
         </Box>
       )}
@@ -178,7 +250,7 @@ function drawBots(el: Elements, list: BotList, v: View, act: Actions) {
 
 // The bots of a pull request, or of the configuration while there is none,
 // and why they could not be read.
-function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null) {
+function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null, height: number) {
   const { Box, Text } = el
   const { list, error, reading } = paneList(v, pr)
 
@@ -186,7 +258,7 @@ function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null) {
     <Box flexDirection="column">
       {list === null && error === null && <Text dimColor>…</Text>}
       {list !== null && reading && <Text dimColor>reading the reviews from GitHub…</Text>}
-      {list !== null && drawBots(el, list, v, act)}
+      {list !== null && drawBots(el, list, v, act, height)}
       {list?.warning !== undefined && <Text dimColor>{list.warning}</Text>}
       {error !== null && <Text dimColor>{error}</Text>}
     </Box>
@@ -196,8 +268,8 @@ function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null) {
 // The pane on one pull request: a button for each shown, if there are
 // several; its state; then a tab of its checks, its findings or its bots.
 // Without a pull request, the bots of the configuration.
-export function drawPane(el: Elements, v: View, act: Actions) {
-  const { Box, Text, Button } = el
+export function drawPane(el: Elements, v: View, act: Actions, surface?: string) {
+  const { Box, Text, Button, Link } = el
   const prs = shown(v)
   const pr = paneShows(v)
   const entry = pr === null ? v.plain : v.entries[pr]
@@ -212,30 +284,39 @@ export function drawPane(el: Elements, v: View, act: Actions) {
             <Button
               key={`pr:${other}`}
               label={short(other, v.repos)}
+              variant={other === pr ? 'primary' : 'secondary'}
               dimColor={other !== pr}
               onPress={() => act.select(other)}
             />
           ))}
         </Box>
       )}
-      <Box flexDirection="row" gap={1}>
-        {/* The buttons name the pull request already. */}
-        {prs.length < 2 && (
-          <Text bold color={pr === null ? undefined : prTone(entry)}>
-            {pr === null ? 'No pull request yet' : short(pr, v.repos)}
-          </Text>
+      <Box flexDirection="row" gap={1} alignItems="center" marginTop={prs.length > 1 ? 1 : 0}>
+        {pr === null ? (
+          <Text bold>No pull request yet</Text>
+        ) : (
+          [
+            ...(entry?.ready == null ? [] : merge(entry.ready, true)).map((part, i) => chip(el, `merge:${i}`, part)),
+            <Text key="link" bold color={prTone(entry)}>
+              <Link href={url(pr)}>{`${short(pr, v.repos)} ↗`}</Link>
+            </Text>,
+          ]
         )}
-        {entry?.ready != null && parts(el, status(entry.ready), 'status')}
       </Box>
       {pr !== null && drawTabs(el, entry, tab, act.tab)}
       {tab === 'checks' && drawChecks(el, entry)}
       {tab === 'findings' && drawFindings(el, entry)}
-      {tab === 'bots' && drawBotsTab(el, v, act, pr)}
+      {tab === 'bots' && drawBotsTab(el, v, act, pr, rowHeight(surface))}
       {v.failed !== null && <Text dimColor>{v.failed}</Text>}
-      <Box marginTop={1}>
-        <Text color={footer.color} dimColor={footer.color === 'subtle'}>
-          {footer.text}
+      <Box flexDirection="column" marginTop={1}>
+        <Text dimColor wrap="wrap">
+          {LEGEND.join('  ·  ')}
         </Text>
+        <Box marginTop={1}>
+          <Text color={footer.color} dimColor={footer.color === 'subtle'}>
+            {footer.text}
+          </Text>
+        </Box>
       </Box>
     </Box>
   )
