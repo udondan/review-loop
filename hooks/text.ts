@@ -96,6 +96,25 @@ export function status(ready: Readiness): Part[] {
   return parts
 }
 
+// The states in which a bot will not review the head without help, in
+// words for the band.
+const STUCK: Record<string, string> = {
+  declined: 'declined',
+  quota: 'over quota',
+  error: 'failed',
+}
+
+// What the bots keep a pull request waiting for, when nothing else does: a
+// badge for each bot that will not review the head, else that it waits for
+// the reviews still to come.
+function blocking(ready: Readiness): Part[] {
+  const stuck = ready.bots
+    .filter(bot => !bot.ready && !bot.waived && STUCK[bot.state] !== undefined)
+    .map(bot => ({ text: `${bot.bot} ${STUCK[bot.state]}`, color: 'error' as const }))
+
+  return stuck.length > 0 ? stuck : [{ text: '… waiting for reviews', color: 'warning' }]
+}
+
 // The line of a pull request in the band, after its name: a badge for
 // whether it can be merged or each thing that keeps it from that, then a
 // badge for each active bot with how it reviewed the head.
@@ -107,7 +126,7 @@ export function line(entry: Entry | undefined): Part[] {
   const merge = status(ready)
   const bots = ready.bots.map(bot => brief(bot, open(bot.bot)))
   const parts = [
-    ...(merge.length > 0 ? merge : [{ text: '… waiting for reviews', color: 'warning' as const }]),
+    ...(merge.length > 0 ? merge : blocking(ready)),
     ...(bots.length > 0 ? bots : [{ text: 'no active bot', color: 'subtle' as const }]),
   ]
 
