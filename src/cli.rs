@@ -28,6 +28,7 @@ use crate::forge::github::GitHub;
 use crate::forge::kept::Kept;
 use crate::forge::{Check, Forge};
 use crate::matcher::templates;
+pub use crate::plugin::PluginCommand;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
 pub use bots::{BotsArgs, BotsCommand};
@@ -239,6 +240,10 @@ pub enum Command {
     /// Serve the commands as tools of an MCP server on stdin and stdout, for
     /// agents that use MCP instead of the shell.
     Mcp,
+    /// Install or update the plugin for Claude Code or Codex that comes with
+    /// this rlp.
+    #[command(subcommand)]
+    Plugin(PluginCommand),
 }
 
 /// The arguments of `ready`.
@@ -322,6 +327,10 @@ pub struct Env {
     pub user_config: Option<PathBuf>,
     /// The GitHub token from the environment.
     pub token: Option<String>,
+    /// The directory rlp writes the plugins for the agents to.
+    pub data_dir: Option<PathBuf>,
+    /// The `PATH` to find the CLIs of the agents in.
+    pub path: OsString,
 }
 
 // Without the token, which must not end up in logs.
@@ -331,6 +340,8 @@ impl std::fmt::Debug for Env {
             .field("cwd", &self.cwd)
             .field("user_config", &self.user_config)
             .field("token", &self.token.as_ref().map(|_| "***"))
+            .field("data_dir", &self.data_dir)
+            .field("path", &self.path)
             .finish()
     }
 }
@@ -338,10 +349,12 @@ impl std::fmt::Debug for Env {
 impl Env {
     /// The environment of the running process.
     pub fn from_system() -> Result<Self> {
+        let dirs = ProjectDirs::from("", "", "review-loop");
         Ok(Self {
             cwd: std::env::current_dir().context("can't read the current directory")?,
-            user_config: ProjectDirs::from("", "", "review-loop")
-                .map(|dirs| dirs.config_dir().join("config.toml")),
+            user_config: dirs.as_ref().map(|d| d.config_dir().join("config.toml")),
+            data_dir: dirs.as_ref().map(|d| d.data_dir().to_path_buf()),
+            path: std::env::var_os("PATH").unwrap_or_default(),
             token: ["GH_TOKEN", "GITHUB_TOKEN"]
                 .into_iter()
                 .find_map(|name| std::env::var(name).ok().filter(|t| !t.is_empty())),
@@ -389,7 +402,10 @@ where
         .context("can't start the runtime")
         .and_then(|runtime| {
             let env = Env::from_system()?;
-            runtime.block_on(execute(&cli, &env, &mut io::stdout()))
+            runtime.block_on(async {
+                crate::plugin::heal_before(&cli, &env).await;
+                execute(&cli, &env, &mut io::stdout()).await
+            })
         });
     match result {
         Ok(()) => 0,
@@ -1043,6 +1059,8 @@ mod tests {
             cwd: dir.path().to_path_buf(),
             user_config: Some(dir.path().join("config.toml")),
             token: None,
+            data_dir: None,
+            path: OsString::new(),
         };
         // No user configuration: the store is in its default directory, which
         // has no records of this pull request.
@@ -1057,6 +1075,8 @@ mod tests {
             cwd: PathBuf::from("."),
             user_config: None,
             token: token.map(str::to_owned),
+            data_dir: None,
+            path: OsString::new(),
         }
     }
 

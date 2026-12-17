@@ -123,6 +123,9 @@ fn rlp(setup: &Setup, args: &[&str]) -> Command {
     let mut command = Command::cargo_bin("rlp").unwrap();
     command
         .current_dir(setup.dir.path())
+        // rlp updates its plugins from its data directory: never the real one.
+        .env("HOME", setup.dir.path())
+        .env("XDG_DATA_HOME", setup.dir.path().join("data"))
         .env("GH_TOKEN", "test-token")
         .arg("--config")
         .arg(setup.dir.path().join("config.toml"))

@@ -587,6 +587,26 @@ each new finding and stop when it is ready. The instructions for that are in
   `rlp agent-instructions >> AGENTS.md`. They are the same as the skill's,
   without its front matter.
 
+### Installing the plugins
+
+The plugins come with `rlp`, so a plugin always matches the `rlp` that runs
+it. `rlp plugin install` writes them to a folder of `rlp` (`plugin` in its
+data directory, such as `~/.local/share/review-loop` on Linux and
+`~/Library/Application Support/review-loop` on macOS) and installs the plugin
+from there with the CLI of the agent, `claude` or `codex`:
+
+```sh
+rlp plugin install claude   # Claude Code
+rlp plugin install codex    # Codex
+```
+
+Restart the sessions of the agent to load the plugin. The first time a newer
+`rlp` runs, for example after `brew upgrade udondan/software/review-loop` or
+`cargo install review-loop`, it writes the folder anew and updates the
+plugin in every agent that has it, and says so on stderr. `rlp plugin update`
+does the same at any time; it also moves a plugin installed from the
+marketplace on GitHub to the folder of `rlp`.
+
 ### Claude Code plugin
 
 The plugin brings the skill, a line above the prompt for each open pull
@@ -634,14 +654,9 @@ While `git` can't tell the remotes of the checkout, the press writes nothing
 and says so. Until you choose a tab, the pane opens the one that shows what
 keeps the pull request from being ready: Checks for a failed check, Findings
 for an open finding or thread, else Bots. Its last lines explain the signs and name the versions
-of the plugin and of `rlp`, in red when they differ. The plugin needs `rlp`
-with `report --max-age`, `gh` and `git` on the `PATH`.
-
-```text
-/plugin install review-loop --marketplace udondan/review-loop
-```
-
-From a shell: `claude plugin install review-loop --marketplace udondan/review-loop`.
+of the plugin and of `rlp`, in red when they differ. The plugin needs `rlp`,
+`gh` and `git` on the `PATH`. Install it with `rlp plugin install claude`
+(see [Installing the plugins](#installing-the-plugins)).
 
 ### Codex plugin
 
@@ -649,14 +664,8 @@ The plugin brings the skill and the MCP server (see below): Codex starts
 `rlp mcp` and gets the commands as tools, such as `rlp_watch`, which returns
 after each change. Codex has no place for a pane, so the plugin has none. It
 needs `rlp` on the `PATH` and a GitHub token for it, from `gh auth login` or
-`GH_TOKEN`.
-
-```sh
-codex plugin marketplace add udondan/review-loop
-codex plugin add review-loop@review-loop
-```
-
-`codex plugin marketplace upgrade review-loop` fetches newer versions of it.
+`GH_TOKEN`. Install it with `rlp plugin install codex` (see
+[Installing the plugins](#installing-the-plugins)).
 
 ## MCP server
 

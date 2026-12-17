@@ -47,6 +47,17 @@ $(archive x86_64-unknown-linux-musl)
     bin.install "rlp"
   end
 
+  # post_install runs with a temporary HOME and can't reach the agents, so
+  # rlp updates its plugins by itself the first time the new version runs.
+  def caveats
+    <<~TEXT
+      Install the plugin for Claude Code or Codex with:
+        rlp plugin install claude
+        rlp plugin install codex
+      A newer rlp updates the installed plugins the first time it runs.
+    TEXT
+  end
+
   test do
     assert_match version.to_s, shell_output("#{bin}/rlp --version")
   end
