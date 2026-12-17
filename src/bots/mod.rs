@@ -252,7 +252,13 @@ impl BotSpec {
     /// Whether a comment, review or running check shows that a review is
     /// under way.
     pub fn is_working(&self, place: ReportedIn, body: &str) -> bool {
-        self.working.iter().any(|rule| rule.shows(place, body))
+        self.working(place, body).is_some()
+    }
+
+    /// Whether a comment, review or running check shows that a review is
+    /// under way: then with the commit under review, if it names it.
+    pub fn working(&self, place: ReportedIn, body: &str) -> Option<Option<String>> {
+        self.working.iter().find_map(|rule| rule.read(place, body))
     }
 }
 

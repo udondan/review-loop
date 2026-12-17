@@ -80,7 +80,8 @@ pub struct Outcome {
 
 /// A comment, review or check run that shows that the bot reviews the head,
 /// before its result comes. A comment counts from when it was last changed,
-/// as the bot edits it into its result later.
+/// as the bot edits it into its result later. `commit` finds the commit
+/// under review, as for an [`Outcome`]; it then counts only for that commit.
 ///
 /// ```toml
 /// [[working]]
@@ -93,12 +94,15 @@ pub struct Working {
     #[serde(rename = "in")]
     pub place: ReportedIn,
     pub when: Condition,
+    pub commit: Option<CommitPattern>,
 }
 
 impl Working {
-    /// Whether `body` shows by this rule that the review is under way.
-    pub fn shows(&self, place: ReportedIn, body: &str) -> bool {
-        self.place == place && self.when.matches(body)
+    /// Whether `body` shows by this rule that the review is under way: then
+    /// with the commit under review, if the comment names it.
+    pub fn read(&self, place: ReportedIn, body: &str) -> Option<Option<String>> {
+        (self.place == place && self.when.matches(body))
+            .then(|| self.commit.as_ref().and_then(|pattern| pattern.find(body)))
     }
 }
 
@@ -121,6 +125,14 @@ impl TryFrom<String> for CommitPattern {
     }
 }
 
+impl CommitPattern {
+    /// The commit, or the start of its SHA, that `body` names.
+    fn find(&self, body: &str) -> Option<String> {
+        let caps = self.0.captures(body)?;
+        caps.name("commit").map(|m| m.as_str().to_owned())
+    }
+}
+
 /// The result a comment reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
@@ -136,12 +148,7 @@ impl Outcome {
     pub fn read(&self, place: ReportedIn, body: &str) -> Option<Verdict> {
         (self.place == place && self.when.matches(body)).then(|| Verdict {
             state: self.state,
-            commit: self
-                .commit
-                .as_ref()
-                .and_then(|pattern| pattern.0.captures(body))
-                .and_then(|caps| caps.name("commit"))
-                .map(|m| m.as_str().to_owned()),
+            commit: self.commit.as_ref().and_then(|pattern| pattern.find(body)),
             fallback: self.fallback,
         })
     }
