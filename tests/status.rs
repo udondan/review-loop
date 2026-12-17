@@ -697,6 +697,31 @@ async fn a_review_under_way_is_reviewing() {
     );
 }
 
+/// Codex edits its summary comment while it reviews: `running` for the head,
+/// `completed` once it is done.
+#[tokio::test]
+async fn codex_reviews_while_its_summary_says_running() {
+    const CODEX: &str = "chatgpt-codex-connector[bot]";
+    let none = json!([]);
+    let summary = |status: &str, at: &str| {
+        let body = format!(
+            "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 \
+             {{\"code_review\":{{\"commit_sha\":\"{HEAD}\",\"has_any_findings\":null,\
+             \"has_unresolved_findings\":null,\"status\":\"{status}\"}},\
+             \"security_review\":{{\"commit_sha\":null,\"status\":null}}}} -->"
+        );
+        json!([issue_comment(10, CODEX, &body, at)])
+    };
+    assert_eq!(
+        bots(&summary("running", "2026-12-11T12:05:00Z"), &none, &none).await,
+        "BOT codex reviewing -\n"
+    );
+    assert_eq!(
+        bots(&summary("completed", "2026-12-11T12:05:00Z"), &none, &none).await,
+        "BOT codex waiting -\n"
+    );
+}
+
 /// A quota of an earlier head holds for the head until the bot reports or
 /// shows something else.
 #[tokio::test]
