@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.8](https://github.com/udondan/review-loop/compare/v0.1.7...v0.1.8) (2026-12-17)
+
+
+### Features
+
+* put the badges of the band in columns across its lines ([#125](https://github.com/udondan/review-loop/issues/125)) ([c02fb76](https://github.com/udondan/review-loop/commit/c02fb76ca56ca43498f43f8a3f36ad4fd17c5a89))
+* show the checks and findings of a pull request in tabs of the pane ([#124](https://github.com/udondan/review-loop/issues/124)) ([f9a70e3](https://github.com/udondan/review-loop/commit/f9a70e36903d91bb7efdae2281d166f89e0dc2ac))
+* waive bots for a pull request with rlp waive ([#123](https://github.com/udondan/review-loop/issues/123)) ([318bd38](https://github.com/udondan/review-loop/commit/318bd38ff798eb0ce5a8f373802acfd4d1ed2459))
+
+
+### Bug Fixes
+
+* name the bot that will not review in the band, not waiting for reviews ([#119](https://github.com/udondan/review-loop/issues/119)) ([48842d9](https://github.com/udondan/review-loop/commit/48842d943391be12d4c19b3247e289e281fea5c4))
+* remove what the store no longer needs ([#122](https://github.com/udondan/review-loop/issues/122)) ([71af4cf](https://github.com/udondan/review-loop/commit/71af4cf5d7918e91247365ba118265a3766d0bf7))
+* report a rerun check with its new run in watch ([#121](https://github.com/udondan/review-loop/issues/121)) ([a280c90](https://github.com/udondan/review-loop/commit/a280c90e47eb30fb562fe1075012ead6104dd44e))
+
 ## [0.1.7](https://github.com/udondan/review-loop/compare/v0.1.6...v0.1.7) (2026-12-17)
 
 
