@@ -83,7 +83,7 @@ pub(super) async fn gate(
         return Ok(());
     }
     if let Some(readiness) = &gate.readiness {
-        print_readiness(readiness, false, out)?;
+        print_readiness(readiness, None, out)?;
     }
     let line = match &gate.status {
         Some(status) => format!(

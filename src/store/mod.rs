@@ -180,6 +180,19 @@ impl Store {
             .join(format!("{}.{name}.json", pr.store_key()))
     }
 
+    /// The file that changes whenever a value of `pr` is saved or removed,
+    /// so a reader such as a status line can tell by its modification time
+    /// that what it shows may be out of date.
+    pub fn stamp(&self, pr: &PrRef) -> PathBuf {
+        self.dir
+            .join("github")
+            .join(format!("{}.stamp", pr.store_key()))
+    }
+
+    fn touch(&self, pr: &PrRef) -> std::io::Result<()> {
+        fs::write(self.stamp(pr), Timestamp::now().to_string())
+    }
+
     /// Saves `value` as `name` of `pr`, in place of the one before. Readers
     /// never see half a file: it is written beside and then moved.
     pub fn save<T: Serialize>(&self, pr: &PrRef, name: &str, value: &T) -> Result<()> {
@@ -193,7 +206,8 @@ impl Store {
             fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
             let part = path.with_extension(format!("{}.part", std::process::id()));
             fs::write(&part, serde_json::to_vec(&saved)?)?;
-            fs::rename(&part, &path)
+            fs::rename(&part, &path)?;
+            self.touch(pr)
         };
         write().with_context(|| format!("can't write {}", path.display()))
     }
@@ -201,7 +215,7 @@ impl Store {
     /// Removes the value `name` of `pr`, if there is one.
     pub fn forget(&self, pr: &PrRef, name: &str) -> Result<()> {
         let path = self.saved_path(pr, name);
-        match fs::remove_file(&path) {
+        match fs::remove_file(&path).and_then(|()| self.touch(pr)) {
             Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
                 Err(err).with_context(|| format!("can't remove {}", path.display()))
             }
@@ -301,8 +315,13 @@ mod tests {
         let err = blocked.save(&pr(), "ready", &1_u32).unwrap_err();
         assert!(err.to_string().starts_with("can't write"), "{err}");
 
-        // Forgotten, it is none; forgetting none is fine.
+        // Forgotten, it is none; forgetting none is fine. Each save and each
+        // removal moves the stamp on.
+        let stamp = dir.path().join("github/octo__repo__7.stamp");
+        assert_eq!(store.stamp(&pr()), stamp);
+        let saved = fs::read_to_string(&stamp).unwrap();
         store.forget(&pr(), "ready").unwrap();
+        assert_ne!(fs::read_to_string(&stamp).unwrap(), saved);
         assert_eq!(store.saved::<u32>(&pr(), "ready", hour), None);
         store.forget(&pr(), "ready").unwrap();
         fs::create_dir_all(&file).unwrap();

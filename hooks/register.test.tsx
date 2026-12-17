@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import { failure } from './read'
 import { brief, prTone, row, status } from './text'
@@ -80,7 +80,9 @@ type Answer = { exitCode: number; stdout: string; stderr: string }
 // `answer` answers for it, gh with the pull request of the checkout, the
 // first of `checkout` each time, or with MERGED for a pull request in
 // `closed`. Every program run is kept in `runs`, every pane opened in
-// `opened`. A run that `hold` gives a promise for waits for it first.
+// `opened`. A run that `hold` gives a promise for waits for it first. A file
+// has the time `stats` gives it, or is missing. The clock moves only when
+// the test moves the one returned.
 function engine(
   on: any,
   runs: string[][],
@@ -95,6 +97,7 @@ function engine(
     ready = READY as object,
     hold = (_: readonly string[]): Promise<void> | null => null,
     surfaces = ['terminal'] as string[],
+    stats = new Map<string, number>(),
   } = {},
 ) {
   on('session.surfaces', () => ({ value: [...surfaces] }))
@@ -113,7 +116,12 @@ function engine(
   on('ui.panes', () => ({
     value: opened.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
   }))
-  on('clock.every', () => ({ value: { cancel: () => {} } }) as never)
+  on('fs.stat', (_: unknown, e: { path: string }) => {
+    const time = stats.get(e.path)
+    if (time === undefined) return { deny: `no such file: ${e.path}` }
+
+    return { value: { kind: 'file', size: 0, mtimeMs: time, isLink: false } }
+  })
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('tool.call', async () => {
     await ran
@@ -153,6 +161,8 @@ function engine(
 
     return { value: { exitCode: 0, stdout: JSON.stringify(list), stderr: '' } }
   })
+
+  return mock.clock(on)
 }
 
 // Lets the refreshes the plugin started without waiting for them finish.
@@ -257,7 +267,7 @@ test('without a pull request, a bot is switched for the checkout', async ($, on)
 test('an error of rlp is shown', async ($, on) => {
   on('command.register', () => ({ value: { command: 'review-bots' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('clock.every', () => ({ value: { cancel: () => {} } }) as never)
+  mock.clock(on)
   on('session.surfaces', () => ({ value: ['terminal'] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.panes', () => ({
@@ -681,6 +691,41 @@ test('the band shows what rlp watch read last, and asks for the bots only for th
   await settle()
   expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
   expect(runs).not.toContainEqual(['rlp', '--json', 'bots', 'owner/repo#42', '--max-age', '120'])
+})
+
+test('the band reads anew once rlp stamps a shown pull request, else when it grew old', async ($, on) => {
+  const runs: string[][] = []
+  const stamp = '/store/github/owner__repo__42.stamp'
+  const stats = new Map([[stamp, 1]])
+  const clock = engine(on, runs, 0, { ready: { ...READY, stamp }, stats })
+  const asked = async (ms: number) => {
+    runs.length = 0
+    await clock.advance(ms)
+    await settle()
+
+    return runs.some(run => run[2] === 'ready')
+  }
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await settle()
+  // The first look at a stamp reads once more, as rlp may have kept
+  // something since; then the band reads only on a change.
+  expect(await asked(1_500)).toBe(true)
+  expect(await asked(1_500)).toBe(false)
+
+  // A command of rlp kept something: the band reads at once, from the cache.
+  stats.set(stamp, 2)
+  expect(await asked(1_500)).toBe(true)
+  expect(runs).toContainEqual(['rlp', '--json', 'ready', 'owner/repo#42', '--max-age', '120'])
+  // A stamp that went away counts as a change too.
+  stats.delete(stamp)
+  expect(await asked(1_500)).toBe(true)
+
+  // Without a change, the band reads again only once what it read last, at
+  // 6 s, is 130 s old: older than what rlp takes from its cache.
+  expect(await asked(127_500)).toBe(false)
+  expect(await asked(1_500)).toBe(false)
+  expect(await asked(1_500)).toBe(true)
 })
 
 test('the pane waits for the bots it has not read yet', async ($, on) => {

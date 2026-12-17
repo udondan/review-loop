@@ -4,14 +4,20 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Bot, BotList, View } from '../types'
 
 import { toolPr } from './pr'
-import { checkoutPr, checkoutRepos, failure, readBots, readPr, rlp, switchScope } from './read'
+import { MAX_AGE_S, checkoutPr, checkoutRepos, failure, readBots, readPr, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
+import { stamped } from './stamp'
 import { EMPTY, flipped, merged, paneShows, shown } from './view'
 
 const PANE = 'review-bots'
 const TITLE = 'Review bots'
 const COMMAND = 'review-bots'
-const EVERY_MS = 60_000
+// How often the band looks whether rlp changed what it keeps of a pull
+// request: a look at a file's time, which asks neither rlp nor GitHub.
+const TICK_MS = 1_500
+// How long the band shows what it read when nothing changed: a little over
+// MAX_AGE_S, so the parts it read last are old enough to be read anew.
+const STALE_MS = (MAX_AGE_S + 10) * 1_000
 
 const view = atom(
   { plugin: 'review-loop', key: 'view' } as const,
@@ -34,6 +40,9 @@ const view = atom(
 // never throws away what an earlier one finished.
 let started = 0
 let saved = 0
+// When the last refresh started, by the session's clock.
+let looked = Number.NEGATIVE_INFINITY
+let ticking = false
 
 // rlp takes what any rlp command, a running watch above all, read of a pull
 // request lately, so a refresh asks GitHub only for what nobody read then.
@@ -41,6 +50,7 @@ let saved = 0
 // for an open pane.
 async function refresh($: EngineInterface): Promise<void> {
   const mine = ++started
+  looked = await $.clock.now()
   const v = await read($, view)
   const checkout = v.named.length === 0 ? await checkoutPr($) : null
   const prs = shown({ ...v, checkout })
@@ -140,13 +150,27 @@ async function look($: EngineInterface): Promise<void> {
   if ((await $.session.surfaces()).length > 0) await refresh($)
 }
 
+// Refreshes as soon as any rlp command, a watch above all, changed what it
+// keeps of a shown pull request, and once what the band shows is older than
+// STALE_MS, for the parts no command read since.
+async function tick($: EngineInterface): Promise<void> {
+  if (ticking) return
+  ticking = true
+  try {
+    const changed = await stamped($, await read($, view))
+    if (changed || (await $.clock.now()) - looked >= STALE_MS) await look($)
+  } finally {
+    ticking = false
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
       description: 'Show the review bots of rlp and switch them on or off',
     })
-    $.clock.every(EVERY_MS, () => look($))
+    $.clock.every(TICK_MS, () => tick($))
     void look($)
 
     return next(e)

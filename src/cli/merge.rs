@@ -70,7 +70,7 @@ pub(super) async fn merge(
     if json {
         writeln!(out, "{}", serde_json::to_string(&merge)?)?;
     } else {
-        print_readiness(&merge.readiness, false, out)?;
+        print_readiness(&merge.readiness, None, out)?;
         let method = merge.method.map_or("-", |m| m.as_str());
         let line = match merge.outcome {
             Outcome::Merged => format!(
