@@ -577,6 +577,7 @@ test('the band puts the badges of its lines in columns, a bot a line lacks as a 
     behind: true,
   }
   engine(on, runs, 0, {
+    ready: READY,
     answer: argv =>
       argv[2] === 'ready' && argv[3] === 'owner/repo#7'
         ? { exitCode: 1, stdout: JSON.stringify(other), stderr: '' }
