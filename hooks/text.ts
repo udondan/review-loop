@@ -40,7 +40,7 @@ const MARK: Record<string, string> = {
 // findings, yellow while it works, red when it has open findings or can't
 // review.
 function tone(state: string, open: number): Tone {
-  if (state === 'findings') return open > 0 ? 'error' : 'success'
+  if (state === 'findings' || state === 'clean') return open > 0 ? 'error' : 'success'
 
   return TONE[state]
 }
@@ -60,7 +60,7 @@ const SAY: Record<string, string> = {
 // A bot's state for the head in a sign: findings are a cross while one is
 // open, else a check.
 function sign(state: string, open: number): string {
-  if (state === 'findings') return open > 0 ? '✗' : '✓'
+  if (state === 'findings' || state === 'clean') return open > 0 ? '✗' : '✓'
 
   return MARK[state] ?? state
 }

@@ -369,6 +369,38 @@ test('a bot of another repository is switched in the user configuration', async 
   await ui.unmount()
 })
 
+test('a bot on by itself of another repository is turned off by naming the others', async ($, on) => {
+  const runs: string[][] = []
+  const auto = (name: string) => (bot: (typeof LIST.bots)[number]) => (bot.bot === name ? { ...bot, active: 'auto' } : bot)
+  engine(on, runs, 0, { list: { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(auto('codex')).map(auto('graphite')) } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await settle()
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'on', '--global', 'graphite'])
+  await settle()
+  await ui.unmount()
+})
+
+test('the only bot on by itself of another repository is turned off by name', async ($, on) => {
+  const runs: string[][] = []
+  const list = { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(bot => (bot.bot === 'codex' ? { ...bot, active: 'auto' } : bot)) }
+  engine(on, runs, 0, { list })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
+  await settle()
+  await ui.press({ key: 'codex' })
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--global', 'codex'])
+  await settle()
+  await ui.unmount()
+})
+
 test('a bot is not switched while the repository of the checkout is unknown', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs, 0, {
@@ -781,6 +813,13 @@ test('a bot that will not review shows by its sign in its own column', () => {
     ['codex ❗', 'bot:codex'],
   ])
   expect(prTone({ ...entry, ready: { ...READY, ready: false, bots: [bot('claude', 'declined')], open_threads: [], checks: [] } as never })).toBe('warning')
+})
+
+test('a bot clean with the head but with an open thread shows a cross', () => {
+  const entry = { list: null, listError: null, error: null, report: null, reportError: null }
+  const bot = { bot: 'codex', ready: false, waived: false, state: 'clean' }
+  const parts = line({ ...entry, ready: { ...READY, bots: [bot], open_threads: [{ bot: 'codex' }], checks: [] } as never })
+  expect(parts.find(part => part.slot === 'bot:codex')).toMatchObject({ text: 'codex ✗ 1', color: 'error' })
 })
 
 test('a readiness rlp can no longer read is not shown', async ($, on) => {

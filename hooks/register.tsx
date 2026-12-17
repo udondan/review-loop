@@ -8,6 +8,7 @@ import { toolPr } from './pr'
 import { MAX_AGE_S, checkoutPr, checkoutRepos, failure, readBots, readPr, readVersion, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
+import { switchArgs } from './switch'
 import { EMPTY, flipped, merged, paneShows, shown } from './view'
 
 const PANE = 'review-bots'
@@ -131,7 +132,7 @@ async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void
     await update($, view, old => ({ ...old, failed, busy: null }))
     return
   }
-  await write($, [verb, scope, bot.bot], `${bot.bot} ${verb}`, { pr: paneShows(v), bot: bot.bot, verb })
+  await write($, switchArgs(bot, list, verb, scope), `${bot.bot} ${verb}`, { pr: paneShows(v), bot: bot.bot, verb })
 }
 
 async function reset($: EngineInterface): Promise<void> {
