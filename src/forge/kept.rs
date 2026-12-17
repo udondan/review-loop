@@ -38,6 +38,9 @@ pub struct Kept<F> {
     /// The pull requests read so far: a write that names none, such as the
     /// resolving of a thread, forgets their parts.
     read: Mutex<Vec<PrRef>>,
+    /// The pull requests read as closed or merged: of them only the state
+    /// is kept.
+    closed: Mutex<Vec<PrRef>>,
 }
 
 /// A check with what its app says, which the output of a check leaves out.
@@ -109,6 +112,7 @@ impl<F: Forge> Kept<F> {
             store,
             max_age: None,
             read: Mutex::new(Vec::new()),
+            closed: Mutex::new(Vec::new()),
         }
     }
 
@@ -157,9 +161,46 @@ impl<F: Forge> Kept<F> {
             return Ok(value);
         }
         let value = read.await?;
-        // A part that can't be kept is read anew next time.
-        let _ = self.store.save(pr, name, &value);
+        if !self.is_closed(pr) {
+            // A part that can't be kept is read anew next time.
+            let _ = self.store.save(pr, name, &value);
+        }
         Ok(value)
+    }
+
+    fn is_closed(&self, pr: &PrRef) -> bool {
+        self.closed.lock().is_ok_and(|closed| closed.contains(pr))
+    }
+
+    /// Forgets the parts that `pull`, just read, makes useless: all but its
+    /// state once it is closed or merged, and those of an earlier head
+    /// `before` that only matter for the head.
+    fn tidy(&self, pr: &PrRef, pull: &Pull, before: Option<&str>) {
+        let names = self.store.names(pr);
+        if pull.open {
+            let Some(before) = before.filter(|before| *before != pull.head) else {
+                return;
+            };
+            let suffix = format!("-{before}");
+            let head_bound = |name: &&String| {
+                (name.starts_with("behind-") || name.starts_with("changes-"))
+                    && name.ends_with(&suffix)
+            };
+            names
+                .iter()
+                .filter(head_bound)
+                .for_each(|name| self.forget(pr, name));
+        } else {
+            if let Ok(mut closed) = self.closed.lock()
+                && !closed.contains(pr)
+            {
+                closed.push(pr.clone());
+            }
+            names
+                .iter()
+                .filter(|name| *name != PULL)
+                .for_each(|name| self.forget(pr, name));
+        }
     }
 
     /// Forgets the part `name` of `pr`, once a write changed it. One that
@@ -183,7 +224,13 @@ impl<F: Forge> Forge for Kept<F> {
     }
 
     async fn pull(&self, pr: &PrRef) -> Result<Pull> {
-        self.part(pr, PULL, self.inner.pull(pr)).await
+        let before = self
+            .store
+            .saved::<Pull>(pr, PULL, LASTING)
+            .map(|pull| pull.head);
+        let pull = self.part(pr, PULL, self.inner.pull(pr)).await?;
+        self.tidy(pr, &pull, before.as_deref());
+        Ok(pull)
     }
 
     async fn commit_time(&self, pr: &PrRef, sha: &str) -> Result<Timestamp> {
@@ -418,6 +465,58 @@ mod tests {
         };
         forge.set_status(&pr, "abc", &status).await.unwrap_err();
         assert_eq!(kept(), [PULL, THREADS, COMMENTS]);
+    }
+
+    /// A pull request read as merged keeps only its state; one read with a
+    /// new head forgets what only mattered for the earlier head.
+    #[tokio::test]
+    async fn forgets_what_the_pull_request_no_longer_needs() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let pr: PrRef = "octo/repo#7".parse().unwrap();
+        let github = GitHub::new(&server.uri(), "token".to_owned()).unwrap();
+        let forge = Kept::new(github, store.clone());
+        let serve = |head: &str, state: &str| {
+            let body = serde_json::json!({
+                "head": { "sha": head }, "base": { "ref": "main" }, "state": state,
+            });
+            Mock::given(path("/repos/octo/repo/pulls/7"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(body))
+                .up_to_n_times(1)
+        };
+        let parts = [
+            "behind-main-old",
+            "changes-main-old",
+            "checks-old",
+            "behind-main-new",
+        ];
+        for name in parts {
+            store.save(&pr, name, &0_u32).unwrap();
+        }
+
+        // The first read knows no earlier head; the same head again keeps all.
+        for _ in 0..2 {
+            serve("old", "open").mount(&server).await;
+            forge.pull(&pr).await.unwrap();
+        }
+        assert_eq!(store.names(&pr).len(), 5);
+        serve("new", "open").mount(&server).await;
+        forge.pull(&pr).await.unwrap();
+        assert_eq!(store.names(&pr), ["behind-main-new", "checks-old", PULL]);
+
+        serve("new", "closed").mount(&server).await;
+        forge.pull(&pr).await.unwrap();
+        assert_eq!(store.names(&pr), [PULL]);
+        // What is read of it later is not kept.
+        assert_eq!(forge.changes(&pr, "main", "new").await.unwrap(), None);
+        assert_eq!(store.names(&pr), [PULL]);
+        serve("new", "closed").mount(&server).await;
+        forge.pull(&pr).await.unwrap();
+        assert_eq!(store.names(&pr), [PULL]);
     }
 
     #[test]

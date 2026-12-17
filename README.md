@@ -232,6 +232,13 @@ pull request anew; `rlp --json ready` names the file as `stamp`. Whatever
 shows the pull request can watch the file's time and read again as soon as
 it changes.
 
+The store does not grow for ever. Once a command reads a pull request as
+merged or closed, only its state stays; when it reads a new head, the
+parts that compared the earlier head with the base go. Parts that no
+command wrote for 30 days are removed, at most once a day. The records of
+answered findings (`<pull request>.jsonl`) stay, so `watch` still knows a
+repeat.
+
 A bot that finds something in every push keeps a pull request in the loop.
 `ready.max_reviews` caps how many reviews of the pull request a bot gets,
 one per commit it came to `clean` or `findings` for; `--max-reviews

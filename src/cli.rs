@@ -508,12 +508,18 @@ fn user_file<'a>(file: Option<&'a std::path::Path>, env: &'a Env) -> UserFile<'a
     }
 }
 
-/// The store of the configuration.
+/// How long a value of a pull request is kept in the store without a write.
+const STORE_MAX_AGE: std::time::Duration = std::time::Duration::from_hours(30 * 24);
+
+/// The store of the configuration, cleared of what no command wrote for a
+/// while.
 pub(crate) fn open_store(config: &Config) -> Result<Store> {
-    Ok(Store::new(match &config.store.dir {
+    let store = Store::new(match &config.store.dir {
         Some(dir) => dir.clone(),
         None => store::default_dir()?,
-    }))
+    });
+    store.sweep(STORE_MAX_AGE);
+    Ok(store)
 }
 
 /// The reason of `reject`: `reason`, or the content of `file`.
