@@ -979,6 +979,23 @@ test('the findings say when a later read failed, above what was read before', as
   await ui.unmount()
 })
 
+test('a thread a person opened counts and shows in the findings, also when rlp could not report', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    ready: { ...QUIET, open_threads: [{ id: 9, author: 'alice', path: 'd.rs', line: 3, url: 'https://x/9' }] },
+    answer: argv => (argv[2] === 'report' ? { exitCode: 1, stdout: '', stderr: 'rlp: rate limited\n' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /Findings/ }))?.text).toBe(' Findings (1 open) ')
+  expect((await ui.find({ type: 'Text', text: /rate/ }))?.props).toMatchObject({ color: 'error' })
+  expect((await ui.find({ type: 'Link', text: 'd.rs:3' }))?.props).toMatchObject({ href: 'https://x/9' })
+  expect(await ui.find({ type: 'Text', text: 'no findings' })).toBeUndefined()
+  await ui.unmount()
+})
+
 // The versions of the plugin and of rlp, in red when they differ; a build
 // of rlp compares by its x.y.z.
 for (const [version, text, color] of [

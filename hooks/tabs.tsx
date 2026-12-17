@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Entry, Tab } from '../types'
 
-import { checkRows, findingRows } from './rows'
+import { checkRows, findingRows, openCount } from './rows'
 import type { Row } from './rows'
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
@@ -11,7 +11,7 @@ type Elements = ReturnType<EngineInterface['ui']['resolve']>
 // from being ready.
 function names(entry: Entry | undefined): Record<Tab, string> {
   const failed = entry?.ready?.checks.filter(check => check.state === 'failure').length ?? 0
-  const open = entry?.report?.open.length ?? 0
+  const open = openCount(entry)
 
   return {
     checks: failed > 0 ? `Checks (${failed} failed)` : 'Checks',
@@ -84,14 +84,17 @@ export function drawChecks(el: Elements, entry: Entry | undefined) {
 // what was read before, so that does not pass for the current state.
 export function drawFindings(el: Elements, entry: Entry | undefined) {
   const { Box, Text } = el
-  if (entry?.report == null) return <Text dimColor>{entry?.reportError ?? '…'}</Text>
-  const rows = findingRows(entry.report, entry.ready?.open_threads)
-  const error = entry.reportError === null ? null : <Text color="error">{entry.reportError}</Text>
+  const failed = entry?.reportError ?? null
+  if (entry?.report == null && failed === null) return <Text dimColor>…</Text>
+  // Without a report, the open review threads still show, under its error.
+  const rows = findingRows(entry?.report ?? null, entry?.ready?.open_threads)
+  const error = failed === null ? null : <Text color="error">{failed}</Text>
 
   return (
     <Box flexDirection="column">
       {error}
-      {rows.length === 0 ? <Text dimColor>no findings</Text> : drawTable(el, rows, 'finding')}
+      {rows.length > 0 && drawTable(el, rows, 'finding')}
+      {rows.length === 0 && entry?.report != null && <Text dimColor>no findings</Text>}
     </Box>
   )
 }

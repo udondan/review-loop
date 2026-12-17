@@ -49,28 +49,16 @@ function handled(entry: Recorded): Part {
 // person opened, then the recorded ones as they were recorded, each linked
 // by its place to where it was raised. A finding that came back counts its
 // repeats instead of a row of each.
-export function findingRows(report: Report, threads: Thread[] = []): Row[] {
-  const ids = new Set(report.entries.map(entry => entry.id))
+export function findingRows(report: Report | null, threads: Thread[] = []): Row[] {
+  const entries = report?.entries ?? []
+  const ids = new Set(entries.map(entry => entry.id))
   const repeats = new Map<string, number>()
-  for (const entry of report.entries) {
+  for (const entry of entries) {
     if (entry.same_as != null && ids.has(entry.same_as)) {
       repeats.set(entry.same_as, (repeats.get(entry.same_as) ?? 0) + 1)
     }
   }
-  const open = report.open.map(finding => ({
-    cells: [{ text: finding.bot ?? '?' }, { text: place(finding) }, { text: 'open', color: 'error' as const }],
-    url: finding.url,
-    linked: 1,
-  }))
-  const known = new Set(report.open.flatMap(finding => [finding.id, finding.url]))
-  const others = threads
-    .filter(thread => !known.has(String(thread.id)) && !known.has(thread.url ?? ''))
-    .map(thread => ({
-      cells: [{ text: thread.bot ?? thread.author ?? '?' }, { text: place(thread) }, { text: 'open', color: 'error' as const }],
-      url: thread.url ?? null,
-      linked: 1,
-    }))
-  const recorded = report.entries
+  const recorded = entries
     .filter(entry => entry.same_as == null || !ids.has(entry.same_as))
     .map(entry => {
       const times = repeats.get(entry.id) ?? 0
@@ -80,7 +68,30 @@ export function findingRows(report: Report, threads: Thread[] = []): Row[] {
       return { cells: [{ text: entry.bot ?? '?' }, { text: place(entry) }, { ...state, text }], url: entry.url, linked: 1 }
     })
 
-  return [...open, ...others, ...recorded]
+  return [...openRows(report, threads), ...recorded]
+}
+
+// The open findings of rlp's report, and the open review threads it does
+// not report; without a report, the threads alone.
+function openRows(report: Report | null, threads: Thread[]): Row[] {
+  const found = report?.open ?? []
+  const known = new Set(found.flatMap(finding => [finding.id, finding.url]))
+  const others = threads.filter(thread => !known.has(String(thread.id)) && !known.has(thread.url ?? ''))
+  const row = (who: string, finding: Open | Thread, url: string | null) => ({
+    cells: [{ text: who }, { text: place(finding) }, { text: 'open', color: 'error' as const }],
+    url,
+    linked: 1,
+  })
+
+  return [
+    ...found.map(finding => row(finding.bot ?? '?', finding, finding.url)),
+    ...others.map(thread => row(thread.bot ?? thread.author ?? '?', thread, thread.url ?? null)),
+  ]
+}
+
+// How many findings and review threads of a pull request are open.
+export function openCount(entry: Entry | undefined): number {
+  return openRows(entry?.report ?? null, entry?.ready?.open_threads ?? []).length
 }
 
 // The tab the pane opens on until the user chose one: the one that shows
@@ -89,7 +100,7 @@ export function tabOf(v: View, entry: Entry | undefined): Tab {
   if (v.tab !== null) return v.tab
   const ready = entry?.ready
   if (ready?.checks.some(check => check.state === 'failure') === true) return 'checks'
-  if ((ready?.open_threads.length ?? 0) > 0 || (entry?.report?.open.length ?? 0) > 0) return 'findings'
+  if (openCount(entry) > 0) return 'findings'
 
   return 'bots'
 }
