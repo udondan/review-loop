@@ -46,19 +46,55 @@ export function short(pr: string, repos: string[]): string {
   return repos.includes(repo?.toLowerCase() ?? '') ? `#${number}` : pr
 }
 
+// The columns of the band: every slot of its lines, so a slot one line
+// lacks keeps its place in the others. The badges of what keeps a pull
+// request waiting come first, by their place in the line, then the bots in
+// the order they first come.
+export function columns(lines: Part[][]): string[] {
+  const slots = [...new Set(lines.flat().flatMap(part => (part.slot === undefined ? [] : [part.slot])))]
+  const rank = (slot: string) => (slot.startsWith('status:') ? Number(slot.slice(7)) : Infinity)
+
+  return slots.sort((a, b) => rank(a) - rank(b))
+}
+
 // A line per pull request, each with its name linked to its page and a
-// button that opens the pane on it.
+// button that opens the pane on it. The names, the badges of one kind and
+// the buttons stand in columns of one width, a badge a line lacks as a gap.
 export function drawBand(el: Elements, v: View, open: (pr: string) => unknown) {
   const { Box, Text, Button, Link } = el
+  const prs = shown(v)
+  const lines = new Map(prs.map(pr => [pr, line(v.entries[pr])]))
+  const slots = columns([...lines.values()])
+  const width = (slot: string) =>
+    Math.max(0, ...[...lines.values()].map(list => list.find(p => p.slot === slot)?.text.length ?? 0))
+  const widths = new Map(slots.map(slot => [slot, width(slot)]))
+  const names = Math.max(0, ...prs.map(pr => short(pr, v.repos).length))
+  const cells = (pr: string, list: Part[]) => {
+    // A line without slots, such as an error, is not put in columns.
+    if (!list.some(part => part.slot !== undefined)) return parts(el, list, pr)
+
+    return slots.map(slot => {
+      const part = list.find(p => p.slot === slot)
+      const w = widths.get(slot) ?? 0
+      if (part === undefined) return <Text key={`${pr}:${slot}`}>{' '.repeat(w + 2)}</Text>
+
+      return (
+        <Text key={`${pr}:${slot}`} color={part.color} inverse bold wrap="truncate-end">
+          {` ${part.text.padEnd(w)} `}
+        </Text>
+      )
+    })
+  }
 
   return (
     <Box flexDirection="column">
-      {shown(v).map(pr => (
+      {prs.map(pr => (
         <Box key={pr} flexDirection="row" gap={1}>
           <Text bold color={prTone(v.entries[pr])}>
             <Link href={url(pr)}>{short(pr, v.repos)}</Link>
+            {' '.repeat(names - short(pr, v.repos).length)}
           </Text>
-          {parts(el, line(v.entries[pr]), pr)}
+          {cells(pr, lines.get(pr) ?? [])}
           <Button key={`open:${pr}`} plain label="bots" onPress={() => open(pr)}>
             <Text inverse bold>
               {' bots '}
