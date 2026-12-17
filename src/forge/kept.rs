@@ -51,8 +51,6 @@ struct KeptCheck {
     report: Option<Comment>,
     running: Option<Comment>,
     #[serde(default)]
-    skipped: bool,
-    #[serde(default)]
     annotations: u32,
 }
 
@@ -61,7 +59,6 @@ impl From<Check> for KeptCheck {
         Self {
             report: check.report.clone(),
             running: check.running.clone(),
-            skipped: check.skipped,
             annotations: check.annotations,
             check,
         }
@@ -73,7 +70,6 @@ impl From<KeptCheck> for Check {
         Self {
             report: kept.report,
             running: kept.running,
-            skipped: kept.skipped,
             annotations: kept.annotations,
             ..kept.check
         }
@@ -402,6 +398,32 @@ mod tests {
     use crate::forge::github::GitHub;
 
     const HOUR: Duration = Duration::from_secs(3600);
+
+    /// A skipped check says so in its output and keeps it in the store; a
+    /// check that was not skipped leaves it out.
+    #[test]
+    fn a_skipped_check_says_so() {
+        let check = Check {
+            name: "lint".into(),
+            state: crate::forge::CheckState::Success,
+            url: None,
+            report: None,
+            running: None,
+            skipped: true,
+            annotations: 2,
+        };
+        let text = serde_json::to_string(&KeptCheck::from(check.clone())).unwrap();
+        let kept: KeptCheck = serde_json::from_str(&text).unwrap();
+        assert_eq!(Check::from(kept), check);
+        let shown = serde_json::to_value(&check).unwrap();
+        assert_eq!(shown["skipped"], true);
+        let plain = Check {
+            skipped: false,
+            ..check
+        };
+        let shown = serde_json::to_value(&plain).unwrap();
+        assert!(shown.get("skipped").is_none(), "{shown}");
+    }
 
     /// Each write forgets the parts it changes, whether it worked or not:
     /// the server here refuses them all.

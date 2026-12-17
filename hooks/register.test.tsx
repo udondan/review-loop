@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { columns } from './draw'
 import { failure } from './read'
+import { checkRows, findingRows, versions } from './rows'
+import { VERSION } from './version'
 import { brief, line, prTone, row, status } from './text'
 import { flipped } from './view'
 
@@ -73,6 +75,22 @@ const READY = {
   closed: false,
 }
 
+// A pull request without open threads: the pane opens on its bots.
+const QUIET = { ...READY, open_threads: [] }
+
+const REPORT = {
+  entries: [
+    { id: '1', kind: 'rejected', bot: 'codex', path: 'src/a.rs', line: 3, url: 'https://x/1', reason: 'Checked in parse().' },
+    { id: '2', kind: 'rejected', bot: 'codex', path: 'src/a.rs', line: 3, url: 'https://x/2', reason: 'Checked in parse().', same_as: '1' },
+    { id: '3', kind: 'fixed', bot: 'claude', path: 'src/b.rs', line: null, url: 'https://x/3', fixed_sha: 'abcdef1234' },
+    { id: '4', kind: 'rejected', bot: null, path: null, url: 'https://x/4', reason: 'tests', rule: 'unwrap' },
+  ],
+  open: [] as object[],
+}
+
+// A finding nobody answered yet.
+const OPEN = { id: '5', bot: 'codex', path: 'src/c.rs', line: 9, url: 'https://x/5' }
+
 type Run = { argv: readonly string[] }
 
 type Answer = { exitCode: number; stdout: string; stderr: string }
@@ -95,7 +113,9 @@ function engine(
     ran = Promise.resolve(),
     closed = new Set<string>(),
     opened = [] as string[],
-    ready = READY as object,
+    ready = QUIET as object,
+    report = REPORT as object,
+    version = 'rlp 0.1.7\n',
     hold = (_: readonly string[]): Promise<void> | null => null,
     surfaces = ['terminal'] as string[],
     stats = new Map<string, number>(),
@@ -153,6 +173,8 @@ function engine(
         },
       }
     }
+    if (e.argv[1] === '--version') return { value: { exitCode: 0, stdout: version, stderr: '' } }
+    if (e.argv[2] === 'report') return { value: { exitCode: 0, stdout: JSON.stringify(report), stderr: '' } }
     if (e.argv[2] === 'ready') {
       const pr = e.argv[3] ?? ''
       const told = { ...(ready as { ready: boolean }), closed: closed.has(pr) }
@@ -186,9 +208,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42 --request' })
 
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /owner\/repo#42/ }))?.text).toBe(
-      'owner/repo#42',
-    )
+    // A pull request of a remote of the checkout is named by its number alone.
+    expect((await ui.find({ type: 'Text', text: /#42/ }))?.text).toBe('#42')
     // A choice for the checkout alone says so, by the button that undoes it.
     expect((await ui.find({ type: 'Text', text: /checkout/ }))?.text).toBe('(this checkout only)')
     expect((await ui.find({ type: 'Button', key: 'reset' }))?.text).toBe(' ↺ reset ')
@@ -234,7 +255,7 @@ test('without a call of rlp, the pull request of the checkout counts', async ($,
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /owner\/repo#7/ }))?.text).toBe('owner/repo#7')
+  expect((await ui.find({ type: 'Text', text: /#7$/ }))?.text).toBe('#7')
   await ui.unmount()
 })
 
@@ -384,14 +405,15 @@ test('the pull request is the one the last call of rlp names', async ($, on) => 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // With several pull requests, the button of the one shown stands out.
   const shows = async (pr: string) =>
-    expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe(pr)
+    expect((await ui.find({ type: 'Button', key: `pr:${pr}` }))?.props).toMatchObject({ dimColor: false })
 
   await $.tool.call({
     tool: 'Bash',
     command: 'rlp reject owner/repo#42 1 --reason "fixed in https://github.com/owner/repo/pull/9"',
   })
-  await shows('owner/repo#42')
+  expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('#42')
   await $.tool.call({
     tool: 'Bash',
     command: 'rlp status a/b#1 && ~/.cargo/bin/rlp ready https://github.com/c/d/pull/2; echo a/b#3',
@@ -421,7 +443,7 @@ test('without a call of rlp, the pull request follows the checkout', async ($, o
   await $.command.run({ command: 'review-bots', args: '' } as never)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('owner/repo#8')
+  expect((await ui.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('#8')
   await ui.unmount()
 })
 
@@ -479,7 +501,7 @@ test('a running rlp call already shows its pull request', async ($, on) => {
   await new Promise<void>(resolve => setTimeout(resolve, 20))
   expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#9', '--max-age', '120'])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /owner\/repo#9/ }))?.text).toBe('owner/repo#9')
+  expect((await ui.find({ type: 'Text', text: /#9/ }))?.text).toBe('#9')
   done()
   await call
   await ui.unmount()
@@ -501,7 +523,7 @@ test('a switch whose rlp does not start shows why', async ($, on) => {
 test('the band shows a line for each pull request and opens the pane on it', async ($, on) => {
   const runs: string[][] = []
   const opened: string[] = []
-  engine(on, runs, 0, { opened })
+  engine(on, runs, 0, { opened, ready: READY })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   // The pane opens only when asked for.
   expect(opened).toEqual([])
@@ -521,9 +543,14 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual(['review-bots'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await pane.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('owner/repo#42')
+  // The buttons name the pull requests as the band does; the heading below
+  // them does not repeat the name.
+  const button = async (pr: string) => (await pane.find({ type: 'Button', key: `pr:${pr}` }))?.props
+  expect(await button('owner/repo#42')).toMatchObject({ label: '#42', dimColor: false })
+  expect(await button('other/repo#5')).toMatchObject({ label: 'other/repo#5', dimColor: true })
+  expect(await pane.find({ type: 'Text', text: /#\d+$/ })).toBeUndefined()
   await pane.press({ key: 'pr:other/repo#5' })
-  expect((await pane.find({ type: 'Text', text: /#\d+$/ }))?.text).toBe('other/repo#5')
+  expect(await button('other/repo#5')).toMatchObject({ dimColor: false })
   await pane.unmount()
   // The button of another pull request switches the open pane to it; the
   // button of the one it shows closes it, and the next opens it again.
@@ -686,14 +713,14 @@ test('the state of a pull request and its bots has a color', async () => {
   expect(said('findings', 2)).toEqual({ text: '2 open', color: 'error' })
   expect(said('findings', 0)).toEqual({ text: 'resolved', color: 'success' })
   expect(said('quota', 0)?.text).toBe('over quota')
-  const entry = { list: null, listError: null, error: null }
+  const entry = { list: null, listError: null, error: null, report: null, reportError: null }
   expect(prTone({ ...entry, ready: { ...ready, ready: true } })).toBe('success')
   expect(prTone({ ...entry, ready: { ...ready, conflict: true } })).toBe('error')
   expect(prTone({ ...entry, ready })).toBe('warning')
 })
 
 test('the band names the bot that will not review, instead of waiting for it', () => {
-  const entry = { list: null, listError: null, error: null }
+  const entry = { list: null, listError: null, error: null, report: null, reportError: null }
   const bot = (name: string, state: string, more = {}) => ({ bot: name, ready: false, waived: false, state, ...more })
   const first = (bots: object[]) =>
     line({ ...entry, ready: { ...READY, ready: false, bots, open_threads: [], checks: [] } as never })[0]
@@ -852,4 +879,127 @@ test('a switch shows at once in the pull request it was made for', () => {
   expect(after['x/y#9']?.list?.bots.find(bot => bot.bot === 'sourcery')?.active).toBe('on')
   expect(after['x/y#8']?.list).toBeNull()
   expect(after['a/b#1']?.list?.bots.find(bot => bot.bot === 'codex')?.active).toBe('on')
+})
+
+test('the pane opens on a failed check, and then on the tab the user chose', async ($, on) => {
+  const runs: string[][] = []
+  const ready = {
+    ...QUIET,
+    checks: [{ name: 'build', state: 'failure', url: 'https://run/1' }, { name: 'e2e', state: 'pending' }],
+    passed: [{ name: 'docs', state: 'success', skipped: true }, { name: 'lint', state: 'success' }],
+  }
+  engine(on, runs, 0, { ready, report: { ...REPORT, open: [OPEN] } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Button', key: 'tab:checks' }))?.text).toBe(' Checks (1 failed) ')
+  expect((await ui.find({ type: 'Button', key: 'tab:findings' }))?.text).toBe(' Findings (1 open) ')
+  expect((await ui.find({ type: 'Link', text: 'failed' }))?.props).toMatchObject({ href: 'https://run/1' })
+  expect((await ui.find({ type: 'Text', text: /lint/ }))?.text).toBe('✓ lint ')
+  expect((await ui.find({ type: 'Text', text: /skipped/ }))?.text).toBe('  skipped')
+  expect(runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#7', '--max-age', '120'])
+  // The choice stays, also for the next refresh.
+  await ui.press({ key: 'tab:bots' })
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#7' })
+  await settle()
+  expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the pane opens on the findings while one is open', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { report: { ...REPORT, open: [OPEN] } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Link', text: /c\.rs/ }))?.props).toMatchObject({ href: 'https://x/5' })
+  expect((await ui.find({ type: 'Text', text: /came back/ }))?.text).toBe('  rejected: Checked in parse(). · came back 1×')
+  expect((await ui.find({ type: 'Text', text: /fixed/ }))?.text).toBe('  fixed abcdef1')
+  expect((await ui.find({ type: 'Text', text: /unwrap/ }))?.text).toBe('  rule unwrap')
+  await ui.press({ key: 'tab:checks' })
+  expect((await ui.find({ type: 'Text', text: /e2e|build/ }))?.text).toBe('… build')
+  await ui.unmount()
+})
+
+test('a tab says what it could not read', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    ready: { ...QUIET, checks: [] },
+    report: { entries: [], open: [] },
+    answer: argv => (argv[2] === 'ready' ? { exitCode: 2, stdout: '', stderr: 'rlp: no token\n' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab:checks' })
+  expect((await ui.find({ type: 'Text', text: /token/ }))?.text).toBe('rlp: no token')
+  await ui.press({ key: 'tab:findings' })
+  expect((await ui.find({ type: 'Text', text: /findings/ }))?.text).toBe('no findings')
+  await ui.unmount()
+})
+
+test('the tabs say when there is nothing, and the findings why rlp could not report them', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, {
+    ready: { ...QUIET, checks: [] },
+    answer: argv => (argv[2] === 'report' ? { exitCode: 2, stdout: '', stderr: "error: unexpected argument '--max-age'\n" } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab:checks' })
+  expect((await ui.find({ type: 'Text', text: /checks/ }))?.text).toBe('no checks')
+  await ui.press({ key: 'tab:findings' })
+  expect((await ui.find({ type: 'Text', text: /max-age/ }))?.text).toBe("error: unexpected argument '--max-age'")
+  await ui.unmount()
+})
+
+// The versions of the plugin and of rlp, in red when they differ; a build
+// of rlp compares by its x.y.z.
+for (const [version, text, color] of [
+  [`rlp ${VERSION}\n`, `plugin ${VERSION} · rlp ${VERSION}`, 'subtle'],
+  [`rlp ${VERSION}-dev\n`, `plugin ${VERSION} · rlp ${VERSION}-dev`, 'subtle'],
+  ['rlp 9.9.9\n', `plugin ${VERSION} · rlp 9.9.9`, 'error'],
+  [null, `plugin ${VERSION} · rlp ?`, 'error'],
+] as const) {
+  test(`the pane names the versions of the plugin and of rlp (${text})`, async ($, on) => {
+    const runs: string[][] = []
+    engine(on, runs, 0, {
+      version: version ?? '',
+      answer: argv => (version === null && argv[1] === '--version' ? { deny: 'rlp: not found' } : null),
+    })
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    await open($)
+
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    expect((await ui.find({ type: 'Text', text: /^plugin / }))?.props).toMatchObject({ color })
+    expect((await ui.find({ type: 'Text', text: /^plugin / }))?.text).toBe(text)
+    await ui.unmount()
+  })
+}
+
+test('the rows of the checks and findings tabs', () => {
+  const ready = { ...QUIET, checks: [{ name: 'a', state: 'failure' }] } as never
+  expect(checkRows(ready)).toEqual([
+    { cells: [{ text: '✗ a', color: 'error' }, { text: 'failed', color: 'error' }], url: null, linked: 1 },
+  ])
+  const rows = findingRows({
+    entries: [
+      { id: '1', kind: 'fixed', url: 'u1', path: 'a.rs', line: null },
+      { id: '2', kind: 'rejected', url: 'u2', same_as: 'gone', bot: 'codex', path: 'b.rs', line: 2 },
+    ],
+    open: [{ id: '3', url: 'u3' }],
+  })
+  expect(rows.map(row => row.cells.map(cell => cell.text))).toEqual([
+    ['?', 'conversation', 'open'],
+    ['?', 'a.rs', 'fixed'],
+    ['codex', 'b.rs:2', 'rejected: '],
+  ])
+  expect(versions(null)).toEqual({ text: `plugin ${VERSION} · rlp …`, color: 'subtle' })
+  expect(versions({ version: 'x' }).color).toBe('error')
 })

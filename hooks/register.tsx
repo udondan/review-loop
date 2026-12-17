@@ -4,13 +4,13 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Bot, BotList, View } from '../types'
 
 import { toolPr } from './pr'
-import { MAX_AGE_S, checkoutPr, checkoutRepos, failure, readBots, readPr, rlp, switchScope } from './read'
+import { MAX_AGE_S, checkoutPr, checkoutRepos, failure, readBots, readPr, readVersion, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
 import { EMPTY, flipped, merged, paneShows, shown } from './view'
 
 const PANE = 'review-bots'
-const TITLE = 'Review bots'
+const TITLE = 'Review loop'
 const COMMAND = 'review-bots'
 // How often the band looks whether rlp changed what it keeps of a pull
 // request: a look at a file's time, which asks neither rlp nor GitHub.
@@ -31,8 +31,10 @@ const view = atom(
     failed: null,
     busy: null,
     offOpen: false,
+    tab: null,
+    cli: null,
   } as View,
-  { shape: 'view-8' },
+  { shape: 'view-9' },
 )
 
 // Each refresh has a number. One saves what it read unless a later one
@@ -46,8 +48,8 @@ let ticking = false
 
 // rlp takes what any rlp command, a running watch above all, read of a pull
 // request lately, so a refresh asks GitHub only for what nobody read then.
-// The bots of a pull request, which take more calls to GitHub, are read only
-// for an open pane.
+// The bots and findings of a pull request, which take more calls to GitHub,
+// are read only for an open pane.
 async function refresh($: EngineInterface): Promise<void> {
   const mine = ++started
   looked = await $.clock.now()
@@ -62,15 +64,18 @@ async function refresh($: EngineInterface): Promise<void> {
     if (fast.list !== null) await update($, view, old => ({ ...old, plain: { ...old.plain, list: fast.list } }))
   }
   const pane = open ? paneShows({ ...v, checkout }) : null
-  const results = await Promise.all(prs.map(async pr => readPr($, pr, { bots: pr === pane })))
+  const results = await Promise.all(prs.map(async pr => readPr($, pr, { pane: pr === pane })))
   // The bots of the configuration alone, which rlp reads without GitHub: the
   // open pane shows from them which bot is on, and without an open pull
   // request it still lists them.
   const plain = open || results.every(r => r.closed) ? await readBots($, null) : null
   const repos = (await checkoutRepos($)) ?? v.repos
+  // The open pane tells the version of rlp; once read, it stays, unless rlp
+  // did not run.
+  const cli = open && v.cli?.version == null ? { version: await readVersion($) } : null
   if (mine < saved) return
   saved = mine
-  await update($, view, old => ({ ...merged(old, results, checkout, plain), repos }))
+  await update($, view, old => ({ ...merged(old, results, checkout, plain), repos, cli: cli ?? old.cli }))
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
@@ -168,7 +173,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
-      description: 'Show the review bots of rlp and switch them on or off',
+      description: 'Show the checks, findings and review bots of a pull request, and switch the bots on or off',
     })
     $.clock.every(TICK_MS, () => tick($))
     void look($)
@@ -186,7 +191,7 @@ export const register: Register = on => {
   on('command.run', { command: COMMAND }, async $ => {
     await openPane($, null)
 
-    return { text: 'Review bots pane opened.' }
+    return { text: 'Review loop pane opened.' }
   })
 
   // A call of rlp names a pull request the session works on, and may have
@@ -226,6 +231,7 @@ export const register: Register = on => {
       toggle: (bot, list) => toggle($, bot, list),
       reset: () => reset($),
       fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
+      tab: tab => update($, view, old => ({ ...old, tab })),
     })
   })
 }
