@@ -29,6 +29,11 @@ request = false
 # never again.
 retry_secs = 3600
 
+[fixed]
+# The seconds `rlp fixed` waits for a pushed commit to show up in the pull
+# request: GitHub adds it with a short delay. 0: no waiting.
+wait_secs = 10
+
 [merge]
 # How `rlp merge` merges: auto (the first method the repository allows of
 # squash, merge and rebase), squash, merge or rebase.

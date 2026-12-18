@@ -4,6 +4,7 @@ pub mod bots;
 mod check;
 mod finding;
 pub mod gate;
+mod local;
 mod matching;
 pub mod merge;
 pub mod ready;
@@ -15,8 +16,12 @@ pub mod status;
 pub mod waive;
 pub mod watch;
 
+use std::path::Path;
+use std::time::Duration;
+
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
+use tokio::time::Instant;
 
 use crate::bots::{Bots, Place};
 use crate::config::Config;
@@ -152,18 +157,40 @@ async fn answer<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId, answer: Answer<'_>) -
     Ok(entry)
 }
 
+/// How often [`check_fix`] reads the commits again while it waits for a
+/// pushed one.
+const POLL: Duration = Duration::from_secs(1);
+
 /// Fails unless `sha` is a commit of the pull request that does not come
 /// before the commit `finding` was raised on, if that is still one of it.
+/// Waits `fixed.wait_secs` for it: GitHub adds a pushed commit with a delay.
 async fn check_fix<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, sha: &str) -> Result<()> {
-    let commits = ctx.forge.commits(ctx.pr).await?;
-    let position = |sha: &str| {
+    let wait = Duration::from_secs(ctx.config.fixed.wait_secs);
+    let start = Instant::now();
+    let in_pr = |commits: &[String], sha: &str| {
         commits
             .iter()
             .position(|c| !sha.is_empty() && c.starts_with(sha))
     };
-    let Some(fix) = position(sha) else {
-        bail!("commit {sha} is not in {}", ctx.pr);
+    let (commits, fix) = loop {
+        let commits = ctx.forge.commits(ctx.pr).await?;
+        if let Some(fix) = in_pr(&commits, sha) {
+            break (commits, fix);
+        }
+        let left = wait.saturating_sub(start.elapsed());
+        if sha.is_empty() || wait.is_zero() {
+            bail!("commit {sha} is not in {}", ctx.pr);
+        }
+        if left.is_zero() {
+            bail!(
+                "commit {sha} is not in {}, also not after {} s; push it first",
+                ctx.pr,
+                wait.as_secs()
+            );
+        }
+        tokio::time::sleep(left.min(POLL)).await;
     };
+    let position = |sha: &str| in_pr(&commits, sha);
     if let Some(raised) = finding.comment().commit.as_deref()
         && position(raised).is_some_and(|raised| fix < raised)
     {
@@ -208,23 +235,30 @@ pub async fn reject<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId, reason: &str) -> 
     answer(ctx, id, Answer::Rejected { reason }).await
 }
 
-/// Marks the finding `id` as fixed in `sha`, by default the head of the pull
-/// request. With `amend`, corrects the commit of a recorded fix instead.
+/// Marks the finding `id` as fixed in `sha`. By default that is the commit
+/// checked out at `cwd`, if that is a checkout of the branch of the pull
+/// request, else the head of the pull request. With `amend`, corrects the
+/// commit of a recorded fix instead.
 pub async fn fixed<F: Forge>(
     ctx: &Ctx<'_, F>,
     id: FindingId,
-    sha: Option<&str>,
-    note: Option<&str>,
+    (sha, note): (Option<&str>, Option<&str>),
     amend: bool,
+    cwd: &Path,
 ) -> Result<Entry> {
     if !amend {
         not_recorded(ctx.store, ctx.pr, id)?;
     }
     let note = note.map(str::trim).filter(|n| !n.is_empty());
-    let given = sha.is_some();
-    let sha = match sha {
-        Some(sha) => sha.trim().to_owned(),
-        None => ctx.forge.pull(ctx.pr).await?.head,
+    let (sha, given) = if let Some(sha) = sha {
+        (sha.trim().to_owned(), true)
+    } else {
+        let pull = ctx.forge.pull(ctx.pr).await?;
+        // Right after a push, GitHub may still name the commit before.
+        match local::head(cwd, ctx.pr, &pull.branch).await {
+            Some(local) => (local, true),
+            None => (pull.head, false),
+        }
     };
     if amend {
         return amend_fix(ctx, id, &sha, note, given).await;

@@ -168,7 +168,7 @@ pub(crate) fn git_dir(root: &Path) -> Option<PathBuf> {
 
 /// Whether one of the remotes in the git directory `dir` is the repository
 /// of `pr`.
-fn has_remote(dir: &Path, pr: &PrRef) -> bool {
+pub(crate) fn has_remote(dir: &Path, pr: &PrRef) -> bool {
     let Ok(text) = fs::read_to_string(dir.join("config")) else {
         return false;
     };

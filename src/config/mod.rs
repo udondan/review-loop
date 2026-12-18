@@ -49,6 +49,7 @@ pub struct Config {
     pub replies: Replies,
     pub watch: WatchConfig,
     pub request: RequestConfig,
+    pub fixed: FixedConfig,
     pub ready: ReadyConfig,
     pub merge: MergeConfig,
     pub bots: BTreeMap<String, BotSpec>,
@@ -101,6 +102,15 @@ pub struct RequestConfig {
     /// The seconds after which a bot that was asked with a comment and has
     /// no result for the head yet is asked again. 0: never again.
     pub retry_secs: u64,
+}
+
+/// How `rlp fixed` works.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FixedConfig {
+    /// The seconds to wait for a pushed commit to show up in the pull
+    /// request. 0: no waiting.
+    pub wait_secs: u64,
 }
 
 /// How `rlp merge` works.

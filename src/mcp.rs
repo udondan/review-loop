@@ -166,8 +166,9 @@ pub struct FixedQuery {
     /// its comment, or <id>.<n> for the nth finding of a review or comment
     /// that holds several.
     id: String,
-    /// The pushed commit with the fix. Default: the head of the pull
-    /// request.
+    /// The pushed commit with the fix. Default: the commit checked out in
+    /// the directory of the server, if that is a checkout of the branch of
+    /// the pull request; else the head of the pull request.
     sha: Option<String>,
     /// A note to add to the reply.
     note: Option<String>,
@@ -494,8 +495,8 @@ impl Server {
     async fn rlp_fixed(&self, Parameters(query): Parameters<FixedQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
             let id = finding_id(&query.id)?;
-            let (sha, note) = (query.sha.as_deref(), query.note.as_deref());
-            let entry = app::fixed(ctx, id, sha, note, query.amend).await?;
+            let fix = (query.sha.as_deref(), query.note.as_deref());
+            let entry = app::fixed(ctx, id, fix, query.amend, &self.env.cwd).await?;
             Ok(Entries {
                 entries: vec![entry],
             })

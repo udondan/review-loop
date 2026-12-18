@@ -52,10 +52,11 @@ cosign verify udondan/review-loop \
 rlp reject owner/repo#123 <id> --reason "Intended: the value is checked above."
 rlp reject owner/repo#123 <id> --reason-file reason.md
 
-# Mark a finding as fixed, by default in the head of the pull request. A
-# --sha has to be a commit of the pull request, not before the one the finding
-# was raised on. --amend corrects the commit of a recorded fix and says so in
-# a reply.
+# Mark a finding as fixed, by default in the commit checked out here, if this
+# is a checkout of the branch of the pull request, else in its head. The
+# commit has to be in the pull request, not before the one the finding was
+# raised on; a commit just pushed is waited for up to fixed.wait_secs.
+# --amend corrects the commit of a recorded fix and says so in a reply.
 rlp fixed owner/repo#123 <id> [--sha <commit>] [--note "Moved the check."] [--amend]
 
 # Record findings you already answered by hand, without writing to GitHub.
@@ -794,6 +795,11 @@ request = false
 # Ask a bot again that was asked by comment and has no result for the head
 # after this many seconds. 0: never ask again.
 retry_secs = 3600
+
+[fixed]
+# Wait this many seconds for a pushed commit to show up in the pull request:
+# GitHub adds it with a short delay. 0: no waiting.
+wait_secs = 10
 
 [replies]
 rejected = "{reason}"
