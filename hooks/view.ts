@@ -75,28 +75,20 @@ export function merged(old: View, results: Read[], checkout: string | null, plai
 /** The bots the pane lists, why they could not be read, and whether their reviews are still read. */
 export type PaneList = { list: BotList | null; error: string | null; reading: boolean }
 
-// The bots the pane lists for a pull request. For one of a remote of the
-// checkout, whether each bot is on comes from the configuration alone, which
-// rlp reads at once, and how it reviewed follows once GitHub answered: so a
-// switch shows right away, and no press acts on a state read before it.
+// The bots the pane lists for a pull request. Its labels switch bots, so
+// once rlp read them, the list of the pull request counts alone. For one of
+// a remote of the checkout, the configuration, which rlp reads at once,
+// stands in until then.
 export function paneList(v: View, pr: string | null): PaneList {
   const entry = pr === null ? v.plain : v.entries[pr]
   const own = pr !== null && v.repos.includes(pr.split('#')[0]?.toLowerCase() ?? '')
   const local = v.plain.list
-  if (!own || local === null) {
-    return { list: entry?.list ?? null, error: entry?.listError ?? null, reading: false }
+  const error = entry?.listError ?? null
+  if (!own || local === null || entry?.list != null) {
+    return { list: entry?.list ?? null, error, reading: false }
   }
-  const reviewed = entry?.list?.bots ?? []
-  const bots = local.bots.map(bot => {
-    const review = reviewed.find(other => other.bot === bot.bot)?.review
 
-    return review === undefined ? bot : { ...bot, review }
-  })
-
-  // What GitHub withheld from the reviews stays said.
-  const warning = entry?.list?.warning ?? local.warning
-
-  return { list: { ...local, bots, ...(warning === undefined ? {} : { warning }) }, error: entry?.listError ?? null, reading: entry?.list == null }
+  return { list: local, error, reading: true }
 }
 
 // The entries with `bot` switched `verb` for the pull request `pr` alone:

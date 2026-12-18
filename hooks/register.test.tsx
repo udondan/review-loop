@@ -952,6 +952,25 @@ test('the pane shows where the state of each bot comes from, and the warnings', 
   await pane.unmount()
 })
 
+test('the pane of a pull request of the checkout shows the bots its labels switch', async ($, on) => {
+  const runs: string[][] = []
+  const pull = { ...LIST, bots: LIST.bots.map(bot => (bot.bot === 'codex' ? { ...bot, active: 'off', label: true } : bot)) }
+  engine(on, runs, 0, {
+    answer: argv =>
+      argv[2] === 'bots' && argv[3] === 'me/repo#42' ? { exitCode: 0, stdout: JSON.stringify(pull), stderr: '' } : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  await settle()
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await settle()
+  await pane.press({ key: 'fold' })
+  await settle()
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.props).toMatchObject({ label: 'turn on' })
+  await pane.unmount()
+})
+
 test('a bot of no list says so', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs, 0, { list: { ...LIST, source: 'default' } })
