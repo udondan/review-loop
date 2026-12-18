@@ -216,6 +216,9 @@ async fn run<F: Forge, L: LlmBackend>(
             Ok(None) => seen.errors = 0,
             Err(err) => {
                 seen.errors += 1;
+                // Retry at the regular interval, so a short outage near the
+                // end doesn't use up the retries within a minute.
+                seen.outstanding = None;
                 emit(&Event::Error {
                     message: format!("{err:#}"),
                 })?;
