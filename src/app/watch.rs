@@ -15,7 +15,7 @@ use super::request::{Asking, request_except};
 use super::selection::{Selection, select};
 use super::status::{OpenThread, Progress};
 use super::{Checked, Ctx, check_new};
-use crate::bots::State;
+use crate::bots::{Bots, State};
 use crate::forge::{Check, Forge};
 use crate::matcher::LlmBackend;
 use pace::{next_interval, outstanding};
@@ -278,7 +278,10 @@ async fn poll<F: Forge, L: LlmBackend>(
         },
     )
     .await?;
-    seen.outstanding = outstanding(&readiness);
+    let bots = Bots::new(&ctx.config.bots);
+    seen.outstanding = outstanding(&readiness, |name| {
+        bots.claimer(name).map(|(bot, _)| bot.to_owned())
+    });
     let declined: Vec<Event> = readiness
         .bots
         .iter()
