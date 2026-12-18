@@ -936,6 +936,34 @@ test('the pane shows which bot is on before GitHub answers, and the bot a press 
   await pane.unmount()
 })
 
+test('the pane shows where the state of each bot comes from, and the warnings', async ($, on) => {
+  const runs: string[][] = []
+  const bots = LIST.bots.map((bot, i) => ({ ...bot, label: i === 0 }))
+  const warnings = ['rlp:codex:off switches off codex, which the pull request waits for otherwise']
+  engine(on, runs, 0, { list: { ...LIST, source: 'repo', bots, warnings } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  await settle()
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await pane.find({ type: 'Text', text: 'label' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: 'repo' })).toBeDefined()
+  expect((await pane.find({ type: 'Text', text: `⚠ ${warnings[0]}` }))?.props).toMatchObject({ color: 'warning' })
+  await pane.unmount()
+})
+
+test('a bot of no list says so', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { list: { ...LIST, source: 'default' } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  await settle()
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await pane.find({ type: 'Text', text: '–' })).toBeDefined()
+  await pane.unmount()
+})
+
 test('a readiness that is no JSON is shown as an error', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs, 0, {
