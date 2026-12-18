@@ -85,21 +85,12 @@ pub async fn select<F: Forge>(
     explicit: &[String],
     pull: &Pull,
 ) -> Result<Selection> {
-    let config = ctx.config;
-    let active = config.active_bots(Some(ctx.pr))?;
-    known(&config.bots, &active.bots)
-        .with_context(|| format!("ready.bots of the {} configuration", active.source.as_str()))?;
     let mut warnings = Vec::new();
-    let (repo, personal) = if active.source == Source::Repo {
-        (Some(active.bots), None)
-    } else if explicit.is_empty() && config.active_files.loaded.is_none() {
-        // Without `--bot`, a command in a checkout reads what the gate reads.
-        (
-            repo_bots(ctx, &pull.base, &mut warnings).await?,
-            Some(active),
-        )
+    // `--bot` overrides every list, so none of them is read.
+    let (repo, personal) = if explicit.is_empty() {
+        lists(ctx, pull, &mut warnings).await?
     } else {
-        (None, Some(active))
+        (None, None)
     };
     let personal = personal.filter(|a| !a.bots.is_empty());
     let base = if !explicit.is_empty() {
@@ -116,12 +107,30 @@ pub async fn select<F: Forge>(
         ..Selection::default()
     };
     let labeled = selection.read_labels(ctx, &pull.labels).await?;
-    if explicit.is_empty()
-        && let Some(personal) = &personal
-    {
+    if let Some(personal) = &personal {
         selection.mirror(ctx, personal, &labeled);
     }
     Ok(selection)
+}
+
+/// The repository's list and the personal one for the pull request `pull`.
+async fn lists<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    pull: &Pull,
+    warnings: &mut Vec<String>,
+) -> Result<(Option<Vec<String>>, Option<Active>)> {
+    let config = ctx.config;
+    let active = config.active_bots(Some(ctx.pr))?;
+    known(&config.bots, &active.bots)
+        .with_context(|| format!("ready.bots of the {} configuration", active.source.as_str()))?;
+    if active.source == Source::Repo {
+        Ok((Some(active.bots), None))
+    } else if config.active_files.loaded.is_none() {
+        // A command in a checkout reads what the gate reads.
+        Ok((repo_bots(ctx, &pull.base, warnings).await?, Some(active)))
+    } else {
+        Ok((None, Some(active)))
+    }
 }
 
 impl Selection {

@@ -386,6 +386,17 @@ async fn rejects_a_bad_repository_list() {
             "{text}"
         );
     }
+    // `--bot` overrides a list that names an unknown bot, so it isn't read.
+    let server = serve(Pull::default()).await;
+    let setup = personal(&server, "[\"nobot\"]");
+    let err = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
+    assert!(format!("{err:#}").contains("nobot"), "{err:#}");
+    let args = ["ready", "octo/repo#7", "--bot", "codex"];
+    let text = setup.run(&args).await.unwrap();
+    assert!(
+        text.ends_with("BOT codex ready clean 1/1 u12\nREADY\n"),
+        "{text}"
+    );
 }
 
 /// `rlp bots --pr` switches bots with labels, and the list shows which
