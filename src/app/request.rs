@@ -86,8 +86,8 @@ pub async fn request<F: Forge>(
     Ok(Requests {
         asked: ask(
             ctx,
-            (&snapshot, &status, Some(&selection)),
-            (bots, &[], limits),
+            (&snapshot, &status, &selection),
+            (&[], limits),
             &BTreeMap::new(),
             (again, dry_run),
         )
@@ -105,7 +105,7 @@ pub async fn request<F: Forge>(
 pub async fn request_except<F: Forge>(
     ctx: &Ctx<'_, F>,
     (bots, streaks, limits): (&[String], &PerBot, &PerBot),
-    selection: Option<&Selection>,
+    selection: &Selection,
     except: &BTreeMap<String, u32>,
     dry_run: bool,
 ) -> Result<Vec<Asked>> {
@@ -118,7 +118,7 @@ pub async fn request_except<F: Forge>(
     ask(
         ctx,
         (&snapshot, &status, selection),
-        (bots, streaks, limits),
+        (streaks, limits),
         except,
         (false, dry_run),
     )
@@ -128,19 +128,15 @@ pub async fn request_except<F: Forge>(
 /// Asks `bots` for a review, as the pull request stands.
 async fn ask<F: Forge>(
     ctx: &Ctx<'_, F>,
-    (snapshot, status, selection): (&Snapshot, &Status, Option<&Selection>),
-    (bots, streaks, limits): (&[String], &PerBot, &PerBot),
+    (snapshot, status, selection): (&Snapshot, &Status, &Selection),
+    (streaks, limits): (&PerBot, &PerBot),
     except: &BTreeMap<String, u32>,
     (again, dry_run): (bool, bool),
 ) -> Result<Vec<Asked>> {
     let specs = &ctx.config.bots;
     let now = Timestamp::now();
     let since = since(snapshot.since, ctx.config.request.retry_secs, now);
-    let selection = match selection {
-        Some(selection) => selection.clone(),
-        None => select(ctx, bots, &snapshot.pull).await?,
-    };
-    let names = names(ctx, &selection, status);
+    let names = names(ctx, selection, status);
     let at_limit = at_limit(ctx, snapshot, &names, limits).await?;
     let mut asked = Vec::new();
     for name in names.iter().map(String::as_str) {

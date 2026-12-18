@@ -43,6 +43,14 @@ pub struct Selection {
 }
 
 impl Selection {
+    /// Exactly the bots `names`, without labels.
+    pub fn only(names: &[String]) -> Self {
+        Self {
+            base: Some(names.to_vec()),
+            ..Self::default()
+        }
+    }
+
     /// Whether the bot `name` is switched off for the pull request.
     pub fn is_off(&self, name: &str) -> bool {
         self.off.contains(name)

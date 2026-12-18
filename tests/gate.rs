@@ -866,6 +866,33 @@ async fn requests_no_waived_bot() {
     assert!(text.contains("READY\nGATE success"), "{text}");
 }
 
+/// A bot an on label switches on but `--waive` waives is not asked.
+#[tokio::test]
+async fn requests_no_waived_bot_an_on_label_switches_on() {
+    let server = serve(Pull {
+        labels: json!([{ "name": "rlp:gemini:on" }]),
+        events: json!([{ "event": "labeled", "actor": { "login": "owner" },
+                         "label": { "name": "rlp:gemini:on" } }]),
+        permissions: &[("owner", "write")],
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--bot",
+        "codex,sourcery",
+        "--waive",
+        "gemini",
+        "--request",
+        "--dry-run",
+    ];
+    let text = setup.run(&args).await.unwrap();
+    assert!(text.contains("sourcery"), "{text}");
+    assert!(!text.contains("REQUEST gemini"), "{text}");
+}
+
 /// Of two runs that ask at the same time, the later one takes its comment
 /// back.
 #[tokio::test]

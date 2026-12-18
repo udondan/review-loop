@@ -419,7 +419,7 @@ async fn requests<F: Forge>(
             options.ready.clean_streak,
             options.ready.max_reviews,
         ),
-        Some(selection),
+        selection,
         &except,
         options.dry_run,
     )

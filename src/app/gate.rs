@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use super::Ctx;
 use super::ready::{self, Readiness};
 use super::request::{self, Asked};
+use super::selection::Selection;
 use super::status::Progress;
 use crate::bots::State;
 use crate::forge::{CheckState, CommitStatus, Forge, OpenPull};
@@ -167,7 +168,8 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
                 options.ready.clean_streak,
                 options.ready.max_reviews,
             ),
-            None,
+            // The labels are counted in the bots that wait already.
+            &Selection::only(&waiting),
             &BTreeMap::new(),
             options.dry_run,
         )
