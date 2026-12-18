@@ -852,6 +852,25 @@ test('the band keeps what it read while rlp does not start, as in a removed work
   await band.unmount()
 })
 
+test('a read that runs out of time shows so, not the state read before', async ($, on) => {
+  const runs: string[][] = []
+  let slow = false
+  engine(on, runs, 0, {
+    ready: { ...READY, ready: true, checks: [] },
+    answer: argv => (slow && argv[0] === 'rlp' ? { deny: 'rlp timed out' } : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: '✓ ready' })).toBeDefined()
+  slow = true
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  await settle()
+  expect(await band.find({ type: 'Text', text: '✓ ready' })).toBeUndefined()
+  expect((await band.find({ type: 'Text', text: /timed out/ }))?.props).toMatchObject({ color: 'error' })
+  await band.unmount()
+})
+
 test('a pull request never read shows why rlp does not start', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs, 0, {

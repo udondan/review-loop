@@ -23,16 +23,16 @@ export function failure(stderr: string, fallback: string): string {
 }
 
 // `unstarted`: rlp did not start at all, for example because the directory
-// of the session was just removed, as with a worktree after its merge.
+// of the session was just removed, as with a worktree after its merge. A
+// call that started and ran out of time is no such case: its error shows.
 type Ran = { exitCode: number; stdout: string; stderr: string; unstarted?: boolean }
 
 async function run($: EngineInterface, argv: string[]): Promise<Ran> {
-  return rlp($, argv).catch((error: unknown) => ({
-    exitCode: 127,
-    stdout: '',
-    stderr: error instanceof Error ? error.message : String(error),
-    unstarted: true,
-  }))
+  return rlp($, argv).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error)
+
+    return { exitCode: 127, stdout: '', stderr: message, unstarted: /ENOENT|no such file/i.test(message) }
+  })
 }
 
 // What rlp printed as JSON, if it ran with one of the exit codes `ok`.
