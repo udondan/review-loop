@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.10](https://github.com/udondan/review-loop/compare/v0.1.9...v0.1.10) (2026-12-18)
+
+
+### Bug Fixes
+
+* wait in rlp fixed for a commit that was just pushed ([#133](https://github.com/udondan/review-loop/issues/133)) ([66ea68d](https://github.com/udondan/review-loop/commit/66ea68d1161c249e8c05500f34c2c3a34bcdc487))
+
 ## [0.1.9](https://github.com/udondan/review-loop/compare/v0.1.8...v0.1.9) (2026-12-17)
 
 
