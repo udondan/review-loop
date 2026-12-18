@@ -319,6 +319,10 @@ pub struct WatchArgs {
     pub dry_run: bool,
 }
 
+/// How long rlp waits for a CLI of an agent, such as `codex plugin list`,
+/// before it gives up instead of hanging with it.
+pub const AGENT_TIMEOUT: Duration = Duration::from_mins(2);
+
 /// What a command needs from its surroundings.
 #[derive(Clone)]
 pub struct Env {
@@ -332,6 +336,8 @@ pub struct Env {
     pub data_dir: Option<PathBuf>,
     /// The `PATH` to find the CLIs of the agents in.
     pub path: OsString,
+    /// How long rlp waits for a CLI of an agent before it gives up.
+    pub agent_timeout: Duration,
 }
 
 // Without the token, which must not end up in logs.
@@ -343,6 +349,7 @@ impl std::fmt::Debug for Env {
             .field("token", &self.token.as_ref().map(|_| "***"))
             .field("data_dir", &self.data_dir)
             .field("path", &self.path)
+            .field("agent_timeout", &self.agent_timeout)
             .finish()
     }
 }
@@ -356,6 +363,7 @@ impl Env {
             user_config: dirs.as_ref().map(|d| d.config_dir().join("config.toml")),
             data_dir: dirs.as_ref().map(|d| d.data_dir().to_path_buf()),
             path: std::env::var_os("PATH").unwrap_or_default(),
+            agent_timeout: AGENT_TIMEOUT,
             token: ["GH_TOKEN", "GITHUB_TOKEN"]
                 .into_iter()
                 .find_map(|name| std::env::var(name).ok().filter(|t| !t.is_empty())),
@@ -1062,6 +1070,7 @@ mod tests {
             token: None,
             data_dir: None,
             path: OsString::new(),
+            agent_timeout: AGENT_TIMEOUT,
         };
         // No user configuration: the store is in its default directory, which
         // has no records of this pull request.
@@ -1078,6 +1087,7 @@ mod tests {
             token: token.map(str::to_owned),
             data_dir: None,
             path: OsString::new(),
+            agent_timeout: AGENT_TIMEOUT,
         }
     }
 

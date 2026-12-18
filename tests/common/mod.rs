@@ -149,6 +149,7 @@ impl Setup {
             // No CLI of an agent is on this PATH; tests of `rlp plugin` put fakes there.
             data_dir: Some(self.dir.path().join("data")),
             path: self.dir.path().join("bin").into(),
+            agent_timeout: review_loop::cli::AGENT_TIMEOUT,
         }
     }
 

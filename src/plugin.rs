@@ -311,7 +311,12 @@ fn write(env: &Env) -> Result<PathBuf> {
 async fn installed(env: &Env) -> Result<Vec<Agent>> {
     let mut agents = Vec::new();
     for agent in Agent::ALL {
-        let args: &[&str] = &["plugin", "list", "--json"];
+        let args: &[&str] = match agent {
+            Agent::Claude => &["plugin", "list", "--json"],
+            // Without the marketplace, Codex also lists its remote
+            // marketplaces, and waits for them as long as they don't answer.
+            Agent::Codex => &["plugin", "list", "-m", MARKETPLACE, "--json"],
+        };
         let Some(list) = run(env, agent, args.iter().map(OsStr::new)).await? else {
             continue;
         };
@@ -407,15 +412,26 @@ where
     S: AsRef<OsStr>,
 {
     let program = agent.program();
+    let args: Vec<_> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
     let mut command = tokio::process::Command::new(program);
     command
-        .args(args)
+        .args(&args)
         .env("PATH", &env.path)
-        .stdin(std::process::Stdio::null());
-    let output = match command.output().await {
-        Ok(output) => output,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(err).with_context(|| format!("can't run {program}")),
+        .stdin(std::process::Stdio::null())
+        // A CLI that doesn't answer in time ends with the wait for it.
+        .kill_on_drop(true);
+    let output = match tokio::time::timeout(env.agent_timeout, command.output()).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(err)) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        Ok(Err(err)) => return Err(err).with_context(|| format!("can't run {program}")),
+        Err(_) => {
+            let args: Vec<_> = args.iter().map(|a| a.to_string_lossy()).collect();
+            bail!(
+                "`{program} {}` didn't answer within {:?}",
+                args.join(" "),
+                env.agent_timeout
+            );
+        }
     };
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     if !output.status.success() {
