@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/udondan/review-loop/compare/v0.2.0...v0.3.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* open the review loop pane with /rlp ([#139](https://github.com/udondan/review-loop/issues/139))
+
+### Features
+
+* open the review loop pane with /rlp ([#139](https://github.com/udondan/review-loop/issues/139)) ([dbcd2db](https://github.com/udondan/review-loop/commit/dbcd2dbe5e4261d0044da6b560e931e6b24c35ba))
+
+
+### Bug Fixes
+
+* poll sooner near the end of rlp watch, and keep the band when rlp can't start ([#141](https://github.com/udondan/review-loop/issues/141)) ([c321249](https://github.com/udondan/review-loop/commit/c321249d51bb7da6376db8bfd15408df705728fa))
+
 ## [0.2.0](https://github.com/udondan/review-loop/compare/v0.1.10...v0.2.0) (2026-12-18)
 
 
