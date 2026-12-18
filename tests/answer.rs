@@ -360,6 +360,20 @@ async fn takes_the_local_commit_of_the_branch() {
 }
 
 #[tokio::test]
+async fn takes_the_local_head_of_the_branch_unchecked() {
+    let (server, setup) = start().await;
+    let local = checkout(&setup, "https://github.com/octo/repo.git", "fix");
+    // A tag of the same name doesn't hide the branch.
+    git(setup.dir.path(), &["tag", "fix"]);
+    // GitHub lists only the first 250 commits, without the head.
+    serve_pull(&server, &local, "fix").await;
+    serve_commits(&server, &["c0ffee"], None).await;
+    expect_reply(&server, 1, &format!("Fixed in {local}.")).await;
+    expect_resolve(&server, "T1", 1).await;
+    setup.run(&["fixed", PR, "1"]).await.unwrap();
+}
+
+#[tokio::test]
 async fn takes_the_head_unless_the_checkout_is_the_branch() {
     for (remote, branch) in [
         ("https://github.com/octo/other.git", "fix"),

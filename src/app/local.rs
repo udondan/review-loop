@@ -31,8 +31,9 @@ pub async fn head(cwd: &Path, pr: &PrRef, branch: &str) -> Option<String> {
     let output = git
         .arg("-C")
         .arg(root)
-        // `--abbrev-ref` applies to the arguments after it.
-        .args(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"])
+        // `--symbolic-full-name` applies to the arguments after it; a tag of
+        // the same name would make a short name ambiguous.
+        .args(["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"])
         .output()
         .await
         .ok()
@@ -40,5 +41,5 @@ pub async fn head(cwd: &Path, pr: &PrRef, branch: &str) -> Option<String> {
     let text = String::from_utf8_lossy(&output.stdout);
     let mut lines = text.lines();
     let (sha, local) = (lines.next()?, lines.next()?);
-    (local == branch).then(|| sha.to_owned())
+    (local.strip_prefix("refs/heads/") == Some(branch)).then(|| sha.to_owned())
 }
