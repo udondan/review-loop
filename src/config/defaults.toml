@@ -20,6 +20,9 @@ output_pointer = ""
 [watch]
 # The seconds between two polls of `rlp watch`.
 interval_secs = 60
+# The seconds between two polls once at most one check or review is still
+# outstanding and nothing waits for you, so the end is seen sooner.
+settle_interval_secs = 15
 # Whether `rlp watch` asks the bots for a review of each head.
 request = false
 
