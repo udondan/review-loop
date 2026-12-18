@@ -12,7 +12,7 @@ declare function setTimeout(run: () => void, ms: number): unknown
 const PANE = {
   plugin: 'review-loop',
   component: 'Pane',
-  requestId: 'review-bots',
+  requestId: 'rlp',
   props: {
     title: 'Review bots',
     isFocused: false,
@@ -131,7 +131,7 @@ function engine(
 
     return { value: undefined }
   })
-  on('command.register', () => ({ value: { command: 'review-bots' } }))
+  on('command.register', () => ({ value: { command: 'rlp' } }))
   on('ui.open', (_: unknown, e: { id: string }) => {
     opened.push(e.id)
 
@@ -202,9 +202,9 @@ async function settle() {
   await new Promise<void>(resolve => setTimeout(resolve, 20))
 }
 
-// Opens the pane, as /review-bots does: only then are the bots read.
+// Opens the pane, as /rlp does: only then are the bots read.
 async function open($: any) {
-  await $.command.run({ command: 'review-bots', args: '' } as never)
+  await $.command.run({ command: 'rlp', args: '' } as never)
   await settle()
 }
 
@@ -314,7 +314,7 @@ test('without a pull request, a bot is switched for the checkout', async ($, on)
 })
 
 test('an error of rlp is shown', async ($, on) => {
-  on('command.register', () => ({ value: { command: 'review-bots' } }))
+  on('command.register', () => ({ value: { command: 'rlp' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   mock.clock(on)
   on('session.surfaces', () => ({ value: ['terminal'] }))
@@ -323,7 +323,7 @@ test('an error of rlp is shown', async ($, on) => {
   on('store.set', () => ({ value: undefined }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.panes', () => ({
-    value: [{ id: 'review-bots', title: '', isShown: true, isFocused: false, isPlaced: true }],
+    value: [{ id: 'rlp', title: '', isShown: true, isFocused: false, isPlaced: true }],
   }))
   on('process.run', () => ({
     value: {
@@ -492,7 +492,7 @@ test('without a call of rlp, the pull request follows the checkout', async ($, o
   const runs: string[][] = []
   engine(on, runs, 0, { checkout: ['7', '8'] })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'review-bots', args: '' } as never)
+  await $.command.run({ command: 'rlp', args: '' } as never)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#8 ↗$/)
@@ -595,7 +595,7 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   expect((await band.find({ type: 'Text', text: /💬/ }))?.text).toBe('💬 1')
   expect((await band.find({ type: 'Button', key: 'open:owner/repo#42' }))?.props).toMatchObject({ label: '↗' })
   await band.press({ key: 'open:owner/repo#42' })
-  expect(opened).toEqual(['review-bots'])
+  expect(opened).toEqual(['rlp'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // The buttons name the pull requests as the band does; the one shown is
   // primary, and the heading links to it.
@@ -612,12 +612,12 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   // The button of another pull request switches the open pane to it; the
   // button of the one it shows closes it, and the next opens it again.
   await band.press({ key: 'open:owner/repo#42' })
-  expect(opened).toEqual(['review-bots', 'review-bots'])
+  expect(opened).toEqual(['rlp', 'rlp'])
   opened.length = 1
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual([])
   await band.press({ key: 'open:owner/repo#42' })
-  expect(opened).toEqual(['review-bots'])
+  expect(opened).toEqual(['rlp'])
   await band.unmount()
 })
 

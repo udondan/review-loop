@@ -654,7 +654,7 @@ refresh with `rlp ready --max-age 120`, which takes what that command read
 and doesn't ask GitHub again. Without a change, they refresh after every
 call of `rlp` and once what they show is 130 seconds old.
 
-The button `↗` of a line, or `/review-bots`, opens the pane. With
+The button `↗` of a line, or `/rlp`, opens the pane. With
 several pull requests, a button for each switches between them. Its heading
 spells out what keeps the pull request from a merge and links to it. The
 pane has three tabs, each with the counts of its rows by color. **Checks** lists every check of the head (failed, running,
