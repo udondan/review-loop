@@ -11,7 +11,9 @@ use rmcp::service::RunningService;
 use rmcp::transport::{ConfigureCommandExt as _, TokioChildProcess};
 use rmcp::{RoleClient, ServiceExt as _};
 use serde_json::{Value, json};
-use wiremock::matchers::{body_partial_json, body_string_contains, method, path, query_param};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, method, path, path_regex, query_param,
+};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// The tool list that clients see. `RLP_UPDATE_GOLDEN=1` rewrites it.
@@ -366,7 +368,7 @@ async fn answers_findings() {
 
     Mock::given(method("POST"))
         .and(path("/repos/octo/repo/issues/7/labels"))
-        .and(body_partial_json(json!({ "labels": ["rlp-waive:claude"] })))
+        .and(body_partial_json(json!({ "labels": ["rlp:claude:off"] })))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
         .expect(1)
         .mount(&server)
@@ -379,7 +381,7 @@ async fn answers_findings() {
     .await;
     assert_eq!(
         waived,
-        json!({ "bots": [{ "bot": "claude", "label": "rlp-waive:claude", "waived": true }] })
+        json!({ "bots": [{ "bot": "claude", "label": "rlp:claude:off", "waived": true }] })
     );
 
     let message = failure(
@@ -468,7 +470,7 @@ fn active(list: &Value) -> Vec<&str> {
 
 #[tokio::test]
 async fn switches_the_bots() {
-    let (_server, setup) = start(&json!([])).await;
+    let (server, setup) = start(&json!([])).await;
     let git = setup.dir.path().join(".git");
     std::fs::create_dir(&git).unwrap();
     std::fs::write(
@@ -533,6 +535,45 @@ async fn switches_the_bots() {
     assert!(message.contains("nonsense"), "{message}");
     let message = failure(&client, "rlp_bots", json!({ "on": ["nobody"] })).await;
     assert_eq!(message, "unknown bot nobody");
+    let message = failure(
+        &client,
+        "rlp_bots",
+        json!({ "on": ["codex"], "scope": "pr" }),
+    )
+    .await;
+    assert_eq!(message, "scope pr needs pr");
+
+    // With scope pr, the changes are labels of the pull request.
+    for verb in ["POST", "DELETE"] {
+        Mock::given(method(verb))
+            .and(path_regex("^/repos/octo/repo/issues/7/labels"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+    }
+    success(
+        &client,
+        "rlp_bots",
+        json!({ "pr": PR, "scope": "pr", "reset": true, "on": ["gemini"], "off": ["codex"] }),
+    )
+    .await;
+    let labels: Vec<String> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path().contains("/labels"))
+        .map(|r| format!("{} {}", r.method, r.url.path().rsplit('/').next().unwrap()))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "POST labels",
+            "DELETE rlp:gemini:off",
+            "POST labels",
+            "DELETE rlp:codex:on",
+        ]
+    );
     client.cancel().await.unwrap();
 }
 

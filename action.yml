@@ -30,8 +30,10 @@ inputs:
     default: ""
   bot:
     description: >-
-      The required bots, comma-separated. Default: every bot that took part,
-      unless its configuration says otherwise.
+      The required bots, comma-separated, instead of ready.bots of
+      .github/review-loop.toml of the base branch. The labels rlp:<bot>:on
+      and rlp:<bot>:off still switch bots on top. Default: ready.bots, else
+      every bot that took part, unless its configuration says otherwise.
     default: ""
   waive:
     description: The bots not to wait for, comma-separated.

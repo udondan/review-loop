@@ -256,8 +256,9 @@ test('a press switches the bot', async ($, on) => {
   await ui.press({ key: 'fold' })
   await ui.press({ key: 'sourcery' })
   await ui.press({ key: 'reset' })
-  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
-  expect(runs).toContainEqual(['rlp', 'bots', 'on', '--local', 'sourcery'])
+  // For the pull request alone, with its labels.
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', 'codex', '--pr', 'owner/repo#7'])
+  expect(runs).toContainEqual(['rlp', 'bots', 'on', 'sourcery', '--pr', 'owner/repo#7'])
   expect(runs).toContainEqual(['rlp', 'bots', 'reset', '--local'])
   await ui.unmount()
 })
@@ -270,7 +271,7 @@ test('a press turns off a bot that is on by itself', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Button', key: 'codex' }))?.props).toMatchObject({ label: 'turn off' })
   await ui.press({ key: 'codex' })
-  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', 'codex', '--pr', 'owner/repo#7'])
   await ui.unmount()
 })
 
@@ -341,30 +342,23 @@ test('an error of rlp is shown', async ($, on) => {
   await ui.unmount()
 })
 
-test('a bot of another repository is switched in the user configuration', async ($, on) => {
+test('a bot is switched with the labels of the pull request the pane shows', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs, 0, { list: { ...LIST, source: 'user', file: undefined } })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // The checkout's own repository: the user's choice stays as it is.
   await ui.press({ key: 'codex' })
-  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', 'codex', '--pr', 'owner/repo#7'])
   expect(await ui.find({ type: 'Button', key: 'reset' })).toBeUndefined()
-
-  // GitHub names a repository in any case.
-  runs.length = 0
-  await $.tool.call({ tool: 'Bash', command: 'rlp status OWNER/Repo#7' })
-  await settle()
-  await ui.press({ key: 'codex' })
-  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
   await settle()
 
+  // A pull request of another repository the same way.
   await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
   await settle()
   await ui.press({ key: 'codex' })
-  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--global', 'codex'])
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', 'codex', '--pr', 'x/y#9'])
   await settle()
   await ui.unmount()
 })
@@ -372,43 +366,35 @@ test('a bot of another repository is switched in the user configuration', async 
 test('a bot on by itself is turned off by naming the others', async ($, on) => {
   const runs: string[][] = []
   const auto = (name: string) => (bot: (typeof LIST.bots)[number]) => (bot.bot === name ? { ...bot, active: 'auto' } : bot)
-  engine(on, runs, 0, { list: { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(auto('codex')).map(auto('graphite')) } })
+  engine(on, runs, 1, { list: { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(auto('codex')).map(auto('graphite')) } })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // The checkout's own repository too: without a list, rlp starts from the
-  // required bots there as well.
+  // Without a list, rlp starts from the required bots.
   await ui.press({ key: 'codex' })
   expect(runs).toContainEqual(['rlp', 'bots', 'on', '--local', 'graphite'])
-  await settle()
-  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
-  await settle()
-  await ui.press({ key: 'codex' })
-  expect(runs).toContainEqual(['rlp', 'bots', 'on', '--global', 'graphite'])
   await settle()
   await ui.unmount()
 })
 
-test('the only bot on by itself of another repository is turned off by name', async ($, on) => {
+test('the only bot on by itself is turned off by name', async ($, on) => {
   const runs: string[][] = []
   const list = { ...LIST, source: 'user', file: undefined, bots: LIST.bots.map(bot => (bot.bot === 'codex' ? { ...bot, active: 'auto' } : bot)) }
-  engine(on, runs, 0, { list })
+  engine(on, runs, 1, { list })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await $.tool.call({ tool: 'Bash', command: 'rlp status x/y#9' })
-  await settle()
   await ui.press({ key: 'codex' })
-  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--global', 'codex'])
+  expect(runs).toContainEqual(['rlp', 'bots', 'off', '--local', 'codex'])
   await settle()
   await ui.unmount()
 })
 
 test('a bot is not switched while the repository of the checkout is unknown', async ($, on) => {
   const runs: string[][] = []
-  engine(on, runs, 0, {
+  engine(on, runs, 1, {
     list: { ...LIST, source: 'user', file: undefined },
     answer: argv => (argv[1] === 'remote' ? { exitCode: 128, stdout: '', stderr: 'not a git repository\n' } : null),
   })
@@ -947,6 +933,53 @@ test('the pane shows which bot is on before GitHub answers, and the bot a press 
   await pressed
   await settle()
   expect(await pane.find({ type: 'Text', text: 'switching…' })).toBeUndefined()
+  await pane.unmount()
+})
+
+test('the pane shows where the state of each bot comes from, and the warnings', async ($, on) => {
+  const runs: string[][] = []
+  const bots = LIST.bots.map((bot, i) => ({ ...bot, label: i === 0 }))
+  const warnings = ['rlp:codex:off switches off codex, which the pull request waits for otherwise']
+  engine(on, runs, 0, { list: { ...LIST, source: 'repo', bots, warnings } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  await settle()
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await pane.find({ type: 'Text', text: 'label' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: 'repo' })).toBeDefined()
+  expect((await pane.find({ type: 'Text', text: `⚠ ${warnings[0]}` }))?.props).toMatchObject({ color: 'warning' })
+  await pane.unmount()
+})
+
+test('the pane of a pull request of the checkout shows the bots its labels switch', async ($, on) => {
+  const runs: string[][] = []
+  const pull = { ...LIST, bots: LIST.bots.map(bot => (bot.bot === 'codex' ? { ...bot, active: 'off', label: true } : bot)) }
+  engine(on, runs, 0, {
+    answer: argv =>
+      argv[2] === 'bots' && argv[3] === 'me/repo#42' ? { exitCode: 0, stdout: JSON.stringify(pull), stderr: '' } : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  await settle()
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await settle()
+  await pane.press({ key: 'fold' })
+  await settle()
+  expect((await pane.find({ type: 'Button', key: 'codex' }))?.props).toMatchObject({ label: 'turn on' })
+  await pane.unmount()
+})
+
+test('a bot of no list says so', async ($, on) => {
+  const runs: string[][] = []
+  engine(on, runs, 0, { list: { ...LIST, source: 'default' } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch me/repo#42' })
+  await open($)
+  await settle()
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await pane.find({ type: 'Text', text: '–' })).toBeDefined()
   await pane.unmount()
 })
 

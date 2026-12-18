@@ -170,9 +170,12 @@ type Rows = { v: View; act: Actions; list: BotList; height: number }
 function drawRows(el: Elements, bots: Bot[], { v, act, list, height }: Rows) {
   const { Box, Text, Button } = el
   if (bots.length === 0) return null
-  const rows = bots.map(bot => ({ bot, parts: row(bot, v.busy === bot.bot) }))
+  const rows = bots.map(bot => {
+    const [name, ...rest] = row(bot, v.busy === bot.bot)
+    return { bot, parts: [name, { text: origin(bot, list), color: 'subtle' as const }, ...rest] }
+  })
   const column = (at: string, i: number, last = false) => (
-    <Box key={at} flexDirection="column" alignItems={i === 1 ? 'center' : undefined} flexShrink={last ? 1 : 0}>
+    <Box key={at} flexDirection="column" alignItems={i === 2 ? 'center' : undefined} flexShrink={last ? 1 : 0}>
       {rows.map(({ bot, parts: cells }) => {
         const part = cells[i]
 
@@ -190,9 +193,10 @@ function drawRows(el: Elements, bots: Bot[], { v, act, list, height }: Rows) {
   return (
     <Box flexDirection="row" gap={2}>
       {column('name', 0)}
-      {column('sign', 1)}
-      {column('state', 2)}
-      {column('details', 3, true)}
+      {column('origin', 1)}
+      {column('sign', 2)}
+      {column('state', 3)}
+      {column('details', 4, true)}
       <Box key="switch" flexDirection="column" flexShrink={0}>
         {rows.map(({ bot }) => (
           <Box key={`switch:${bot.bot}`} height={height} flexDirection="column" justifyContent="center">
@@ -207,6 +211,13 @@ function drawRows(el: Elements, bots: Bot[], { v, act, list, height }: Rows) {
       </Box>
     </Box>
   )
+}
+
+// Where the state of a bot comes from: a label of the pull request, or the
+// list of the bots chosen, if any.
+function origin(bot: Bot, list: BotList): string {
+  if (bot.label === true) return 'label'
+  return list.source === 'default' ? '–' : list.source
 }
 
 // The bots of a list in two parts, active and off, each after a blank line.
@@ -258,6 +269,11 @@ function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null, hei
     <Box flexDirection="column">
       {list === null && error === null && <Text dimColor>…</Text>}
       {list !== null && reading && <Text dimColor>reading the reviews from GitHub…</Text>}
+      {list?.warnings?.map(warning => (
+        <Text key={`warning:${warning}`} color="warning">
+          ⚠ {warning}
+        </Text>
+      ))}
       {list !== null && drawBots(el, list, v, act, height)}
       {list?.warning !== undefined && <Text dimColor>{list.warning}</Text>}
       {error !== null && <Text dimColor>{error}</Text>}

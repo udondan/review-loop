@@ -167,9 +167,12 @@ pub struct ReadyConfig {
     /// The active bots: those `ready` waits for and `request` asks. Empty:
     /// the bots that took part, and those configured as required.
     pub bots: Vec<String>,
-    /// The label that waives a bot for a pull request; `{bot}` is the name
-    /// of the bot. Empty: labels waive no bot.
-    pub waive_label: String,
+    /// The label that switches a bot on for a pull request; `{bot}` is the
+    /// name of the bot. Empty: no label does that.
+    pub on_label: String,
+    /// The label that switches a bot off for a pull request: it is neither
+    /// waited for nor asked. Empty: no label does that.
+    pub off_label: String,
     /// The logins of authors whose pull requests wait for no bot.
     pub waive_authors: Vec<String>,
     /// The head branches whose pull requests wait for no bot; `*` matches
@@ -178,10 +181,25 @@ pub struct ReadyConfig {
 }
 
 impl ReadyConfig {
-    /// Whether one of `labels` waives the bot `name`.
+    /// The label that switches the bot `name` on (`on`) or off, if there is
+    /// one.
     #[must_use]
-    pub fn waived_by_label(&self, labels: &[String], name: &str) -> bool {
-        !self.waive_label.is_empty() && labels.contains(&self.waive_label.replace("{bot}", name))
+    pub fn label(&self, name: &str, on: bool) -> Option<String> {
+        let template = if on { &self.on_label } else { &self.off_label };
+        (!template.is_empty()).then(|| template.replace("{bot}", name))
+    }
+
+    /// The bot `label` switches on (`true`) or off, by its name, whether or
+    /// not such a bot exists.
+    #[must_use]
+    pub fn switch_of<'a>(&self, label: &'a str) -> Option<(&'a str, bool)> {
+        [(&self.on_label, true), (&self.off_label, false)]
+            .into_iter()
+            .find_map(|(template, on)| {
+                let (prefix, suffix) = template.split_once("{bot}")?;
+                let name = label.strip_prefix(prefix)?.strip_suffix(suffix)?;
+                (!name.is_empty()).then_some((name, on))
+            })
     }
 
     /// Why `pull` waits for no bot: `author <login>` or `branch <name>`.
@@ -317,6 +335,13 @@ impl Config {
     }
 
     fn parse(table: Table) -> Result<Self> {
+        if table
+            .get("ready")
+            .and_then(Value::as_table)
+            .is_some_and(|ready| ready.contains_key("waive_label"))
+        {
+            bail!("ready.waive_label was renamed to ready.off_label");
+        }
         Value::Table(table)
             .try_into()
             .context("invalid configuration")
@@ -555,12 +580,12 @@ mod tests {
 
     #[test]
     fn the_base_branch_may_set_bots_and_ready() {
-        let text = "ready.waive_label = \"skip:{bot}\"\n\
+        let text = "ready.off_label = \"skip:{bot}\"\n\
                     bots.codex.ids = [1]\n\
                     bots.codex.ready.clean_streak = 2\n\
                     bots.codex.ready.max_reviews = 3\n";
         let config = Config::load_for_gate(UserFile::Default(None), Some(("main", text))).unwrap();
-        assert_eq!(config.ready.waive_label, "skip:{bot}");
+        assert_eq!(config.ready.off_label, "skip:{bot}");
         assert_eq!(config.bots["codex"].ids, [1]);
         assert_eq!(config.bots["codex"].ready.clean_streak, 2);
         assert_eq!(config.bots["codex"].ready.max_reviews, Some(3));
@@ -623,6 +648,39 @@ mod tests {
     }
 
     #[test]
+    fn labels_switch_bots_on_and_off() {
+        let dir = TempDir::new().unwrap();
+        let mut ready = Config::load(UserFile::Default(None), dir.path())
+            .unwrap()
+            .ready;
+        assert_eq!(ready.label("codex", true).unwrap(), "rlp:codex:on");
+        assert_eq!(ready.label("codex", false).unwrap(), "rlp:codex:off");
+        assert_eq!(ready.switch_of("rlp:codex:on"), Some(("codex", true)));
+        assert_eq!(ready.switch_of("rlp:codex:off"), Some(("codex", false)));
+        for label in ["rlp::on", "rlp:codex", "bug", "rlp:codex:onx"] {
+            assert_eq!(ready.switch_of(label), None, "{label}");
+        }
+        ready.on_label = String::new();
+        ready.off_label = "fixed".to_owned();
+        assert_eq!(ready.label("codex", true), None);
+        assert_eq!(ready.switch_of("rlp:codex:on"), None);
+        assert_eq!(ready.switch_of("fixed"), None);
+    }
+
+    #[test]
+    fn the_waive_label_was_renamed() {
+        let err = Config::load_for_gate(
+            UserFile::Default(None),
+            Some(("main", "ready.waive_label = \"x\"\n")),
+        )
+        .unwrap_err();
+        assert_eq!(
+            format!("{err:#}"),
+            "ready.waive_label was renamed to ready.off_label"
+        );
+    }
+
+    #[test]
     fn leaves_out_what_only_the_gate_reads() {
         let dir = TempDir::new().unwrap();
         fs::create_dir(dir.path().join(".git")).unwrap();
@@ -630,7 +688,7 @@ mod tests {
             dir.path(),
             REPO_FILE,
             "replies.rejected = \"No: {reason}\"\n\
-             ready.waive_label = \"skip:{bot}\"\n\
+             ready.off_label = \"skip:{bot}\"\n\
              ready.waive_authors = [\"renovate[bot]\"]\n\
              [bots.codex]\n\
              enabled = false\n\
@@ -647,7 +705,7 @@ mod tests {
         );
         let config = Config::load(UserFile::Default(None), dir.path()).unwrap();
         let builtin = Config::load_for_gate(UserFile::Default(None), None).unwrap();
-        assert_eq!(config.ready.waive_label, "rlp-waive:{bot}");
+        assert_eq!(config.ready.off_label, "rlp:{bot}:off");
         assert_eq!(config.ready.waive_authors, Vec::<String>::new());
         let (codex, default) = (&config.bots["codex"], &builtin.bots["codex"]);
         assert!(codex.enabled);

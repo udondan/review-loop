@@ -27,13 +27,18 @@ after each change; call it again until `end` is `ready`, `declined` or
    rlp watch owner/repo#123 --request
    ```
 
-   It asks and waits for the active bots, which `rlp bots` lists; the user
-   switches them on or off there, and the watch follows a switch at its
-   next poll. While no bot is chosen, `rlp` waits for the bots that already
-   took part or are configured as required, so on a fresh pull request it
-   asks only the latter. Pass `--bot` only if the user names bots for this
-   pull request: it replaces the active ones, so add the bots configured
-   with `ready.required = true`.
+   It asks and waits for the active bots, which `rlp bots owner/repo#123`
+   lists: `ready.bots` of the repository, if set, and the labels
+   `rlp:<bot>:on` and `rlp:<bot>:off` on the pull request, which the review
+   gate counts as well. To switch a bot for this pull request, run
+   `rlp bots on|off <bot> --pr owner/repo#123`; the watch follows a switch
+   at its next poll. Where the user's own list differs from the
+   repository's, the watch adds those labels itself. While no bot is
+   chosen, `rlp` waits for the bots that already took part or are
+   configured as required, so on a fresh pull request it asks only the
+   latter. Pass `--bot` only if the user names bots for this pull request:
+   it replaces the active ones, so add the bots configured with
+   `ready.required = true`.
 
    It follows the pull request across pushes, asks the bots for a review of
    each new head, answers repeated findings on its own and prints one line
@@ -49,7 +54,7 @@ after each change; call it again until `end` is `ready`, `declined` or
    | `CONFLICT` | The pull request conflicts with its base branch, and GitHub may run no checks until that is gone. Update the branch from its base, resolve the conflict and push. |
    | `BEHIND` | The base branch wants pull requests up to date before merging, and this one is behind it. Update the branch from its base and push; do it right away, so the bots review the new head while you wait. |
    | `REPEAT …`, `RULE …` | Nothing: `rlp` answered and resolved the finding. |
-   | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED` | Nothing; they show progress. |
+   | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED`, `LABELED` | Nothing; they show progress. |
    | `WARNING …`, `ERROR …` | Note it; `rlp` goes on. Look into it if it keeps coming. |
    | `READY` | Run `rlp report owner/repo#123` and show it to the user. Merge only if the user allowed it. |
    | `DECLINED <bot> <url>` | The bot would not review the pull request, for example because it is too large. Ask the user whether to go on without it; if so, run `rlp waive owner/repo#123 <bot>` and start the watch again. The waiver stays with the pull request, so `ready` and `merge` need no `--waive`. |

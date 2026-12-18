@@ -21,6 +21,9 @@ for arg in "$@"; do
 	fi
 done
 echo "$out"
+if [[ $2 == *'#14' ]]; then
+	echo "WARNING rlp:codex:off switches off codex"
+fi
 [[ $2 != *'#13' ]]
 EOF
 # The open pull requests: #4 with head aaa, #5 and #6 with head bbb.
@@ -105,6 +108,15 @@ elif [[ $out != *"::error::"* ]]; then
 	failures=$((failures + 1))
 else
 	echo "ok   a pull request that isn't a number fails the run"
+fi
+
+# A warning of rlp becomes an annotation.
+out=$(GITHUB_EVENT_PATH="$dir/event.json" PULL_REQUEST=14 bash "$here/gate.sh" 2>&1)
+if [[ $out != *"::warning::rlp:codex:off switches off codex"* ]]; then
+	printf 'FAIL a warning becomes an annotation:\n%s\n' "$out"
+	failures=$((failures + 1))
+else
+	echo "ok   a warning becomes an annotation"
 fi
 
 exit "$failures"

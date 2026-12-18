@@ -43,9 +43,13 @@ method = "auto"
 # The active bots: those `ready` waits for and `request` asks, by name.
 # Empty: the bots that took part, and those whose `ready.required` is true.
 bots = []
-# A pull request with this label does not wait for the bot; {bot} is its
-# name. Empty: labels waive no bot.
-waive_label = "rlp-waive:{bot}"
+# A pull request with this label waits for the bot and asks it for reviews,
+# even if it is not active; {bot} is its name. Empty: no label does that.
+on_label = "rlp:{bot}:on"
+# A pull request with this label neither waits for the bot nor asks it; its
+# findings still count. With both labels, this one wins. Empty: no label
+# does that.
+off_label = "rlp:{bot}:off"
 # The pull requests of these authors wait for no bot: logins, exact and
 # case-insensitive, such as "renovate[bot]".
 waive_authors = []

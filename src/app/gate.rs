@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use super::Ctx;
 use super::ready::{self, Readiness};
 use super::request::{self, Asked};
+use super::selection::Selection;
 use super::status::Progress;
 use crate::bots::State;
 use crate::forge::{CheckState, CommitStatus, Forge, OpenPull};
@@ -102,11 +103,9 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
             pull.base
         );
     }
-    let labels = trusted_labels(ctx, &pull.labels).await?;
     let readiness = ready::ready(
         ctx,
         &ready::Options {
-            trusted_labels: Some(&labels),
             // Branch protection requires the checks; the gate is one of them.
             ignore_checks: true,
             ..options.ready
@@ -169,6 +168,8 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
                 options.ready.clean_streak,
                 options.ready.max_reviews,
             ),
+            // The labels are counted in the bots that wait already.
+            &Selection::only(&waiting),
             &BTreeMap::new(),
             options.dry_run,
         )
@@ -183,28 +184,6 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
         readiness: Some(readiness),
         requested,
     })
-}
-
-/// The waive labels of the pull request that someone with write access
-/// added last. Anyone who can triage could add the others.
-async fn trusted_labels<F: Forge>(ctx: &Ctx<'_, F>, labels: &[String]) -> Result<Vec<String>> {
-    let mut trusted = Vec::new();
-    for label in labels {
-        let waives = ctx.config.bots.keys().any(|bot| {
-            ctx.config
-                .ready
-                .waived_by_label(std::slice::from_ref(label), bot)
-        });
-        if !waives {
-            continue;
-        }
-        if let Some(login) = ctx.forge.label_added_by(ctx.pr, label).await?
-            && ctx.forge.may_write(ctx.pr, &login).await?
-        {
-            trusted.push(label.clone());
-        }
-    }
-    Ok(trusted)
 }
 
 /// What blocks the merge on the side of the base branch, if anything.

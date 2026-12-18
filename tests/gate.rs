@@ -339,22 +339,45 @@ async fn failure_when_a_bot_declined() {
     setup.run(&["gate", "octo/repo#7"]).await.unwrap();
 }
 
-/// A waive label counts only if someone with write access added it last.
+/// The gate waits for the bots of `ready.bots` of the base branch, and for
+/// each bot a label of someone with write access switches on.
 #[tokio::test]
-async fn waive_labels_need_write_access() {
+async fn waits_for_the_bots_of_the_repository_and_its_labels() {
+    let server = serve(Pull {
+        config: Some("ready.bots = [\"codex\", \"gemini\"]\n"),
+        labels: json!([{ "name": "rlp:sourcery:on" }]),
+        events: json!([{ "event": "labeled", "actor": { "login": "owner" },
+                         "label": { "name": "rlp:sourcery:on" } }]),
+        permissions: &[("owner", "write")],
+        ..Pull::default()
+    })
+    .await;
+    expect_status(
+        &server,
+        "pending",
+        "Waiting for gemini (0/1), sourcery (0/1)",
+    )
+    .await;
+    let setup = Setup::new(&server.uri());
+    setup.run(&["gate", "octo/repo#7"]).await.unwrap();
+}
+
+/// An off label counts only if someone with write access added it last.
+#[tokio::test]
+async fn off_labels_need_write_access() {
     let events = json!([
-        { "event": "labeled", "actor": { "login": "triager" }, "label": { "name": "rlp-waive:gemini" } },
-        { "event": "labeled", "actor": { "login": "triager" }, "label": { "name": "rlp-waive:codex" } },
-        { "event": "unlabeled", "actor": { "login": "triager" }, "label": { "name": "rlp-waive:codex" } },
-        { "event": "labeled", "actor": { "login": "dependabot[bot]" }, "label": { "name": "rlp-waive:codex" } },
-        { "event": "labeled", "actor": { "login": "owner" }, "label": { "name": "rlp-waive:sourcery" } },
-        { "event": "labeled", "actor": null, "label": { "name": "rlp-waive:copilot" } },
+        { "event": "labeled", "actor": { "login": "triager" }, "label": { "name": "rlp:gemini:off" } },
+        { "event": "labeled", "actor": { "login": "triager" }, "label": { "name": "rlp:codex:off" } },
+        { "event": "unlabeled", "actor": { "login": "triager" }, "label": { "name": "rlp:codex:off" } },
+        { "event": "labeled", "actor": { "login": "dependabot[bot]" }, "label": { "name": "rlp:codex:off" } },
+        { "event": "labeled", "actor": { "login": "owner" }, "label": { "name": "rlp:sourcery:off" } },
+        { "event": "labeled", "actor": null, "label": { "name": "rlp:copilot:off" } },
         { "event": "assigned", "actor": { "login": "owner" } },
     ]);
     let server = serve(Pull {
-        labels: json!([{ "name": "bug" }, { "name": "rlp-waive:gemini" },
-                       { "name": "rlp-waive:codex" }, { "name": "rlp-waive:sourcery" },
-                       { "name": "rlp-waive:copilot" }, { "name": "rlp-waive:cursor" }]),
+        labels: json!([{ "name": "bug" }, { "name": "rlp:gemini:off" },
+                       { "name": "rlp:codex:off" }, { "name": "rlp:sourcery:off" },
+                       { "name": "rlp:copilot:off" }, { "name": "rlp:cursor:off" }]),
         events,
         permissions: &[
             ("triager", "triage"),
@@ -378,6 +401,12 @@ async fn waive_labels_need_write_access() {
         text,
         format!(
             "HEAD {HEAD}\n\
+             WARNING rlp:gemini:off switches nothing: no one with write access added it\n\
+             WARNING rlp:codex:off switches off codex, which the pull request waits for otherwise\n\
+             WARNING rlp:sourcery:off switches off sourcery, which the pull request waits for \
+             otherwise\n\
+             WARNING rlp:copilot:off switches nothing: no one with write access added it\n\
+             WARNING rlp:cursor:off switches nothing: no one with write access added it\n\
              BOT codex waived clean 1/1 {}\n\
              BOT copilot waiting waiting 0/1 -\n\
              BOT cursor waiting waiting 0/1 -\n\
@@ -392,11 +421,11 @@ async fn waive_labels_need_write_access() {
 
 /// A label of someone who isn't a collaborator waives nothing.
 #[tokio::test]
-async fn waive_labels_of_strangers_dont_count() {
+async fn off_labels_of_strangers_dont_count() {
     let server = serve(Pull {
-        labels: json!([{ "name": "rlp-waive:gemini" }]),
+        labels: json!([{ "name": "rlp:gemini:off" }]),
         events: json!([{ "event": "labeled", "actor": { "login": "stranger" },
-                         "label": { "name": "rlp-waive:gemini" } }]),
+                         "label": { "name": "rlp:gemini:off" } }]),
         ..Pull::default()
     })
     .await;
@@ -565,7 +594,7 @@ async fn prints_json() {
 #[tokio::test]
 async fn reads_the_configuration_of_the_base_branch() {
     let server = serve(Pull {
-        config: Some("ready.waive_label = \"skip-{bot}\"\n"),
+        config: Some("ready.off_label = \"skip-{bot}\"\n"),
         labels: json!([{ "name": "skip-gemini" }]),
         events: json!([{ "event": "labeled", "actor": { "login": "owner" },
                          "label": { "name": "skip-gemini" } }]),
@@ -835,6 +864,33 @@ async fn requests_no_waived_bot() {
     ];
     let text = setup.run(&args).await.unwrap();
     assert!(text.contains("READY\nGATE success"), "{text}");
+}
+
+/// A bot an on label switches on but `--waive` waives is not asked.
+#[tokio::test]
+async fn requests_no_waived_bot_an_on_label_switches_on() {
+    let server = serve(Pull {
+        labels: json!([{ "name": "rlp:gemini:on" }]),
+        events: json!([{ "event": "labeled", "actor": { "login": "owner" },
+                         "label": { "name": "rlp:gemini:on" } }]),
+        permissions: &[("owner", "write")],
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let args = [
+        "gate",
+        "octo/repo#7",
+        "--bot",
+        "codex,sourcery",
+        "--waive",
+        "gemini",
+        "--request",
+        "--dry-run",
+    ];
+    let text = setup.run(&args).await.unwrap();
+    assert!(text.contains("sourcery"), "{text}");
+    assert!(!text.contains("REQUEST gemini"), "{text}");
 }
 
 /// Of two runs that ask at the same time, the later one takes its comment

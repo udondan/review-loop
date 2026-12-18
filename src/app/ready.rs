@@ -3,11 +3,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use serde::Serialize;
 
 use super::Ctx;
 use super::rounds::rounds;
+use super::selection::{Selection, select};
 use super::status::{OpenThread, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
 use crate::forge::{Check, CheckState, Forge};
@@ -39,6 +40,10 @@ pub struct Readiness {
     /// or `branch <name>`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiver: Option<String>,
+    /// Labels that switch nothing, and bots switched off that it would wait
+    /// for otherwise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// Whether a required bot is done with the head.
@@ -47,7 +52,8 @@ pub struct BotReady {
     pub bot: String,
     pub ready: bool,
     /// Whether the pull request does not wait for the bot, by `--waive`, by
-    /// its label, by its author or branch, or as it comes from a fork.
+    /// the label that switches it off, by its author or branch, or as it
+    /// comes from a fork.
     pub waived: bool,
     pub state: Progress,
     /// How many reviews of the head came to `clean` or `findings`.
@@ -91,8 +97,9 @@ pub struct Options<'a> {
     pub max_reviews: &'a [(String, u32)],
     /// The bots the pull request does not wait for.
     pub waive: &'a [String],
-    /// The only labels that may waive a bot. Default: every label.
-    pub trusted_labels: Option<&'a [String]>,
+    /// The bots chosen for the pull request, if already read; see
+    /// [`select`].
+    pub selection: Option<&'a Selection>,
     /// Whether to leave the checks out, for a gate that is a check itself.
     pub ignore_checks: bool,
 }
@@ -188,28 +195,12 @@ pub(super) async fn earlier_checks<F: Forge>(
     Ok(earlier)
 }
 
-/// The bots chosen for the pull request: `explicit`, or else the active bots
-/// of the configuration. `None`: none is chosen, so the bots that took part
-/// count, and those configured as required.
-pub(super) fn chosen<F>(ctx: &Ctx<'_, F>, explicit: &[String]) -> Result<Option<Vec<String>>> {
-    if !explicit.is_empty() {
-        return Ok(Some(explicit.to_vec()));
-    }
-    let active = ctx.config.active_bots(Some(ctx.pr))?;
-    known(&ctx.config.bots, &active.bots)
-        .with_context(|| format!("ready.bots of the {} configuration", active.source.as_str()))?;
-    Ok((!active.bots.is_empty()).then_some(active.bots))
-}
-
-/// The bots `ready` waits for: `explicit`, else the chosen ones, else those
-/// that took part, whose results rlp can read, or are configured as required.
-fn required<F>(ctx: &Ctx<'_, F>, explicit: &[String], status: &Status) -> Result<Vec<String>> {
+/// The bots `ready` waits for: those of `selection`, else those that took
+/// part, whose results rlp can read, or are configured as required.
+fn required<F>(ctx: &Ctx<'_, F>, selection: &Selection, status: &Status) -> Vec<String> {
     let specs = &ctx.config.bots;
     let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
-    let chosen = chosen(ctx, explicit)?;
-    let mut required: Vec<String> = if let Some(chosen) = chosen {
-        chosen
-    } else {
+    let mut required = selection.chosen(|| {
         specs
             .iter()
             .filter(|(name, spec)| {
@@ -223,15 +214,25 @@ fn required<F>(ctx: &Ctx<'_, F>, explicit: &[String], status: &Status) -> Result
             })
             .map(|(name, _)| name.clone())
             .collect()
-    };
+    });
     // A bot that declined the head drops out if its configuration says so.
     required.retain(|name| {
         specs[name].ready.on_declined == OnDeclined::Block
             || took_part(name).is_none_or(|b| b.state != Progress::Done(State::Declined))
     });
-    required.sort_unstable();
-    required.dedup();
-    Ok(required)
+    required
+}
+
+/// The bots of `options`, or those the pull request selects.
+async fn selection<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    options: &Options<'_>,
+    snapshot: &Snapshot,
+) -> Result<Selection> {
+    match options.selection {
+        Some(selection) => Ok(selection.clone()),
+        None => select(ctx, options.bots, &snapshot.pull).await,
+    }
 }
 
 /// Whether the pull request is ready to merge. It never is while no bot is
@@ -243,17 +244,15 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let status = summarize(specs, &snapshot);
     let took_part = |name: &str| status.bots.iter().find(|b| b.bot == name);
 
-    let names = required(ctx, options.bots, &status)?;
+    let selection = selection(ctx, options, &snapshot).await?;
+    let names = required(ctx, &selection, &status);
     let required: Vec<&str> = names.iter().map(String::as_str).collect();
     let all_waived = ctx.config.ready.waiver(&snapshot.pull);
     let waived = |name: &str| {
         all_waived.is_some()
             || options.waive.iter().any(|w| w == name)
             || snapshot.pull.fork && specs[name].ready.waive_forks
-            || ctx.config.ready.waived_by_label(
-                options.trusted_labels.unwrap_or(&snapshot.pull.labels),
-                name,
-            )
+            || selection.is_off(name)
     };
     let streaks: BTreeMap<&str, u32> = options
         .clean_streak
@@ -341,5 +340,6 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         open_threads: status.open_threads,
         checks,
         passed,
+        warnings: selection.warnings,
     })
 }

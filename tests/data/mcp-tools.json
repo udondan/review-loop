@@ -12,7 +12,8 @@
           "description": "Where `rlp_bots` writes a change.",
           "enum": [
             "local",
-            "global"
+            "global",
+            "pr"
           ],
           "type": "string"
         }
@@ -56,7 +57,7 @@
               "type": "null"
             }
           ],
-          "description": "Where a change is written: local for review-loop.toml in the git\ndirectory of the checkout, which all its worktrees share, global for\nyour configuration. Default: the local file if there is one, else\nyour configuration."
+          "description": "Where a change is written: local for review-loop.toml in the git\ndirectory of the checkout, which all its worktrees share, global for\nyour configuration, pr for labels of the pull request pr that switch\nthe bots for it alone, so the gate waits for the same bots. Default:\nthe local file if there is one, else your configuration."
         }
       },
       "type": "object"

@@ -1,5 +1,5 @@
-//! Waives bots for a pull request with a label, so every later command and
-//! the commit status gate go on without them.
+//! Waives bots for a pull request with the label that switches them off, so
+//! every later command and the commit status gate go on without them.
 
 use anyhow::{Result, bail};
 use serde::Serialize;
@@ -18,21 +18,25 @@ pub struct Waived {
     pub waived: bool,
 }
 
-/// Adds the waive label of each of `bots` to the pull request, or removes it
-/// with `drop`.
+/// Adds the label that switches each of `bots` off to the pull request,
+/// and removes the one that switches it on; with `drop`, removes the label
+/// that switches it off.
 pub async fn waive<F: Forge>(ctx: &Ctx<'_, F>, bots: &[String], drop: bool) -> Result<Vec<Waived>> {
-    let template = &ctx.config.ready.waive_label;
-    if template.is_empty() {
-        bail!("no bot can be waived: ready.waive_label is empty");
+    let ready = &ctx.config.ready;
+    if ready.off_label.is_empty() {
+        bail!("no bot can be waived: ready.off_label is empty");
     }
     known(&ctx.config.bots, bots)?;
     let mut done = Vec::new();
     for bot in bots {
-        let label = template.replace("{bot}", bot);
+        let label = ready.off_label.replace("{bot}", bot);
         if drop {
             ctx.forge.remove_label(ctx.pr, &label).await?;
         } else {
             ctx.forge.add_label(ctx.pr, &label).await?;
+            if let Some(on) = ready.label(bot, true) {
+                ctx.forge.remove_label(ctx.pr, &on).await?;
+            }
         }
         done.push(Waived {
             bot: bot.clone(),

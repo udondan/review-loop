@@ -16,6 +16,8 @@ export type Review = {
 export type Bot = {
   bot: string
   active: 'on' | 'off' | 'auto'
+  /** Whether a label of the pull request switches it. */
+  label?: boolean
   can_request: boolean
   review?: Review
 }
@@ -26,6 +28,8 @@ export type BotList = {
   file?: string
   bots: Bot[]
   warning?: string
+  /** Labels that switch nothing, and bots switched off that the pull request would wait for otherwise. */
+  warnings?: string[]
 }
 
 /** A check of the head, as `rlp --json ready` prints it. */
