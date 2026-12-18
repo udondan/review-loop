@@ -31,6 +31,8 @@ export type Read = {
   error: string | null
   bots: Bots | null
   findings: Findings | null
+  /** Whether rlp did not start, so nothing was read at all. */
+  unstarted: boolean
 }
 
 export const EMPTY: Entry = { ready: null, error: null, list: null, listError: null, report: null, reportError: null }
@@ -39,7 +41,8 @@ export const EMPTY: Entry = { ready: null, error: null, list: null, listError: n
 // whose bots or findings were not read, or could not be, keeps those read
 // before, but
 // never an old readiness, which would claim a state the head may no longer
-// have. A pull request named while the refresh ran keeps its entry.
+// have, unless rlp did not start at all. A pull request named while the
+// refresh ran keeps its entry.
 export function merged(old: View, results: Read[], checkout: string | null, plain: Bots | null): View {
   const closed = new Set(results.filter(r => r.closed).map(r => r.pr))
   const entries: Record<string, Entry> = {}
@@ -47,12 +50,19 @@ export function merged(old: View, results: Read[], checkout: string | null, plai
     const kept = old.entries[pr]
     if (kept !== undefined) entries[pr] = kept
   }
-  for (const { pr, ready, error, bots, findings } of results) {
+  for (const { pr, ready, error, bots, findings, unstarted } of results) {
     if (closed.has(pr)) {
       delete entries[pr]
       continue
     }
+    // A pull request shown before keeps what was read of it when rlp did
+    // not start, for a moment such as a removed working directory; only
+    // one never read shows why.
     const before = old.entries[pr] ?? EMPTY
+    if (unstarted && old.entries[pr] !== undefined) {
+      entries[pr] = before
+      continue
+    }
     entries[pr] = {
       ready,
       error,

@@ -22,13 +22,16 @@ export function failure(stderr: string, fallback: string): string {
   return marked ?? lines.at(-1) ?? fallback
 }
 
-type Ran = { exitCode: number; stdout: string; stderr: string }
+// `unstarted`: rlp did not start at all, for example because the directory
+// of the session was just removed, as with a worktree after its merge.
+type Ran = { exitCode: number; stdout: string; stderr: string; unstarted?: boolean }
 
 async function run($: EngineInterface, argv: string[]): Promise<Ran> {
   return rlp($, argv).catch((error: unknown) => ({
     exitCode: 127,
     stdout: '',
     stderr: error instanceof Error ? error.message : String(error),
+    unstarted: true,
   }))
 }
 
@@ -95,10 +98,11 @@ export async function readBots(
 async function readReady(
   $: EngineInterface,
   pr: string,
-): Promise<{ value: Readiness | null; error: string | null }> {
+): Promise<{ value: Readiness | null; error: string | null; unstarted: boolean }> {
   const argv = ['--json', 'ready', pr, '--max-age', String(MAX_AGE_S)]
+  const ran = await run($, argv)
 
-  return parsed<Readiness>(await run($, argv), [0, 1])
+  return { ...parsed<Readiness>(ran, [0, 1]), unstarted: ran.unstarted === true }
 }
 
 // The findings of a pull request and how they were handled, from what any
@@ -125,6 +129,8 @@ export async function readPr($: EngineInterface, pr: string, want: Want): Promis
   // One after the other: the bots and findings then come from what the
   // readiness just read, without asking GitHub a second time.
   const ready = await readReady($, pr)
+  // rlp would not start for the bots and findings either.
+  if (ready.unstarted) return { pr, closed: false, ready: null, error: ready.error, bots: null, findings: null, unstarted: true }
   const bots = want.pane ? await readBots($, pr) : null
   const findings = want.pane ? await readReport($, pr) : null
 
@@ -135,5 +141,6 @@ export async function readPr($: EngineInterface, pr: string, want: Want): Promis
     error: ready.error,
     bots,
     findings,
+    unstarted: false,
   }
 }
