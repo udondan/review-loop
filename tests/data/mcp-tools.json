@@ -129,7 +129,7 @@
           "type": "string"
         },
         "sha": {
-          "description": "The pushed commit with the fix. Default: the head of the pull\nrequest.",
+          "description": "The pushed commit with the fix. Default: the commit checked out in\nthe directory of the server, if that is a checkout of the branch of\nthe pull request; else the head of the pull request.",
           "type": [
             "string",
             "null"

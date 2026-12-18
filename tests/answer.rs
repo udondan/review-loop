@@ -242,6 +242,7 @@ async fn marks_a_comment_fixed_with_a_note() {
 #[tokio::test]
 async fn refuses_a_fix_in_a_commit_of_another_pull_request() {
     let (_server, setup) = start().await;
+    setup.configure("fixed.wait_secs = 0\n");
     assert_eq!(
         err(setup.run(&["fixed", PR, "1", "--sha", "f00"]).await),
         "commit f00 is not in octo/repo#7"
@@ -251,6 +252,172 @@ async fn refuses_a_fix_in_a_commit_of_another_pull_request() {
         "commit  is not in octo/repo#7"
     );
     assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap(), vec![]);
+}
+
+#[tokio::test]
+async fn waits_for_a_pushed_commit() {
+    let (server, setup) = start().await;
+    setup.configure("fixed.wait_secs = 1\n");
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1", "--sha", "f00"]).await),
+        "commit f00 is not in octo/repo#7, also not after 1 s; push it first"
+    );
+    // GitHub lists the commit only on the second read.
+    serve_commits(&server, &["0ld", "c0ffee"], Some(1)).await;
+    expect_reply(&server, 1, "Fixed in abc.").await;
+    expect_resolve(&server, "T1", 1).await;
+    setup
+        .run(&["fixed", PR, "1", "--sha", "abc"])
+        .await
+        .unwrap();
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries[0].fixed_sha.as_deref(), Some("abc"));
+}
+
+/// Serves the commits `shas` of the pull request before the others, `times`
+/// times or always.
+async fn serve_commits(server: &MockServer, shas: &[&str], times: Option<u64>) {
+    let commits: Vec<Value> = shas.iter().map(|sha| json!({ "sha": sha })).collect();
+    let mock = Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7/commits"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(commits))
+        .with_priority(1);
+    match times {
+        Some(times) => mock.up_to_n_times(times).mount(server).await,
+        None => mock.mount(server).await,
+    }
+}
+
+/// Serves the pull request with its head `sha` on `branch` of the
+/// repository `from`.
+async fn serve_pull_from(server: &MockServer, sha: &str, branch: &str, from: &str) {
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "head": { "sha": sha, "ref": branch, "repo": { "full_name": from } },
+            "base": { "ref": "main", "repo": { "full_name": "octo/repo" } },
+        })))
+        .with_priority(1)
+        .mount(server)
+        .await;
+}
+
+/// Serves the pull request with its head `sha` on `branch`.
+async fn serve_pull(server: &MockServer, sha: &str, branch: &str) {
+    serve_pull_from(server, sha, branch, "octo/repo").await;
+}
+
+/// Runs git with `args` in `dir` and returns what it printed.
+fn git(dir: &std::path::Path, args: &[&str]) -> String {
+    let mut git = std::process::Command::new("git");
+    // In a git hook, these name the repository of the hook.
+    for var in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+    ] {
+        git.env_remove(var);
+    }
+    let output = git
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// Makes the directory of `setup` a checkout of `branch` of `remote`, with
+/// one commit, and returns that commit.
+fn checkout(setup: &Setup, remote: &str, branch: &str) -> String {
+    let dir = setup.dir.path();
+    git(dir, &["init", "-q", "-b", branch]);
+    git(dir, &["remote", "add", "origin", remote]);
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "Fix"]);
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+#[tokio::test]
+async fn takes_the_local_commit_of_the_branch() {
+    let (server, setup) = start().await;
+    setup.configure("fixed.wait_secs = 1\n");
+    let local = checkout(&setup, "git@github.com:octo/repo.git", "fix");
+    // GitHub still names the commit before the push.
+    serve_pull(&server, "headsha", "fix").await;
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1"]).await),
+        format!("commit {local} is not in octo/repo#7, also not after 1 s; push it first")
+    );
+    serve_commits(&server, &["c0ffee", &local], None).await;
+    expect_reply(&server, 1, &format!("Fixed in {local}.")).await;
+    expect_resolve(&server, "T1", 1).await;
+    setup.run(&["fixed", PR, "1"]).await.unwrap();
+    let entries = setup.store().load(&PR.parse().unwrap()).unwrap();
+    assert_eq!(entries[0].fixed_sha.as_deref(), Some(local.as_str()));
+}
+
+#[tokio::test]
+async fn takes_the_local_head_of_the_branch_unchecked() {
+    let (server, setup) = start().await;
+    let local = checkout(&setup, "https://github.com/octo/repo.git", "fix");
+    // A tag of the same name doesn't hide the branch.
+    git(setup.dir.path(), &["tag", "fix"]);
+    // GitHub lists only the first 250 commits, without the head.
+    serve_pull(&server, &local, "fix").await;
+    serve_commits(&server, &["c0ffee"], None).await;
+    expect_reply(&server, 1, &format!("Fixed in {local}.")).await;
+    expect_resolve(&server, "T1", 1).await;
+    setup.run(&["fixed", PR, "1"]).await.unwrap();
+}
+
+#[tokio::test]
+async fn takes_the_head_unless_the_checkout_is_the_branch() {
+    for (remote, branch) in [
+        ("https://github.com/octo/other.git", "fix"),
+        ("https://github.com/octo/repo.git", "other"),
+    ] {
+        let (server, setup) = start().await;
+        checkout(&setup, remote, branch);
+        serve_pull(&server, "headsha", "fix").await;
+        expect_reply(&server, 1, "Fixed in headsha.").await;
+        expect_resolve(&server, "T1", 1).await;
+        setup.run(&["fixed", PR, "1"]).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn takes_the_head_of_a_fork() {
+    let (server, setup) = start().await;
+    checkout(&setup, "https://github.com/octo/repo.git", "main");
+    serve_pull_from(&server, "headsha", "main", "someone/repo").await;
+    expect_reply(&server, 1, "Fixed in headsha.").await;
+    expect_resolve(&server, "T1", 1).await;
+    setup.run(&["fixed", PR, "1"]).await.unwrap();
+}
+
+#[tokio::test]
+async fn takes_the_head_in_a_checkout_without_a_commit() {
+    let (server, setup) = start().await;
+    let dir = setup.dir.path();
+    git(dir, &["init", "-q", "-b", "fix"]);
+    git(
+        dir,
+        &["remote", "add", "origin", "https://github.com/octo/repo"],
+    );
+    serve_pull(&server, "headsha", "fix").await;
+    expect_reply(&server, 1, "Fixed in headsha.").await;
+    expect_resolve(&server, "T1", 1).await;
+    setup.run(&["fixed", PR, "1"]).await.unwrap();
 }
 
 #[tokio::test]
@@ -266,6 +433,7 @@ async fn refuses_a_fix_before_the_finding() {
 #[tokio::test]
 async fn corrects_the_commit_of_a_fix() {
     let (server, setup) = start().await;
+    setup.configure("fixed.wait_secs = 0\n");
     assert_eq!(
         err(setup
             .run(&["fixed", PR, "1", "--sha", "abc", "--amend"])

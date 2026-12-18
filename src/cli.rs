@@ -56,7 +56,8 @@ pub struct Cli {
 /// How a finding was fixed.
 #[derive(Debug, Args)]
 pub struct Fix {
-    /// The commit with the fix. Default: the head of the pull request.
+    /// The commit with the fix. Default: the commit checked out here, if
+    /// this is a checkout of the branch of the pull request; else its head.
     #[arg(long)]
     sha: Option<String>,
     /// A note to add to the reply.
@@ -70,9 +71,9 @@ pub struct Fix {
 
 impl Fix {
     /// Marks the finding `id` as fixed.
-    async fn record<F: Forge>(&self, ctx: &Ctx<'_, F>, id: FindingId) -> Result<Entry> {
-        let (sha, note) = (self.sha.as_deref(), self.note.as_deref());
-        app::fixed(ctx, id, sha, note, self.amend).await
+    async fn record<F: Forge>(&self, ctx: &Ctx<'_, F>, id: FindingId, cwd: &Path) -> Result<Entry> {
+        let fix = (self.sha.as_deref(), self.note.as_deref());
+        app::fixed(ctx, id, fix, self.amend, cwd).await
     }
 }
 
@@ -502,7 +503,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
         Command::Fixed { pr, id, fix } => {
             let forge = github(env, &config, &store).await?;
             let ctx = ctx(&forge, &store, &config, pr);
-            (pr, Some(vec![fix.record(&ctx, *id).await?]))
+            (pr, Some(vec![fix.record(&ctx, *id, &env.cwd).await?]))
         }
         Command::Record { pr, ids, reason } => {
             let forge = github(env, &config, &store).await?;
