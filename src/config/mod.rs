@@ -91,6 +91,9 @@ pub struct GitHubConfig {
 pub struct WatchConfig {
     /// The seconds between two polls.
     pub interval_secs: u64,
+    /// The seconds between two polls while at most one check or review is
+    /// outstanding and nothing waits for the agent.
+    pub settle_interval_secs: u64,
     /// Whether to ask the bots for a review of each head.
     pub request: bool,
 }

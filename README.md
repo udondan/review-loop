@@ -296,7 +296,9 @@ the base branch, so keep the tests as required checks.
 `ready.same_changes = false` turns this off for a bot.
 
 `watch` polls the pull request every `--interval` seconds (default
-`watch.interval_secs`, 60) and prints a line for each change: `HEAD <sha>`
+`watch.interval_secs`, 60), and every `watch.settle_interval_secs` (15, at
+most `--interval`) while at most one check or review is still outstanding
+and no finding, failed check or conflict waits for you. It prints a line for each change: `HEAD <sha>`
 at the start and after a push, `FINDING <id> <path:line> <url>` for a new
 finding of a bot, `REPEAT` and `RULE` (or, with `--dry-run`, `WOULD_REPEAT`
 and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or
@@ -814,6 +816,8 @@ method = "auto"
 
 [watch]
 interval_secs = 60
+# Poll this often while at most one check or review is outstanding.
+settle_interval_secs = 15
 # Ask the bots for a review of each head, like `rlp watch --request`.
 request = false
 

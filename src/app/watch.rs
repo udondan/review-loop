@@ -18,6 +18,9 @@ use super::{Checked, Ctx, check_new};
 use crate::bots::State;
 use crate::forge::{Check, Forge};
 use crate::matcher::LlmBackend;
+use pace::{next_interval, outstanding};
+
+mod pace;
 
 /// How many polls in a row may fail before `watch` gives up.
 pub const MAX_ERRORS: u32 = 5;
@@ -29,6 +32,9 @@ pub struct Options<'a> {
     pub ready: ready::Options<'a>,
     /// The time between two polls.
     pub interval: Duration,
+    /// The time between two polls while at most one check or review is
+    /// outstanding and nothing waits for the agent. Capped by `interval`.
+    pub settle_interval: Duration,
     /// When to stop waiting. Default: never.
     pub timeout: Option<Duration>,
     /// Whether to ask the bots for reviews of each head.
@@ -158,6 +164,8 @@ pub struct Seen {
     warned: BTreeSet<String>,
     /// The labels reported as they would be added.
     would_label: BTreeSet<String>,
+    /// What the last poll found outstanding, see [`outstanding`].
+    outstanding: Option<usize>,
 }
 
 /// Polls the pull request until it is ready, closed or `options.timeout` is
@@ -220,11 +228,10 @@ async fn run<F: Forge, L: LlmBackend>(
         if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
+        let interval = next_interval(options, seen.outstanding);
         // Past the deadline, the wait is nothing and the loop ends below.
-        let wait = deadline.map_or(options.interval, |d| {
-            options
-                .interval
-                .min(d.saturating_duration_since(Instant::now()))
+        let wait = deadline.map_or(interval, |d| {
+            interval.min(d.saturating_duration_since(Instant::now()))
         });
         tokio::time::sleep(wait).await;
         if expired() {
@@ -271,6 +278,7 @@ async fn poll<F: Forge, L: LlmBackend>(
         },
     )
     .await?;
+    seen.outstanding = outstanding(&readiness);
     let declined: Vec<Event> = readiness
         .bots
         .iter()
