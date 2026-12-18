@@ -90,7 +90,12 @@ pub async fn report<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Report> {
         .config
         .bots
         .keys()
-        .filter(|name| ctx.config.ready.waived_by_label(&pull.labels, name))
+        .filter(|name| {
+            ctx.config
+                .ready
+                .label(name, false)
+                .is_some_and(|label| pull.labels.contains(&label))
+        })
         .cloned()
         .collect();
     let forks = ctx

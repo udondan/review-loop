@@ -66,22 +66,13 @@ export async function checkoutRepos($: EngineInterface): Promise<string[] | null
     .map(m => `${m[1]}/${m[2]}`.toLowerCase())
 }
 
-// Where a switch of a bot is written: `--local` while no pull request is
-// shown, when a local choice exists, or when a remote of the checkout is the
-// pull request's repository, as rlp counts the local file then; `--global`
-// for a pull request of another repository; null while git can't tell the
-// remotes, so no configuration of unknown reach is written.
-export async function switchScope(
-  $: EngineInterface,
-  pr: string | null,
-  source: string,
-): Promise<'--local' | '--global' | null> {
+// Where a switch of a bot without a pull request is written: the file of
+// the checkout, `--local`; null while git can't tell the remotes, so no
+// configuration of unknown reach is written.
+export async function switchScope($: EngineInterface, source: string): Promise<'--local' | null> {
   if (source === 'local') return '--local'
-  const repos = await checkoutRepos($)
-  if (repos === null) return null
-  const same = pr === null || repos.includes(pr.split('#')[0]?.toLowerCase() ?? '')
 
-  return same ? '--local' : '--global'
+  return (await checkoutRepos($)) === null ? null : '--local'
 }
 
 // The bots rlp lists, for a pull request or none: without one, rlp reads

@@ -380,11 +380,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join(LOCAL_FILE);
         assert_eq!(read_local(&path).unwrap(), None);
-        for text in [
-            "llm.model = \"m\"",
-            "ready.waive_label = \"x\"",
-            "ready = 1",
-        ] {
+        for text in ["llm.model = \"m\"", "ready.off_label = \"x\"", "ready = 1"] {
             fs::write(&path, text).unwrap();
             let err = read_local(&path).unwrap_err();
             assert!(
@@ -412,7 +408,7 @@ mod tests {
             "[ready]\nbots = [\"codex\"]\n"
         );
 
-        let text = "# Mine.\n[llm]\nmodel = \"m\" # The model.\n\n[ready]\nwaive_label = \"x\"\n";
+        let text = "# Mine.\n[llm]\nmodel = \"m\" # The model.\n\n[ready]\noff_label = \"x\"\n";
         fs::write(&user, text).unwrap();
         write(&user, Some(&names(&["a", "b"])), false).unwrap();
         let written = fs::read_to_string(&user).unwrap();
@@ -423,12 +419,12 @@ mod tests {
         assert_eq!(fs::read_to_string(&user).unwrap(), text);
 
         // A dotted key is a table too.
-        fs::write(&user, "ready.waive_label = \"x\"\n").unwrap();
+        fs::write(&user, "ready.off_label = \"x\"\n").unwrap();
         write(&user, Some(&names(&["a"])), false).unwrap();
         write(&user, None, false).unwrap();
         assert_eq!(
             fs::read_to_string(&user).unwrap(),
-            "ready.waive_label = \"x\"\n"
+            "ready.off_label = \"x\"\n"
         );
         write(&user, Some(&names(&["a"])), false).unwrap();
         fs::write(&user, "ready.bots = [\"a\"]\n").unwrap();

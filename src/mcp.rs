@@ -268,8 +268,9 @@ pub struct BotsQuery {
     off: Vec<String>,
     /// Where a change is written: local for review-loop.toml in the git
     /// directory of the checkout, which all its worktrees share, global for
-    /// your configuration. Default: the local file if there is one, else
-    /// your configuration.
+    /// your configuration, pr for labels of the pull request pr that switch
+    /// the bots for it alone, so the gate waits for the same bots. Default:
+    /// the local file if there is one, else your configuration.
     scope: Option<BotsScope>,
 }
 
@@ -279,6 +280,7 @@ pub struct BotsQuery {
 pub enum BotsScope {
     Local,
     Global,
+    Pr,
 }
 
 /// The arguments of `rlp_rule_add`.
@@ -415,9 +417,14 @@ impl Server {
             let requests =
                 app::request::request(ctx, (&query.bots, &limits), (query.again, query.dry_run))
                     .await?;
+            let warnings: Vec<String> = requests
+                .warning
+                .into_iter()
+                .chain(requests.warnings)
+                .collect();
             Ok(Warned {
-                value: serde_json::json!({ "asked": requests.asked }),
-                warning: requests.warning,
+                value: serde_json::json!({ "asked": requests.asked, "labeled": requests.labeled }),
+                warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
             })
         })
         .await
@@ -653,11 +660,13 @@ impl Server {
             let (config, store) = self.setup()?;
             // One file for every change: a reset may remove the local file,
             // which would turn the default for the next change.
-            let scope = Some(match query.scope {
-                Some(BotsScope::Local) => Scope::Local,
-                Some(BotsScope::Global) => Scope::Global,
-                None => app::bots::default_scope(&config),
-            });
+            let scope = match query.scope {
+                Some(BotsScope::Local) => Some(Scope::Local),
+                Some(BotsScope::Global) => Some(Scope::Global),
+                Some(BotsScope::Pr) if pr.is_none() => bail!("scope pr needs pr"),
+                Some(BotsScope::Pr) => None,
+                None => Some(app::bots::default_scope(&config)),
+            };
             let mut changes = Vec::new();
             if query.reset {
                 changes.push(Change::Reset);
@@ -668,13 +677,19 @@ impl Server {
             if !query.off.is_empty() {
                 changes.push(Change::Off(&query.off));
             }
-            if !changes.is_empty() {
+            if scope.is_some() && !changes.is_empty() {
                 app::bots::change(&config, &changes, scope)?;
             }
             let mut list = app::bots::list(&config, pr.as_ref())?;
             if let Some(pr) = &pr {
                 let forge = github(&self.env, &config, &store).await?;
-                app::bots::review(&ctx(&forge, &store, &config, pr), &mut list).await?;
+                let ctx = ctx(&forge, &store, &config, pr);
+                if scope.is_none() {
+                    for change in changes {
+                        app::bots::switch(&ctx, change).await?;
+                    }
+                }
+                app::bots::for_pull(&ctx, &mut list).await?;
             }
             Ok(list)
         })

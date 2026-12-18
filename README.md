@@ -99,7 +99,7 @@ rlp ready owner/repo#123
 rlp ready owner/repo#123 --bot codex --clean-streak codex=2
 rlp ready owner/repo#123 --waive sourcery   # don't wait for sourcery, this once
 # Don't wait for sourcery on this pull request from now on: adds the label
-# rlp-waive:sourcery, which every later command and the gate see. --drop
+# rlp:sourcery:off, which every later command and the gate see. --drop
 # removes it again.
 rlp waive owner/repo#123 sourcery
 # The same, but each part of the pull request that any rlp command read at
@@ -256,13 +256,14 @@ switch it off with `rlp bots off`.
 
 A required bot that `declined` the head keeps the pull request from being
 ready: waiting does not change that, so someone has to decide. `--waive
-<bot>` (comma-separated, like `--bot`) and the label `rlp-waive:<bot>` on
-the pull request (`ready.waive_label`) waive a bot: the pull request no
+<bot>` (comma-separated, like `--bot`) and the label `rlp:<bot>:off` on
+the pull request (`ready.off_label`) waive a bot: the pull request no
 longer waits for it, and `report` lists the waivers of labels. `--waive`
 counts for the one command it is given to; the label counts for every
 later `ready`, `merge`, `watch`, the gate and whatever shows the pull
-request. `rlp waive <pr> <bot>[,<bot>]` adds the label (`WAIVED <bot>
-<label>`), and with `--drop` removes it (`UNWAIVED <bot> <label>`). A bot with
+request. `rlp waive <pr> <bot>[,<bot>]` adds the label and removes
+`rlp:<bot>:on` (`WAIVED <bot> <label>`), and with `--drop` removes it
+(`UNWAIVED <bot> <label>`). A bot with
 `ready.on_declined = "skip"` is not required once it declined the head.
 
 A bot that reviews through a workflow with secrets, such as the Claude Code
@@ -338,9 +339,12 @@ so run it again on every event that can change the result. It differs from
   of a bot, but nothing else besides `replies`.
 - The checks don't count: the gate is a check itself. Make your other checks
   required in branch protection as well.
-- A waive label counts only if the account that added it last has write
-  access, since anyone who can triage may add labels. `ready.waive_authors`
-  and `ready.waive_branches` count as they are.
+- A label that switches a bot on or off counts only if the account that
+  added it last has write access, since anyone who can triage may add
+  labels. `rlp gate` prints a `WARNING` for each label that doesn't count
+  and each label that switches off a bot of `ready.bots`; the action shows
+  them as annotations. `ready.waive_authors` and `ready.waive_branches`
+  count as they are.
 - The context is `review-loop/ready (<base>)` (`--context`, where `{base}`
   is the base branch). A commit status belongs to the commit, not to the
   pull request, so while another open pull request to the same base has the
@@ -414,12 +418,31 @@ these that sets them counts:
    may set nothing but `ready.bots`.
 2. your `config.toml`.
 
-`rlp gate` applies the rules of the repository instead: it reads no local
-file, and `ready.bots` in `.github/review-loop.toml` of the base branch
-overrides your configuration.
+For a pull request, `ready.bots` in `.github/review-loop.toml` of its base
+branch comes first, for every command: `rlp gate` reads only that file, and
+the other commands read it from GitHub too, so they wait for the same bots
+as the gate. `--bot` overrides them all.
 
-`--bot` overrides them. A bot that is not active is still recognized: its
-findings stay findings of a bot, but nobody asks it or waits for it.
+On top of that, two labels switch a bot for one pull request:
+`rlp:<bot>:on` makes the pull request wait for it, and `rlp:<bot>:off` lets
+it go without it and keeps it from being asked (`ready.on_label`,
+`ready.off_label`; `{bot}` is its name, empty turns a label off). With
+both, off wins. A label counts only if the account that added it last has
+write access. `rlp bots on|off <bot> --pr <pr>` sets them, and the plugin's
+pane does when it shows a pull request; `rlp bots reset --pr <pr>` removes
+them.
+
+Where the repository names its bots and your list (the local file or your
+`config.toml`) differs from it, `watch`, `request` and `bots <pr>` add the
+labels that make up for it, so the gate waits for your bots too: a bot only
+in your list gets `rlp:<bot>:on`, a bot only in the repository's
+`rlp:<bot>:off`, with a `WARNING`. A bot that has one of the labels already
+keeps it, and `--bot` adds none. Without write access, the warning says so,
+and the gate decides without the labels.
+
+A bot that is not active is still recognized: its findings stay findings of
+a bot, and an open thread of it keeps the pull request from being ready,
+but nobody asks it or waits for its review.
 
 ```sh
 # The bots and whether each is ON, OFF or, while none is chosen, AUTO: it
@@ -569,8 +592,8 @@ What a pull request can't change:
 - On github.com, the built-in bots are recognized by their account IDs, so
   an account named like a bot doesn't count, and a comment of a bot that
   someone else edited last is not the bot's.
-- A waive label counts only if the account that added it last has write
-  access.
+- A label that switches a bot on or off counts only if the account that
+  added it last has write access.
 
 ## Coding agents
 
@@ -772,9 +795,12 @@ timeout_secs = 300
 # The active bots, see "Choosing the bots". Empty: the bots that took part,
 # and those with ready.required = true.
 bots = []                            # e.g. ["codex", "coderabbit"]
-# A pull request with this label does not wait for the bot; {bot} is its
-# name. Empty: labels waive no bot.
-waive_label = "rlp-waive:{bot}"
+# A pull request with this label waits for the bot, on top of the active
+# bots; {bot} is its name. Empty: no label switches a bot on.
+on_label = "rlp:{bot}:on"
+# A pull request with this label does not wait for the bot and doesn't ask
+# it; it wins over on_label. Empty: no label switches a bot off.
+off_label = "rlp:{bot}:off"
 # The pull requests of these accounts wait for no bot, by login.
 waive_authors = []                   # e.g. ["renovate[bot]"]
 # The pull requests from these branches of the repository wait for no bot;

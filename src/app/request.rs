@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use super::Ctx;
 use super::ready::PerBot;
+use super::selection::{Selection, select};
 use super::status::{BotStatus, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
 use crate::forge::{Comment, Forge};
@@ -31,6 +32,11 @@ pub struct Requests {
     pub asked: Vec<Asked>,
     /// What could not be read, so a bot may be asked again.
     pub warning: Option<String>,
+    /// The labels added so the pull request shows the personal list.
+    pub labeled: Vec<String>,
+    /// Labels that switch nothing or could not be added, and bots switched
+    /// off that the pull request would wait for otherwise.
+    pub warnings: Vec<String>,
 }
 
 /// Whether a bot was asked.
@@ -53,16 +59,19 @@ impl Asking {
     }
 }
 
-/// Asks `bots`, by default the active bots (see [`crate::config::active`])
-/// or else every bot that took part or is required, for a review of the
-/// head. A bot is skipped if it reviews by itself, has as many
+/// Asks `bots`, by default the bots chosen for the pull request (see
+/// [`super::selection`]) or else every bot that took part or is required,
+/// for a review of the head. A bot switched off for the pull request is
+/// never asked. A bot is skipped if it reviews by itself, has as many
 /// results for the head as its clean streak needs, was asked since the head
 /// was committed or since its latest result, or shows since then that it
 /// reviews the head; with a comment, it is asked again after
 /// `request.retry_secs`. A bot with as many reviews of the pull request as
 /// its `max_reviews`, from `limits` or else its configuration, is skipped.
 /// With `again`, a bot asked by comment or as a reviewer is asked even if it
-/// was asked or shows a review under way. With `dry_run`, nothing is written.
+/// was asked or shows a review under way. Where the personal list differs
+/// from the repository's, the labels that make up for it are added first.
+/// With `dry_run`, nothing is written.
 pub async fn request<F: Forge>(
     ctx: &Ctx<'_, F>,
     (bots, limits): (&[String], &PerBot),
@@ -72,25 +81,31 @@ pub async fn request<F: Forge>(
     super::ready::known(&ctx.config.bots, limits.iter().map(|(bot, _)| bot))?;
     let snapshot = Snapshot::read(ctx).await?;
     let status = summarize(&ctx.config.bots, &snapshot);
+    let selection = select(ctx, bots, &snapshot.pull).await?;
+    let (labeled, warnings) = selection.apply(ctx, dry_run).await;
     Ok(Requests {
         asked: ask(
             ctx,
-            (&snapshot, &status),
+            (&snapshot, &status, Some(&selection)),
             (bots, &[], limits),
             &BTreeMap::new(),
             (again, dry_run),
         )
         .await?,
         warning: status.warning,
+        labeled,
+        warnings,
     })
 }
 
 /// Like `request`, with the clean streaks in `streaks` and the limits in
 /// `limits` before those of the configuration, but leaves out a bot in `except` while it has as many
 /// passes as given there, and asks none if the token may not read the checks.
+/// `selection` is the bots chosen, if already read.
 pub async fn request_except<F: Forge>(
     ctx: &Ctx<'_, F>,
     (bots, streaks, limits): (&[String], &PerBot, &PerBot),
+    selection: Option<&Selection>,
     except: &BTreeMap<String, u32>,
     dry_run: bool,
 ) -> Result<Vec<Asked>> {
@@ -102,7 +117,7 @@ pub async fn request_except<F: Forge>(
     }
     ask(
         ctx,
-        (&snapshot, &status),
+        (&snapshot, &status, selection),
         (bots, streaks, limits),
         except,
         (false, dry_run),
@@ -113,7 +128,7 @@ pub async fn request_except<F: Forge>(
 /// Asks `bots` for a review, as the pull request stands.
 async fn ask<F: Forge>(
     ctx: &Ctx<'_, F>,
-    (snapshot, status): (&Snapshot, &Status),
+    (snapshot, status, selection): (&Snapshot, &Status, Option<&Selection>),
     (bots, streaks, limits): (&[String], &PerBot, &PerBot),
     except: &BTreeMap<String, u32>,
     (again, dry_run): (bool, bool),
@@ -121,7 +136,11 @@ async fn ask<F: Forge>(
     let specs = &ctx.config.bots;
     let now = Timestamp::now();
     let since = since(snapshot.since, ctx.config.request.retry_secs, now);
-    let names = names(ctx, bots, status)?;
+    let selection = match selection {
+        Some(selection) => selection.clone(),
+        None => select(ctx, bots, &snapshot.pull).await?,
+    };
+    let names = names(ctx, &selection, status);
     let at_limit = at_limit(ctx, snapshot, &names, limits).await?;
     let mut asked = Vec::new();
     for name in names.iter().map(String::as_str) {
@@ -164,27 +183,25 @@ async fn ask<F: Forge>(
     Ok(asked)
 }
 
-/// The bots to ask: `bots`, else the chosen ones, else those that took part
-/// and those `ready` waits for in any case; each once.
-fn names<F>(ctx: &Ctx<'_, F>, bots: &[String], status: &Status) -> Result<Vec<String>> {
-    let mut names = if let Some(chosen) = super::ready::chosen(ctx, bots)? {
-        chosen
-    } else {
+/// The bots to ask: the chosen ones, else those that took part and those
+/// `ready` waits for in any case; each once, and none switched off.
+fn names<F>(ctx: &Ctx<'_, F>, selection: &Selection, status: &Status) -> Vec<String> {
+    let mut names = selection.chosen(|| {
         let required = ctx
             .config
             .bots
             .iter()
             .filter(|(_, spec)| spec.enabled && spec.ready.required == Some(true))
             .map(|(name, _)| name.clone());
-        let mut names: Vec<String> = status.bots.iter().map(|b| b.bot.clone()).collect();
-        names.extend(required);
-        names.sort_unstable();
-        names
-    };
-    // A bot named twice is asked once.
-    let mut seen = BTreeSet::new();
-    names.retain(|name| seen.insert(name.clone()));
-    Ok(names)
+        status
+            .bots
+            .iter()
+            .map(|b| b.bot.clone())
+            .chain(required)
+            .collect()
+    });
+    names.retain(|name| !selection.is_off(name));
+    names
 }
 
 /// The bots of `names` with as many reviews of the pull request as their

@@ -1,5 +1,6 @@
-//! Which bots are active, and switching them on and off; see
-//! [`crate::config::active`].
+//! Which bots are active, and switching them on and off: for a checkout or
+//! you, see [`crate::config::active`]; for a pull request with its labels,
+//! see [`super::selection`].
 
 use std::path::PathBuf;
 
@@ -15,6 +16,10 @@ use crate::config::active::{self, Source};
 use crate::forge::Forge;
 use crate::pr_ref::PrRef;
 
+mod pull;
+
+pub use pull::{for_pull, switch};
+
 /// The bots and whether each is active.
 #[derive(Debug, Serialize)]
 pub struct BotList {
@@ -28,6 +33,10 @@ pub struct BotList {
     /// Why the reviews may be incomplete, if they are.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
+    /// Labels that switch nothing, and bots switched off that the pull
+    /// request would wait for otherwise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// A bot and whether it is active.
@@ -35,6 +44,9 @@ pub struct BotList {
 pub struct BotEntry {
     pub bot: String,
     pub active: Activity,
+    /// Whether a label of the pull request switches it, or is about to.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub label: bool,
     /// Whether `rlp` can ask it for a review.
     pub can_request: bool,
     /// How it reviewed the pull request, if one is given and the bot is
@@ -176,6 +188,7 @@ pub fn list(config: &Config, pr: Option<&PrRef>) -> Result<BotList> {
             BotEntry {
                 bot: name.clone(),
                 active: activity,
+                label: false,
                 // A bot that reviews every push by itself is never asked.
                 can_request: !matches!(spec.request, Request::Auto | Request::Off),
                 review: None,
@@ -187,6 +200,7 @@ pub fn list(config: &Config, pr: Option<&PrRef>) -> Result<BotList> {
         file,
         bots,
         warning: None,
+        warnings: Vec::new(),
     })
 }
 

@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use super::ready::{self, BotReady};
 use super::request::{Asking, request_except};
+use super::selection::{Selection, select};
 use super::status::{OpenThread, Progress};
 use super::{Checked, Ctx, check_new};
 use crate::bots::State;
@@ -64,13 +65,23 @@ pub enum Event {
         bot: String,
         detail: String,
     },
+    /// A label was added that switches a bot on or off, so the gate waits
+    /// for the bots of the personal list.
+    Labeled {
+        label: String,
+    },
+    /// A label would be added, without `dry_run`.
+    WouldLabel {
+        label: String,
+    },
     /// Where a required bot stands, when it changes.
     Bot(BotReady),
     /// A review thread that a person opened.
     Thread(OpenThread),
     /// A check, when its state changes.
     Check(Check),
-    /// The language model failed.
+    /// The language model failed, or something about the bots chosen for
+    /// the pull request.
     Warning {
         message: String,
     },
@@ -143,6 +154,10 @@ pub struct Seen {
     /// The checks that did not pass, by name and link: several can have
     /// the same name.
     checks: BTreeMap<(String, Option<String>), Check>,
+    /// The warnings about the bots chosen, each reported once.
+    warned: BTreeSet<String>,
+    /// The labels reported as they would be added.
+    would_label: BTreeSet<String>,
 }
 
 /// Polls the pull request until it is ready, closed or `options.timeout` is
@@ -237,16 +252,25 @@ async fn poll<F: Forge, L: LlmBackend>(
         emit(&Event::Head {
             sha: pull.head.clone(),
         })?;
-        seen.head = Some(pull.head);
+        seen.head = Some(pull.head.clone());
         seen.requested.clear();
         // The checks of the old head say nothing about the new one.
         seen.checks.clear();
     }
+    let selection = select(ctx, options.ready.bots, &pull).await?;
+    labels(ctx, &selection, options.dry_run, seen, emit).await?;
     findings(ctx, llm, options.dry_run, seen, emit).await?;
     if options.request {
-        requests(ctx, options, seen, emit).await?;
+        requests(ctx, options, &selection, seen, emit).await?;
     }
-    let readiness = ready::ready(ctx, &options.ready).await?;
+    let readiness = ready::ready(
+        ctx,
+        &ready::Options {
+            selection: Some(&selection),
+            ..options.ready
+        },
+    )
+    .await?;
     let declined: Vec<Event> = readiness
         .bots
         .iter()
@@ -338,10 +362,45 @@ async fn findings<F: Forge, L: LlmBackend>(
     Ok(())
 }
 
+/// Adds the labels that show the personal list on the pull request, and
+/// reports each warning about the bots chosen once.
+async fn labels<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    selection: &Selection,
+    dry_run: bool,
+    seen: &mut Seen,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
+) -> Result<()> {
+    let (labeled, mut warnings) = selection.apply(ctx, dry_run).await;
+    let mut events: Vec<Event> = labeled
+        .into_iter()
+        .map(|label| Event::Labeled { label })
+        .collect();
+    if dry_run {
+        // A dry run adds nothing, so the same label comes again.
+        let new = selection
+            .add
+            .iter()
+            .filter(|label| seen.would_label.insert((*label).clone()));
+        events.extend(new.map(|label| Event::WouldLabel {
+            label: label.clone(),
+        }));
+    }
+    warnings.retain(|message| seen.warned.insert(message.clone()));
+    let warnings = warnings
+        .into_iter()
+        .map(|message| Event::Warning { message });
+    events
+        .into_iter()
+        .chain(warnings)
+        .try_for_each(|event| emit(&event))
+}
+
 /// Asks the bots that were not asked for the head yet.
 async fn requests<F: Forge>(
     ctx: &Ctx<'_, F>,
     options: &Options<'_>,
+    selection: &Selection,
     seen: &mut Seen,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
@@ -360,6 +419,7 @@ async fn requests<F: Forge>(
             options.ready.clean_streak,
             options.ready.max_reviews,
         ),
+        Some(selection),
         &except,
         options.dry_run,
     )

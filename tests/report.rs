@@ -93,7 +93,7 @@ async fn reports_how_findings_were_handled() {
     let server = serve(json!({
         "head": { "sha": "abc" }, "base": { "ref": "main" }, "state": "closed", "merged": true,
         "merge_commit_sha": "f00d", "html_url": "https://github.com/octo/repo/pull/7",
-        "labels": [{ "name": "rlp-waive:sourcery" }, { "name": "bug" }],
+        "labels": [{ "name": "rlp:sourcery:off" }, { "name": "bug" }],
     }))
     .await;
     let setup = Setup::new(&server.uri());

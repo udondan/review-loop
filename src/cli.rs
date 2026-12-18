@@ -204,10 +204,11 @@ pub enum Command {
     /// git directory of the checkout, else from `ready.bots` of your
     /// configuration. A running `watch` sees a change at its next poll.
     Bots(BotsArgs),
-    /// Waive bots for a pull request: add the label `ready.waive_label`
-    /// names for each, so `ready`, `merge`, `watch` and the gate no longer
-    /// wait for them, for example for one that declined to review it.
-    /// Prints `WAIVED` or, with `--drop`, `UNWAIVED` and the bot.
+    /// Waive bots for a pull request: add the label `ready.off_label` names
+    /// for each and remove the one `ready.on_label` names, so `ready`,
+    /// `merge`, `watch` and the gate no longer wait for them, for example
+    /// for one that declined to review it. Prints `WAIVED` or, with
+    /// `--drop`, `UNWAIVED` and the bot.
     Waive {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
@@ -536,7 +537,16 @@ async fn request(
     out: &mut (dyn Write + Send),
 ) -> Result<()> {
     let requests = app::request::request(ctx, asks, flags).await?;
-    warn(requests.warning.as_deref());
+    requests
+        .warning
+        .iter()
+        .chain(&requests.warnings)
+        .for_each(|warning| warn(Some(warning)));
+    let mut labeled = requests
+        .labeled
+        .iter()
+        .map(|label| labeled_line(label, json));
+    labeled.try_for_each(|line| writeln!(out, "{line}"))?;
     print_asked(&requests.asked, json, out)
 }
 
@@ -883,11 +893,11 @@ impl std::fmt::Display for NotReady {
 
 impl std::error::Error for NotReady {}
 
-/// Prints whether a pull request is ready: its head, a line per required
-/// bot, per open thread and per check that did not pass, `CONFLICT` and
-/// `CLOSED` if they apply, then `READY` or `NOT_READY`. With the `stamp` of
-/// the pull request, it prints JSON instead, with the stamp in it: where to
-/// look whether what rlp keeps of the pull request changed.
+/// Prints whether a pull request is ready: its head, a line per warning
+/// about the bots chosen, a line per required bot, per open thread and per
+/// check that did not pass, `CONFLICT` and `CLOSED` if they apply, then
+/// `READY` or `NOT_READY`. With the `stamp` of the pull request, it prints
+/// JSON instead, with the stamp in it: where to look whether what rlp keeps of the pull request changed.
 fn print_readiness(readiness: &Readiness, stamp: Option<&Path>, out: &mut dyn Write) -> Result<()> {
     if let Some(stamp) = stamp {
         let mut value = serde_json::to_value(readiness)?;
@@ -896,9 +906,14 @@ fn print_readiness(readiness: &Readiness, stamp: Option<&Path>, out: &mut dyn Wr
         return Ok(());
     }
     writeln!(out, "HEAD {}", one_line(&readiness.head))?;
-    for bot in &readiness.bots {
-        writeln!(out, "{}", bot_line(bot))?;
-    }
+    let warnings = readiness
+        .warnings
+        .iter()
+        .map(|w| one_line(&format!("WARNING {w}")));
+    let bots = readiness.bots.iter().map(bot_line);
+    warnings
+        .chain(bots)
+        .try_for_each(|line| writeln!(out, "{line}"))?;
     print_open(&readiness.open_threads, out)?;
     for check in &readiness.checks {
         writeln!(out, "{}", check_line(check))?;
@@ -965,6 +980,8 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
         Event::WouldRule(checked) => checked_line("WOULD_RULE", checked),
         Event::Requested { bot, detail } => one_line(&format!("REQUESTED {bot} {detail}")),
         Event::WouldRequest { bot, detail } => one_line(&format!("WOULD_REQUEST {bot} {detail}")),
+        Event::Labeled { label } => one_line(&format!("LABELED {label}")),
+        Event::WouldLabel { label } => one_line(&format!("WOULD_LABEL {label}")),
         Event::Bot(bot) => bot_line(bot),
         Event::Thread(thread) => thread_line("THREAD", thread),
         Event::Check(check) => check_line(check),
@@ -985,6 +1002,14 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
 }
 
 /// Prints a line per bot that `request` looked at.
+/// The line about a label `request` added, as JSON if `json`.
+fn labeled_line(label: &str, json: bool) -> String {
+    if json {
+        return serde_json::json!({ "labeled": label }).to_string();
+    }
+    one_line(&format!("LABELED {label}"))
+}
+
 fn print_asked(asked: &[Asked], json: bool, out: &mut dyn Write) -> Result<()> {
     for asked in asked {
         if json {

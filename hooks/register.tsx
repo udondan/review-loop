@@ -116,9 +116,9 @@ async function write($: EngineInterface, argv: string[], done: string, flip?: { 
   void refresh($)
 }
 
-// A bot is switched for this checkout alone, starting from the bots active
-// without it, unless the pane shows a pull request of another repository:
-// that one is switched in the user configuration, for every repository.
+// While the pane shows a pull request, a bot is switched for it alone, with
+// its labels, so the gate waits for the same bots. Without one, a bot is
+// switched for this checkout, starting from the bots active without it.
 async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void> {
   const v = await read($, view)
   // One switch at a time; the pressed bot says so until it is done.
@@ -126,13 +126,18 @@ async function toggle($: EngineInterface, bot: Bot, list: BotList): Promise<void
   await update($, view, old => ({ ...old, busy: bot.bot }))
   // A bot on by itself (auto) is active too: a press turns it off.
   const verb = bot.active === 'off' ? 'on' : 'off'
-  const scope = await switchScope($, paneShows(v), list.source)
+  const pr = paneShows(v)
+  if (pr !== null) {
+    await write($, [verb, bot.bot, '--pr', pr], `${bot.bot} ${verb} for ${pr}`, { pr, bot: bot.bot, verb })
+    return
+  }
+  const scope = await switchScope($, list.source)
   if (scope === null) {
     const failed = "can't tell the repositories of the checkout: git remote failed"
     await update($, view, old => ({ ...old, failed, busy: null }))
     return
   }
-  await write($, switchArgs(bot, list, verb, scope), `${bot.bot} ${verb}`, { pr: paneShows(v), bot: bot.bot, verb })
+  await write($, switchArgs(bot, list, verb, scope), `${bot.bot} ${verb}`, { pr: null, bot: bot.bot, verb })
 }
 
 async function reset($: EngineInterface): Promise<void> {

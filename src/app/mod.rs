@@ -12,6 +12,7 @@ pub mod report;
 pub mod request;
 mod rerun;
 pub mod rounds;
+pub mod selection;
 pub mod status;
 pub mod waive;
 pub mod watch;

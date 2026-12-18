@@ -18,9 +18,13 @@ pub struct BotsArgs {
     #[command(subcommand)]
     pub command: Option<BotsCommand>,
     /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
-    /// The local file counts only if a remote of the checkout is its
-    /// repository. With it, each bot that is active or took part also shows
-    /// how it reviewed the pull request. Default: the checkout.
+    /// With it, the bots are those it waits for: `ready.bots` of the
+    /// repository configuration of its base branch, if set, with its labels
+    /// that switch bots on and off; the local file counts only if a remote
+    /// of the checkout is its repository. Where your list differs from the
+    /// repository's, the labels that make up for it are added. Each bot that
+    /// is active or took part also shows how it reviewed the pull request.
+    /// Default: the checkout.
     pub pr: Option<PrRef>,
     /// Take each part of the pull request that any rlp command read at most
     /// this many seconds ago from the store, without asking GitHub: its state,
@@ -48,18 +52,24 @@ pub enum BotsCommand {
         #[command(flatten)]
         to: Target,
     },
-    /// Remove the active bots from a file, so the next one decides.
+    /// Remove the active bots from a file, so the next one decides; with
+    /// `--pr`, remove every label of the pull request that switches a bot.
     Reset {
         #[command(flatten)]
         to: Target,
     },
 }
 
-/// Which file a change is written to. Default: the local file if there is
-/// one, else your configuration.
+/// Where a change is written. Default: the local file if there is one,
+/// else your configuration.
 #[derive(Debug, Args)]
 #[group(multiple = false)]
 pub struct Target {
+    /// The pull request, with labels that switch the bots for it alone, so
+    /// the gate waits for the same bots: owner/repo#123,
+    /// github:owner/repo#123 or its URL. Its bots are listed after.
+    #[arg(long, value_name = "PR")]
+    pub pr: Option<PrRef>,
     /// The file of the checkout, review-loop.toml in its git directory,
     /// which all its worktrees share.
     #[arg(long)]
@@ -96,16 +106,27 @@ pub async fn execute(
         Some(BotsCommand::Off { bots, to }) => Some((Change::Off(bots), to)),
         Some(BotsCommand::Reset { to }) => Some((Change::Reset, to)),
     };
-    if let Some((change, to)) = change {
+    let labeled = change.as_ref().and_then(|(_, to)| to.pr.as_ref());
+    if let Some((change, to)) = change
+        && to.pr.is_none()
+    {
         bots::change(config, &[change], to.scope())?;
     }
-    let mut list = bots::list(config, args.pr.as_ref())?;
-    if let Some(pr) = &args.pr {
-        let forge = super::github(env, config, store)
-            .await?
-            .max_age(super::seconds(args.max_age));
-        bots::review(&super::ctx(&forge, store, config, pr), &mut list).await?;
-        super::warn(list.warning.as_deref());
+    let Some(pr) = labeled.or(args.pr.as_ref()) else {
+        return print(&bots::list(config, None)?, json, out);
+    };
+    let mut list = bots::list(config, Some(pr))?;
+    let forge = super::github(env, config, store)
+        .await?
+        .max_age(super::seconds(args.max_age));
+    let ctx = super::ctx(&forge, store, config, pr);
+    if let Some((change, Target { pr: Some(_), .. })) = change {
+        bots::switch(&ctx, change).await?;
+    }
+    bots::for_pull(&ctx, &mut list).await?;
+    super::warn(list.warning.as_deref());
+    for warning in &list.warnings {
+        super::warn(Some(warning));
     }
     print(&list, json, out)
 }
@@ -134,7 +155,8 @@ fn print(list: &BotList, json: bool, out: &mut (dyn Write + Send)) -> Result<()>
                 .max_reviews
                 .map_or_else(String::new, |max| format!(" max_reviews {max}"))
         });
-        writeln!(out, "{} {}{review}", bot.active.as_str(), bot.bot)?;
+        let label = if bot.label { " label" } else { "" };
+        writeln!(out, "{} {}{label}{review}", bot.active.as_str(), bot.bot)?;
     }
     Ok(())
 }

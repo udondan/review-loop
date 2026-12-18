@@ -78,7 +78,9 @@ for number in $pulls; do
 		continue
 	fi
 	echo "::group::$repo#$number"
-	if ! rlp gate "$repo#$number" ${args[@]+"${args[@]}"}; then
+	# A warning of rlp, such as a label that switches off a bot the
+	# repository requires, becomes an annotation of the run.
+	if ! rlp gate "$repo#$number" ${args[@]+"${args[@]}"} | sed 's/^WARNING /::warning::/'; then
 		echo "::error::The gate of #$number failed."
 		failed=1
 	fi

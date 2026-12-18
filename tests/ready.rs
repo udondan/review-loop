@@ -418,15 +418,28 @@ async fn a_waived_bot_does_not_block() {
     );
 
     let server = serve(Pull {
-        labels: json!([{ "name": "rlp-waive:sourcery" }]),
+        labels: json!([{ "name": "rlp:sourcery:off" }]),
         ..declined()
     })
     .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/issues/7/events"))
+        .and(query_param("page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+            "event": "labeled", "actor": { "login": "owner" },
+            "label": { "name": "rlp:sourcery:off" } }])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/collaborators/owner/permission"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "permission": "write" })))
+        .mount(&server)
+        .await;
     let setup = Setup::new(&server.uri());
     let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
     assert!(text.ends_with("READY\n"), "{text}");
-    // Without a waiver label, labels waive nothing.
-    setup.configure("ready.waive_label = \"\"\n");
+    // Without an off label, labels waive nothing.
+    setup.configure("ready.off_label = \"\"\n");
     let (result, _) = setup.run_out(&["ready", "octo/repo#7"]).await;
     assert!(result.unwrap_err().is::<NotReady>());
 }
