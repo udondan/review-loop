@@ -11,9 +11,9 @@ import { stamped } from './stamp'
 import { switchArgs } from './switch'
 import { EMPTY, flipped, merged, paneShows, shown } from './view'
 
-const PANE = 'review-bots'
+const PANE = 'rlp'
 const TITLE = 'Review loop'
-const COMMAND = 'review-bots'
+const COMMAND = 'rlp'
 // How often the band looks whether rlp changed what it keeps of a pull
 // request: a look at a file's time, which asks neither rlp nor GitHub.
 const TICK_MS = 1_500
