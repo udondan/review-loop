@@ -56,14 +56,17 @@ after each change; call it again until `end` is `ready`, `declined` or
    | `REPEAT …`, `RULE …` | Nothing: `rlp` answered and resolved the finding. |
    | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED`, `LABELED` | Nothing; they show progress. |
    | `WARNING …`, `ERROR …` | Note it; `rlp` goes on. Look into it if it keeps coming. |
-   | `READY` | Run `rlp report owner/repo#123` and show it to the user. Merge only if the user allowed it. |
+   | `READY` | Run `rlp report owner/repo#123` and show it to the user. Merge with `rlp merge` only if the user allowed it. If you work in a worktree, leave it before you remove it: change to another checkout in one call, remove the worktree in the next. |
    | `DECLINED <bot> <url>` | The bot would not review the pull request, for example because it is too large. Ask the user whether to go on without it; if so, run `rlp waive owner/repo#123 <bot>` and start the watch again. The waiver stays with the pull request, so `ready` and `merge` need no `--waive`. |
    | `CLOSED` | Stop. |
    | `TIMEOUT` | Start the watch again. |
 
-3. Keep the watch running while you fix findings and push. If it ends with
-   an error instead of one of the lines above, read it and start the watch
-   again once the cause is gone.
+3. Keep the watch running while you fix findings and push. Never stop it
+   yourself: it ends by itself with `READY`, `DECLINED`, `CLOSED` or
+   `TIMEOUT`. When the bots are done and only checks still run, it is still
+   waiting for you, and it polls more often once at most one check or
+   review is left. If it ends with an error instead of one of the lines
+   above, read it and start the watch again once the cause is gone.
 
 ## Deciding about a finding
 
