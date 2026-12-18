@@ -288,16 +288,23 @@ async fn serve_commits(server: &MockServer, shas: &[&str], times: Option<u64>) {
     }
 }
 
-/// Serves the pull request with its head `sha` on `branch`.
-async fn serve_pull(server: &MockServer, sha: &str, branch: &str) {
+/// Serves the pull request with its head `sha` on `branch` of the
+/// repository `from`.
+async fn serve_pull_from(server: &MockServer, sha: &str, branch: &str, from: &str) {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "head": { "sha": sha, "ref": branch }, "base": { "ref": "main" },
+            "head": { "sha": sha, "ref": branch, "repo": { "full_name": from } },
+            "base": { "ref": "main", "repo": { "full_name": "octo/repo" } },
         })))
         .with_priority(1)
         .mount(server)
         .await;
+}
+
+/// Serves the pull request with its head `sha` on `branch`.
+async fn serve_pull(server: &MockServer, sha: &str, branch: &str) {
+    serve_pull_from(server, sha, branch, "octo/repo").await;
 }
 
 /// Runs git with `args` in `dir` and returns what it printed.
@@ -386,6 +393,16 @@ async fn takes_the_head_unless_the_checkout_is_the_branch() {
         expect_resolve(&server, "T1", 1).await;
         setup.run(&["fixed", PR, "1"]).await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn takes_the_head_of_a_fork() {
+    let (server, setup) = start().await;
+    checkout(&setup, "https://github.com/octo/repo.git", "main");
+    serve_pull_from(&server, "headsha", "main", "someone/repo").await;
+    expect_reply(&server, 1, "Fixed in headsha.").await;
+    expect_resolve(&server, "T1", 1).await;
+    setup.run(&["fixed", PR, "1"]).await.unwrap();
 }
 
 #[tokio::test]

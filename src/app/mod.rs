@@ -254,8 +254,14 @@ pub async fn fixed<F: Forge>(
         (sha.trim().to_owned(), true)
     } else {
         let pull = ctx.forge.pull(ctx.pr).await?;
-        // Right after a push, GitHub may still name the commit before.
-        match local::head(cwd, ctx.pr, &pull.branch).await {
+        // Right after a push, GitHub may still name the commit before. A
+        // branch of a fork is not the one of that name in a checkout here.
+        let local = if pull.fork {
+            None
+        } else {
+            local::head(cwd, ctx.pr, &pull.branch).await
+        };
+        match local {
             // The head needs no check: GitHub lists only 250 commits.
             Some(local) => {
                 let given = local != pull.head;
