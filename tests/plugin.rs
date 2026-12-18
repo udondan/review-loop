@@ -16,7 +16,8 @@ const ID: &str = "review-loop@review-loop";
 
 /// A fake CLI of an agent.
 struct Fake<'a> {
-    /// What `plugin list --json` prints.
+    /// What `plugin list --json` prints, for Codex `plugin list -m
+    /// review-loop --json`.
     list: &'a str,
     /// What `plugin marketplace list --json` prints.
     marketplaces: &'a str,
@@ -51,10 +52,15 @@ fn fake(setup: &Setup, name: &str, fake: &Fake) {
     let bin = bin(setup);
     fs::create_dir_all(&bin).unwrap();
     let log = setup.dir.path().join("log");
+    let list_args = if name == "codex" {
+        "plugin list -m review-loop --json"
+    } else {
+        "plugin list --json"
+    };
     let script = format!(
         "#!/bin/sh\nprintf '%s\\n' \"{name} $*\" >> '{log}'\ncase \"$*\" in\n\
          {fail}) echo 'it broke' >&2; exit 1 ;;\n\
-         'plugin list --json') printf '%s' '{list}' ;;\n\
+         '{list_args}') printf '%s' '{list}' ;;\n\
          'plugin marketplace list --json') printf '%s' '{marketplaces}' ;;\nesac\n",
         log = log.display(),
         fail = fake.fail,
@@ -252,6 +258,27 @@ async fn reports_what_a_cli_says_when_it_fails() {
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     let err = setup.run(&["plugin", "update"]).await.unwrap_err();
     assert_eq!(err.to_string(), "can't read the plugins of claude");
+}
+
+#[tokio::test]
+async fn gives_up_on_a_cli_that_does_not_answer() {
+    let setup = Setup::new("http://127.0.0.1:9");
+    fake(&setup, "claude", &Fake::default());
+    // Such as `codex plugin list` while a remote marketplace doesn't answer.
+    let script = bin(&setup).join("codex");
+    fs::write(&script, "#!/bin/sh\nexec /bin/sleep 60\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut env = setup.env();
+    env.agent_timeout = std::time::Duration::from_millis(200);
+    let cli = Cli::try_parse_from(["rlp", "plugin", "update"]).unwrap();
+    let mut out = Vec::new();
+    let started = std::time::Instant::now();
+    let err = cli::execute(&cli, &env, &mut out).await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "`codex plugin list -m review-loop --json` didn't answer within 200ms"
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
 #[tokio::test]
