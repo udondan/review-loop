@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/udondan/review-loop/compare/v0.1.10...v0.2.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* switch bots per pull request with labels the gate counts ([#137](https://github.com/udondan/review-loop/issues/137))
+
+### Features
+
+* switch bots per pull request with labels the gate counts ([#137](https://github.com/udondan/review-loop/issues/137)) ([5473d03](https://github.com/udondan/review-loop/commit/5473d032dbf58052c86efdb80b90326209231ed8))
+
+
+### Bug Fixes
+
+* don't hang in rlp plugin update when codex can't reach its remote marketplaces ([#135](https://github.com/udondan/review-loop/issues/135)) ([7dbb91b](https://github.com/udondan/review-loop/commit/7dbb91bf01a126c11a40994ca9b7cec74304fc63))
+
 ## [0.1.10](https://github.com/udondan/review-loop/compare/v0.1.9...v0.1.10) (2026-12-18)
 
 

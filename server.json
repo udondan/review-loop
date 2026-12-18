@@ -3,7 +3,7 @@
   "name": "io.github.udondan/review-loop",
   "title": "review-loop",
   "description": "Works through the findings of AI review bots on GitHub pull requests until they are ready.",
-  "version": "0.1.10",
+  "version": "0.2.0",
   "repository": {
     "url": "https://github.com/udondan/review-loop",
     "source": "github"
