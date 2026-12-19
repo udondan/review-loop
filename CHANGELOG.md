@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/udondan/review-loop/compare/v0.3.0...v0.3.1) (2026-12-19)
+
+
+### Dependencies
+
+* **deps:** update rust crate rmcp to v3.15.0 ([#143](https://github.com/udondan/review-loop/issues/143)) ([1bcee53](https://github.com/udondan/review-loop/commit/1bcee5331ed8aac9939e7981f5e70e37c4544918))
+
 ## [0.3.0](https://github.com/udondan/review-loop/compare/v0.2.0...v0.3.0) (2026-12-18)
 
 
