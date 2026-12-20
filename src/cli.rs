@@ -339,6 +339,10 @@ pub struct Env {
     pub path: OsString,
     /// How long rlp waits for a CLI of an agent before it gives up.
     pub agent_timeout: Duration,
+    /// Whether a newer rlp updates the plugins by itself. Not a development
+    /// build: it would replace the plugin in use with unreleased code, under
+    /// a version that the release with that version then takes for its own.
+    pub heal: bool,
 }
 
 // Without the token, which must not end up in logs.
@@ -351,6 +355,7 @@ impl std::fmt::Debug for Env {
             .field("data_dir", &self.data_dir)
             .field("path", &self.path)
             .field("agent_timeout", &self.agent_timeout)
+            .field("heal", &self.heal)
             .finish()
     }
 }
@@ -365,6 +370,7 @@ impl Env {
             data_dir: dirs.as_ref().map(|d| d.data_dir().to_path_buf()),
             path: std::env::var_os("PATH").unwrap_or_default(),
             agent_timeout: AGENT_TIMEOUT,
+            heal: !cfg!(debug_assertions),
             token: ["GH_TOKEN", "GITHUB_TOKEN"]
                 .into_iter()
                 .find_map(|name| std::env::var(name).ok().filter(|t| !t.is_empty())),
@@ -1099,6 +1105,7 @@ mod tests {
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,
+            heal: !cfg!(debug_assertions),
         };
         // No user configuration: the store is in its default directory, which
         // has no records of this pull request.
@@ -1116,6 +1123,7 @@ mod tests {
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,
+            heal: !cfg!(debug_assertions),
         }
     }
 

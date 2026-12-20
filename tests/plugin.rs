@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use common::Setup;
-use review_loop::cli::{self, Cli};
+use review_loop::cli::{self, Cli, Env};
 use review_loop::plugin::{self, VERSION};
 
 const ID: &str = "review-loop@review-loop";
@@ -393,6 +393,14 @@ async fn a_newer_rlp_updates_the_plugin_by_itself() {
         plugin::heal_before(&Cli::try_parse_from(args).unwrap(), &env).await;
         assert!(log(&setup).len() > before.len());
     }
+
+    // Not by a development build.
+    written_by(&setup, "0.0.1");
+    let before = log(&setup);
+    let env = Env { heal: false, ..env };
+    let cli = Cli::try_parse_from(["rlp", "list", "octo/repo#1"]).unwrap();
+    plugin::heal_before(&cli, &env).await;
+    assert_eq!(log(&setup), before);
 }
 
 #[tokio::test]
