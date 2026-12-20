@@ -31,11 +31,12 @@ const view = atom(
     failed: null,
     busy: null,
     offOpen: false,
+    legendOpen: false,
     tab: null,
     cli: null,
     limited: null,
   } as View,
-  { shape: 'view-10' },
+  { shape: 'view-11' },
 )
 
 // Keeps the named pull requests of the session for a resume, when they
@@ -251,6 +252,7 @@ export const register: Register = on => {
       toggle: (bot, list) => toggle($, bot, list),
       reset: () => reset($),
       fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
+      legend: () => update($, view, old => ({ ...old, legendOpen: !old.legendOpen })),
       tab: tab => update($, view, old => ({ ...old, tab })),
     }, { surface: e.surface, columns: e.props.bodyColumns })
   })

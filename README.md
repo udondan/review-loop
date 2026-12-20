@@ -709,8 +709,9 @@ For a pull request of another repository, it writes your configuration
 While `git` can't tell the remotes of the checkout, the press writes nothing
 and says so. Until you choose a tab, the pane opens the one that shows what
 keeps the pull request from being ready: Checks for a failed check, Findings
-for an open finding or thread, else Bots. Its last lines explain the signs and name the versions
-of the plugin and of `rlp`, in red when they differ. The plugin needs `rlp`,
+for an open finding or thread, else Bots. Its last line names the versions of the plugin and of
+`rlp`, in red when they differ; the button `legend` next to them unfolds what
+the signs mean. The plugin needs `rlp`,
 `gh` and `git` on the `PATH`. Install it with `rlp plugin install claude`
 (see [Installing the plugins](#installing-the-plugins)).
 
