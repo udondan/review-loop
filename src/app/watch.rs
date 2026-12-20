@@ -170,6 +170,10 @@ pub struct Seen {
     /// The checks that did not pass, by name and link: several can have
     /// the same name.
     checks: BTreeMap<(String, Option<String>), Check>,
+    /// How many of `checks` were run again and have no new run yet.
+    awaited: usize,
+    /// The polls in a row that held back `READY` for them.
+    held: u32,
     /// The warnings about the bots chosen, each reported once.
     warned: BTreeSet<String>,
     /// The labels reported as they would be added.
@@ -348,7 +352,7 @@ async fn poll<F: Forge, L: LlmBackend>(
         }
         return Ok(Some(End::Declined));
     }
-    if readiness.ready {
+    if !checks::hold(readiness.ready, seen) && readiness.ready {
         emit(&Event::Ready)?;
         return Ok(Some(End::Ready));
     }
