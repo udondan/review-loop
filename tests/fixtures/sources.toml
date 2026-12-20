@@ -269,3 +269,10 @@ purpose = "a review skipped because the organization has run out of review credi
 parts = { "6360788432" = 2 }
 results = { "153175180860" = "quota", "153175211213" = "quota", "6360788432" = "findings", "6365068526" = "findings", "7750500425" = "quota", "7750500736" = "quota", "7750503764" = "quota" }
 working = [7759667418]
+
+[[pr]]
+pr = "udondan/review-loop#156"
+bots = ["claude", "coderabbit", "codex", "sourcery"]
+purpose = "findings about the architecture in the review body, and the same as context of inline comments"
+parts = { "6429005866" = 2 }
+results = { "156128333056" = "quota", "156128399529" = "quota", "156128603166" = "clean", "6428987609" = "findings", "6429005866" = "findings", "7882752444" = "quota", "7882753944" = "quota", "7882762462" = "clean", "7882922379" = "clean", "7882934889" = "clean" }
