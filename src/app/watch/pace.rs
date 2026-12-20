@@ -107,6 +107,7 @@ mod tests {
             conflict: false,
             behind: false,
             closed: false,
+            merged: false,
             waiver: None,
             warnings: Vec::new(),
         }

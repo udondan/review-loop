@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Bot, BotList, View } from '../types'
 
+import { expired, keepOf } from './ended'
 import { KEPT, kept, restored, union } from './kept'
 import { toolPr } from './pr'
 import { allDue, applied, due, gathered, isStale, newest, planned } from './refresh'
@@ -10,7 +11,7 @@ import { failure, readBots, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
 import { switchArgs } from './switch'
-import { EMPTY, flipped, naming, paneShows, shown } from './view'
+import { EMPTY, flipped, isComplete, isEnded, naming, paneShows, shown, without } from './view'
 
 const PANE = 'rlp'
 const TITLE = 'Review loop'
@@ -24,6 +25,8 @@ const view = atom(
   {
     named: [],
     checkout: null,
+    ended: {},
+    removed: [],
     repos: [],
     entries: {},
     plain: EMPTY,
@@ -36,14 +39,15 @@ const view = atom(
     cli: null,
     limited: null,
   } as View,
-  { shape: 'view-11' },
+  { shape: 'view-12' },
 )
 
-// Keeps the named pull requests of the session for a resume, when they
-// changed.
+// How long merged and closed pull requests stay, in ms, as the user set it.
+let stay = Number.POSITIVE_INFINITY
+
+// Keeps the pull requests of the session for a resume, when they changed.
 async function keep($: EngineInterface): Promise<void> {
-  const { named } = await read($, view)
-  const next = kept(await $.store.get(KEPT), await $.session.id(), named, await $.clock.now())
+  const next = kept(await $.store.get(KEPT), await $.session.id(), await read($, view), await $.clock.now())
   if (next !== null) await $.store.set(KEPT, next)
 }
 
@@ -64,9 +68,10 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
   const mine = ++started
   const now = await $.clock.now()
   const v = await read($, view)
-  const plan = await planned($, v, now, only)
-  if (plan.current === null || plan.reads.includes(plan.current)) looked = now
   const open = await paneUp($)
+  const plan = await planned($, v, { now, up: open }, only)
+  // An ended pull request in the pane is not read again, so it never grows old.
+  if (plan.all || plan.current === null || isEnded(v, plan.current) || plan.reads.includes(plan.current)) looked = now
   // The open pane shows at once which bot is on, from the configuration,
   // which rlp reads without GitHub; how they reviewed follows.
   if (open) {
@@ -74,12 +79,29 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
     if (fast.list !== null) await update($, view, old => ({ ...old, plain: { ...old.plain, list: fast.list } }))
   }
   const got = newest(await gathered($, v, plan, open), mine)
-  await update($, view, old => applied(old, got, now))
+  await update($, view, old => applied(old, got, { now, keep: stay, up: open }))
   await keep($)
   // The one that takes the place of a closed one in the open pane was read
   // for the band alone until now.
   const next = paneShows(await read($, view))
-  if (open && next !== null && got.results.some(r => r.closed && r.pr === plan.current)) await refresh($, [next])
+  const left = next !== plan.current && got.results.some(r => r.closed && r.pr === plan.current)
+  if (open && next !== null && left) await refresh($, [next])
+}
+
+// Reads a pull request the pane shows from now on, unless it ended and all of
+// it is known.
+async function show($: EngineInterface, pr: string): Promise<void> {
+  if (!isComplete(await read($, view), pr)) await refresh($, [pr])
+}
+
+// Removes ended pull requests from the band and the pane. An open pane on one
+// of them goes on to the next.
+async function drop($: EngineInterface, prs: string[]): Promise<void> {
+  const before = paneShows(await read($, view))
+  await update($, view, old => without(old, prs))
+  await keep($)
+  const next = paneShows(await read($, view))
+  if (next !== null && next !== before && (await paneUp($))) void show($, next)
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
@@ -144,7 +166,7 @@ async function paneUp($: EngineInterface): Promise<boolean> {
 async function openPane($: EngineInterface, pr: string | null): Promise<void> {
   if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
   await $.ui.open({ id: PANE, title: TITLE })
-  void refresh($, pr === null ? undefined : [pr])
+  void (pr === null ? refresh($) : show($, pr))
 }
 
 // The band's button: opens the pane on `pr`, switches an open pane to it,
@@ -156,7 +178,7 @@ async function togglePane($: EngineInterface, pr: string): Promise<void> {
 
 async function select($: EngineInterface, pr: string): Promise<void> {
   await update($, view, old => ({ ...old, selected: pr }))
-  void refresh($, [pr])
+  void show($, pr)
 }
 
 // Asks GitHub only while a surface draws the session: a terminal, VS Code,
@@ -172,32 +194,49 @@ async function look($: EngineInterface, only?: string[]): Promise<void> {
 // changed what it keeps of it. The one the pane shows is also read again once
 // what the band shows is over two minutes old, for the parts no command read
 // since, and with it those not read yet. At a rate limit, that waits for the
-// reset.
+// reset. Ended pull requests leave once their time is over.
 async function tick($: EngineInterface): Promise<void> {
   if (ticking) return
   ticking = true
   try {
+    const now = await $.clock.now()
+    const over = expired((await read($, view)).ended, stay, now)
+    if (over.length > 0) await drop($, over)
     const v = await read($, view)
     const changed = await stamped($, v)
-    const now = await $.clock.now()
     const stale = isStale(v, looked, now)
     if (stale && allDue(v)) return await look($)
-    const only = stale ? union(changed, due(v)) : changed
+    const only = stale ? union(changed, due(v, await paneUp($))) : changed
     if (only.length > 0) await look($, only)
   } finally {
     ticking = false
   }
 }
 
-export const register: Register = on => {
+/** Takes a pull request that a call of rlp named, and reads it. */
+async function take($: EngineInterface, pr: string): Promise<void> {
+  const up = await paneUp($)
+  await update($, view, old => naming(old, pr, up))
+  await keep($)
+  void look($, [pr])
+}
+
+export const register: Register = (on, options) => {
+  stay = keepOf(options.keepMerged)
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
       description: 'Show the checks, findings and review bots of a pull request, and switch the bots on or off',
     })
-    // The pull requests named before a resume come back.
-    const named = restored(await $.store.get(KEPT), await $.session.id())
-    await update($, view, old => ({ ...old, named: union(old.named, named) }))
+    // The pull requests of the session before a resume come back.
+    const { named, ended, removed } = restored(await $.store.get(KEPT), await $.session.id())
+    await update($, view, old => ({
+      ...old,
+      named: union(old.named, named),
+      ended: { ...ended, ...old.ended },
+      removed: union(old.removed, removed),
+    }))
     $.clock.every(TICK_MS, () => tick($))
     void look($)
 
@@ -222,12 +261,7 @@ export const register: Register = on => {
   // so a long one such as rlp watch shows it while it runs.
   on('tool.call', async ($, e, next) => {
     const named = toolPr(e as { tool: string; command?: unknown; pr?: unknown })
-    if (named !== undefined && named !== null) {
-      const up = await paneUp($)
-      await update($, view, old => naming(old, named, up))
-      await keep($)
-      void look($, [named])
-    }
+    if (named !== undefined && named !== null) await take($, named)
     const ran = await next(e)
     // The call's result does not wait for GitHub.
     // One without a pull request, such as a switch of a bot, may concern all.
@@ -239,21 +273,20 @@ export const register: Register = on => {
   // A line per pull request above the prompt, each with a button that opens
   // the pane on it.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
     const v = await read($, view)
-    const prs = shown(v)
-    if (prs.length === 0) return next(e)
-    return drawBand($.ui.resolve(e), v, pr => togglePane($, pr), e.surface)
+    const hidden = e.props.hasSurvey || shown(v).length === 0
+
+    return hidden ? next(e) : drawBand($.ui.resolve(e), v, pr => togglePane($, pr), e.surface)
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    return drawPane($.ui.resolve(e), await read($, view), {
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) =>
+    drawPane($.ui.resolve(e), await read($, view), {
       select: pr => select($, pr),
       toggle: (bot, list) => toggle($, bot, list),
       reset: () => reset($),
       fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
+      remove: pr => drop($, [pr]),
       legend: () => update($, view, old => ({ ...old, legendOpen: !old.legendOpen })),
       tab: tab => update($, view, old => ({ ...old, tab })),
-    }, { surface: e.surface, columns: e.props.bodyColumns })
-  })
+    }, { surface: e.surface, columns: e.props.bodyColumns }))
 }

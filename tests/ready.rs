@@ -59,6 +59,7 @@ struct Pull {
     mergeable: Value,
     /// `open` or `closed`; null counts as open.
     state: Value,
+    merged: bool,
     title: &'static str,
 }
 
@@ -73,6 +74,7 @@ impl Default for Pull {
             labels: json!([]),
             mergeable: json!(null),
             state: json!(null),
+            merged: false,
             title: "fix: a\tbug\u{1b}",
         }
     }
@@ -84,7 +86,8 @@ async fn serve(pull: Pull) -> MockServer {
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": pull.labels,
-                    "mergeable": pull.mergeable, "state": pull.state, "title": pull.title }),
+                    "mergeable": pull.mergeable, "state": pull.state, "title": pull.title,
+                    "merged": pull.merged, "merge_commit_sha": "f00d" }),
         ))
         .mount(&server)
         .await;
@@ -237,6 +240,25 @@ async fn not_ready_when_closed() {
     assert!(text.ends_with("CLOSED\nNOT_READY\n"), "{text}");
 }
 
+/// The JSON tells a merged pull request from one closed without a merge.
+#[tokio::test]
+async fn tells_merged_from_closed() {
+    for merged in [true, false] {
+        let server = serve(Pull {
+            state: json!("closed"),
+            merged,
+            ..Pull::default()
+        })
+        .await;
+        let setup = Setup::new(&server.uri());
+        let (result, text) = setup.run_out(&["--json", "ready", "octo/repo#7"]).await;
+        assert!(result.unwrap_err().is::<NotReady>());
+        let json: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(json["closed"], true);
+        assert_eq!(json["merged"], merged);
+    }
+}
+
 /// The configuration decides which bots are required and how many passes
 /// they need.
 #[tokio::test]
@@ -272,6 +294,7 @@ async fn follows_the_configuration() {
             "conflict": false,
             "behind": false,
             "closed": false,
+            "merged": false,
             // Saved or forgotten parts of it move this file on.
             "stamp": setup.store().stamp(&"octo/repo#7".parse().unwrap()),
         })

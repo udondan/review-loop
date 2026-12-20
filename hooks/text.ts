@@ -117,9 +117,10 @@ function people(ready: Readiness): number {
  * Whether the pull request can be merged, as far as it is not its checks or
  * its bots: ready, or a conflict, a base it lags behind and the open threads
  * of people. Long, a badge for each in words; else one badge of signs, which
- * a hover explains.
+ * a hover explains. A merged or closed one says only that.
  */
 export function merge(ready: Readiness, long = false): Part[] {
+  if (ready.closed) return [{ text: ready.merged === true ? 'merged' : 'closed', color: 'subtle' }]
   if (ready.ready) return [{ text: '✓ ready', color: 'success' }]
   const threads = people(ready)
   const parts: Part[] = []
@@ -136,11 +137,13 @@ export function merge(ready: Readiness, long = false): Part[] {
 // The line of a pull request in the band, after its name: a badge of its
 // checks, one of whether it can be merged, then one for each active bot
 // with how it reviewed the head. Each stands in its slot, so a badge a line
-// lacks leaves a gap and the others stay in their columns.
+// lacks leaves a gap and the others stay in their columns. A merged or
+// closed one has a single badge that says so.
 export function line(entry: Entry | undefined): Part[] {
   if (entry === undefined || (entry.ready === null && entry.error === null)) return [{ text: '…', slot: 'status:0' }]
   if (entry.ready === null) return [{ text: entry.error ?? '', color: 'error', slot: 'status:0' }]
   const { ready } = entry
+  if (ready.closed) return merge(ready).map(part => ({ ...part, slot: 'status:0', chip: true }))
   const open = (bot: string) => ready.open_threads.filter(thread => thread.bot === bot).length
   const parts = [
     ...checks(ready).map(part => ({ ...part, slot: 'status:0' })),
@@ -161,8 +164,9 @@ export function limitLine(until: number): string {
 }
 
 // The color of a pull request's name: green when ready, red when something
-// failed, yellow while it waits.
+// failed, yellow while it waits, gray once merged or closed.
 export function prTone(entry: Entry | undefined): Tone {
+  if (entry?.ready?.closed === true) return 'subtle'
   if (entry?.ready?.ready === true) return 'success'
   if (line(entry).some(part => part.color === 'error')) return 'error'
 

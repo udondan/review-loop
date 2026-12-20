@@ -7,5 +7,13 @@
   },
   "homepage": "https://github.com/udondan/review-loop",
   "license": "Apache-2.0",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "keepMerged": {
+      "type": "string",
+      "title": "Keep merged pull requests",
+      "description": "How long merged and closed pull requests stay in the band and the pane: manual (until you remove them), a number of minutes, or 0 (not at all)",
+      "default": "manual"
+    }
+  }
 }

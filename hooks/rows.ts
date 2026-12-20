@@ -98,9 +98,11 @@ export function openCount(entry: Entry | undefined): number {
 }
 
 // The tab the pane opens on until the user chose one: the one that shows
-// what keeps the pull request from being ready.
-export function tabOf(v: View, entry: Entry | undefined): Tab {
+// what keeps the pull request from being ready, or what was found in one
+// that `ended`.
+export function tabOf(v: View, entry: Entry | undefined, ended: boolean): Tab {
   if (v.tab !== null) return v.tab
+  if (ended) return 'findings'
   const ready = entry?.ready
   if (ready?.checks.some(check => check.state === 'failure') === true) return 'checks'
   if (openCount(entry) > 0) return 'findings'
