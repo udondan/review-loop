@@ -445,7 +445,7 @@ async fn requests<F: Forge>(
         .map(|(bot, (passes, _))| (bot.clone(), *passes))
         .collect();
     let asked = request_except(
-        ctx,
+        (ctx, ctx.forge),
         (
             options.ready.bots,
             options.ready.clean_streak,

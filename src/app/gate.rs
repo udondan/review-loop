@@ -81,8 +81,9 @@ impl Outcome {
     }
 }
 
-/// Sets the status of the head of the pull request to its readiness.
-pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<Gate> {
+/// Sets the status of the head of the pull request to its readiness. The bots
+/// are asked through `by`, which may have another token.
+pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, by: &F, options: &Options<'_>) -> Result<Gate> {
     let started = Timestamp::now();
     let pull = ctx.forge.pull(ctx.pr).await?;
     if !pull.open {
@@ -162,7 +163,7 @@ pub async fn gate<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<G
         .collect();
     let requested = if options.request && !waiting.is_empty() {
         request::request_except(
-            ctx,
+            (ctx, by),
             (
                 &waiting,
                 options.ready.clean_streak,

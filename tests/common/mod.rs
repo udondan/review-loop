@@ -146,6 +146,7 @@ impl Setup {
             cwd: self.dir.path().to_path_buf(),
             user_config: None,
             token: Some("test-token".into()),
+            request_token: None,
             // No CLI of an agent is on this PATH; tests of `rlp plugin` put fakes there.
             data_dir: Some(self.dir.path().join("data")),
             path: self.dir.path().join("bin").into(),
