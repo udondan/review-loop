@@ -1067,15 +1067,12 @@ impl Forge for GitHub {
         // A branch has far fewer rules than fit on a page.
         let path = format!("{repo}/rules/branches/{branch}?per_page=100");
         let rules = self.get_optional::<Vec<BranchRule>>(&path, &what).await;
-        let mut wanted = wanted(readable(rules)?.flatten().unwrap_or_default());
-        if !wanted.up_to_date {
-            // Reading the protection of a branch needs admin rights.
-            let what = format!("read the protection of {base}");
-            let path = format!("{repo}/branches/{branch}/protection/required_status_checks");
-            let checks = self.get_optional::<RequiredChecks>(&path, &what).await;
-            wanted = wanted.and(readable(checks)?.flatten().unwrap_or_default());
-        }
-        Ok(wanted)
+        let wanted = wanted(readable(rules)?.flatten().unwrap_or_default());
+        // Reading the protection of a branch needs admin rights.
+        let what = format!("read the protection of {base}");
+        let path = format!("{repo}/branches/{branch}/protection/required_status_checks");
+        let checks = self.get_optional::<RequiredChecks>(&path, &what).await;
+        Ok(wanted.and(readable(checks)?.flatten().unwrap_or_default()))
     }
 
     async fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> Result<bool> {

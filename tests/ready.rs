@@ -548,18 +548,21 @@ async fn ready_when_up_to_date_with_its_base() {
 
 /// A check the base requires that the head does not have yet is pending,
 /// whether a rule or the protection wants it; one that passed is not listed.
+/// The protection counts too where the rules are strict already.
 #[tokio::test]
 async fn not_ready_without_a_required_check() {
     let server = serve(Pull::default()).await;
     let rules = ResponseTemplate::new(200).set_body_json(json!([
         { "type": "required_status_checks",
-          "parameters": { "required_status_checks": [
-              { "context": "build" }, { "context": "test" },
-          ] } },
+          "parameters": {
+              "strict_required_status_checks_policy": true,
+              "required_status_checks": [{ "context": "build" }, { "context": "test" }],
+          } },
     ]));
     let protection = ResponseTemplate::new(200)
         .set_body_json(json!({ "strict": false, "contexts": ["lint", "test"] }));
     serve_base(&server, rules, protection).await;
+    serve_distance(&server, 0).await;
     let setup = Setup::new(&server.uri());
     let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
     assert!(result.unwrap_err().is::<NotReady>());
