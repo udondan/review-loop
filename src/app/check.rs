@@ -115,7 +115,8 @@ async fn check_findings<F: Forge, L: LlmBackend>(
 }
 
 /// Answers `finding` like what it repeats, unless `dry_run`, and notes it in
-/// `result`. `false` if another command answered it in the meantime.
+/// `result`. `false` if another command answered it or corrected what it
+/// repeats in the meantime; the next check sees that.
 async fn answer_match<F: Forge>(
     ctx: &Ctx<'_, F>,
     finding: &Finding,
@@ -139,7 +140,14 @@ async fn answer_match<F: Forge>(
         // Matching takes a while; `reject` or `fixed` may have answered it
         // since the entries were read.
         let _lock = ctx.store.lock(ctx.pr).await?;
-        if store::find(&ctx.store.load(ctx.pr)?, &result.id).is_some() {
+        let entries = ctx.store.load(ctx.pr)?;
+        if store::find(&entries, &result.id).is_some() {
+            return Ok(false);
+        }
+        // Nor may it get an answer that was corrected meanwhile.
+        if let Source::Rejected(root) = source
+            && store::find(&entries, &root.id) != Some(root)
+        {
             return Ok(false);
         }
         post_reply(ctx, finding, &reply).await?;
