@@ -269,14 +269,15 @@ async fn gives_up_on_a_cli_that_does_not_answer() {
     fs::write(&script, "#!/bin/sh\nexec /bin/sleep 60\n").unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     let mut env = setup.env();
-    env.agent_timeout = std::time::Duration::from_millis(200);
+    // Long enough for the fake `claude`, which must answer, on a busy machine.
+    env.agent_timeout = std::time::Duration::from_secs(2);
     let cli = Cli::try_parse_from(["rlp", "plugin", "update"]).unwrap();
     let mut out = Vec::new();
     let started = std::time::Instant::now();
     let err = cli::execute(&cli, &env, &mut out).await.unwrap_err();
     assert_eq!(
         err.to_string(),
-        "`codex plugin list -m review-loop --json` didn't answer within 200ms"
+        "`codex plugin list -m review-loop --json` didn't answer within 2s"
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
@@ -394,11 +395,16 @@ async fn a_newer_rlp_updates_the_plugin_by_itself() {
         assert!(log(&setup).len() > before.len());
     }
 
+    // Nothing to do for the same version.
+    written_by(&setup, VERSION);
+    let before = log(&setup);
+    let cli = Cli::try_parse_from(["rlp", "list", "octo/repo#1"]).unwrap();
+    plugin::heal_before(&cli, &env).await;
+    assert_eq!(log(&setup), before);
+
     // Not by a development build.
     written_by(&setup, "0.0.1");
-    let before = log(&setup);
     let env = Env { heal: false, ..env };
-    let cli = Cli::try_parse_from(["rlp", "list", "octo/repo#1"]).unwrap();
     plugin::heal_before(&cli, &env).await;
     assert_eq!(log(&setup), before);
 }
