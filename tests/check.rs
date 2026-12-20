@@ -388,6 +388,40 @@ async fn leaves_findings_answered_meanwhile() {
     assert_eq!(entries.last(), Some(&answered));
 }
 
+/// Nor does it get the reason of a rejection that another command corrects
+/// meanwhile.
+#[tokio::test]
+async fn does_not_repeat_an_answer_corrected_meanwhile() {
+    let scripts = tempfile::TempDir::new().unwrap();
+    let script = scripts.path().join("model.sh");
+    let llm = command_llm(&["sh", script.to_str().unwrap()], "/structured_output");
+    let (server, setup) = start(&llm).await;
+    expect_no_writes(&server).await;
+    let pr = PR.parse().unwrap();
+    // The model corrects 101 itself, like `rlp reject --amend` in another
+    // terminal.
+    let entries = setup.store().load(&pr).unwrap();
+    let corrected = Entry {
+        reason: Some("Another reason.".into()),
+        ..entries.iter().find(|e| e.id == "101").unwrap().clone()
+    };
+    fs::write(
+        &script,
+        format!(
+            "echo '{}' >> '{}'\ncat '{}'\n",
+            serde_json::to_string(&corrected).unwrap(),
+            setup.store().path(&pr).display(),
+            llm_fixture("claude-envelope.json"),
+        ),
+    )
+    .unwrap();
+    let out = setup.run(&["check", PR, "2", "6"]).await.unwrap();
+    assert_eq!(out, "NEW 6 src/lib.rs:6\n");
+    let entries = setup.store().load(&pr).unwrap();
+    assert!(entries.contains(&corrected));
+    assert!(entries.iter().all(|e| e.id != "2"));
+}
+
 #[tokio::test]
 async fn without_a_model_only_the_same_text_repeats() {
     let (server, setup) = start("").await;

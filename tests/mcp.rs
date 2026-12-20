@@ -393,6 +393,13 @@ async fn answers_findings() {
     assert!(message.contains("1.x"), "{message}");
     let message = failure(&client, "rlp_fixed", json!({ "pr": PR, "id": "1" })).await;
     assert_eq!(message, "finding 1 is already recorded as rejected");
+    let message = failure(
+        &client,
+        "rlp_reject",
+        json!({ "pr": PR, "id": "2", "reason": "No.", "amend": true }),
+    )
+    .await;
+    assert_eq!(message, "finding 2 is not recorded as rejected");
     let message = failure(&client, "rlp_record", json!({ "pr": PR, "ids": ["x"] })).await;
     assert!(message.contains('x'), "{message}");
     client.cancel().await.unwrap();

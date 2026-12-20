@@ -51,12 +51,16 @@ cosign verify udondan/review-loop \
 # Reject a finding: reply with the reason, resolve its thread, record it.
 rlp reject owner/repo#123 <id> --reason "Intended: the value is checked above."
 rlp reject owner/repo#123 <id> --reason-file reason.md
+# --amend replaces the reason of a recorded rejection, also for later repeats,
+# and replies with the new one.
+rlp reject owner/repo#123 <id> --reason "..." --amend
 
 # Mark a finding as fixed, by default in the commit checked out here, if this
 # is a checkout of the branch of the pull request, else in its head. The
 # commit has to be in the pull request, not before the one the finding was
 # raised on; a commit just pushed is waited for up to fixed.wait_secs.
-# --amend corrects the commit of a recorded fix and says so in a reply.
+# --amend corrects the commit of a recorded fix and says so in a reply, or
+# turns a recorded rejection into a fix, so its reason answers no more repeats.
 rlp fixed owner/repo#123 <id> [--sha <commit>] [--note "Moved the check."] [--amend]
 
 # Record findings you already answered by hand, without writing to GitHub.

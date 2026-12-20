@@ -143,6 +143,10 @@ pub struct RejectQuery {
     /// Why the finding is rejected. It becomes the reply on the pull
     /// request and answers repeats of the finding.
     reason: String,
+    /// Replace the reason of a finding already recorded as rejected, with a
+    /// reply that gives the new one.
+    #[serde(default)]
+    amend: bool,
 }
 
 /// The arguments of `rlp_waive`.
@@ -172,8 +176,8 @@ pub struct FixedQuery {
     sha: Option<String>,
     /// A note to add to the reply.
     note: Option<String>,
-    /// Correct the commit of a finding already recorded as fixed, with a
-    /// reply that says so.
+    /// Correct a finding already recorded: the commit of a fix, or a
+    /// rejection that was fixed after all. Replies with the correction.
     #[serde(default)]
     amend: bool,
 }
@@ -467,7 +471,7 @@ impl Server {
     async fn rlp_reject(&self, Parameters(query): Parameters<RejectQuery>) -> CallToolResult {
         self.with_pr(&query.pr, async |ctx| {
             let id = finding_id(&query.id)?;
-            let entry = app::reject(ctx, id, &query.reason).await?;
+            let entry = app::reject(ctx, id, &query.reason, query.amend).await?;
             Ok(Entries {
                 entries: vec![entry],
             })

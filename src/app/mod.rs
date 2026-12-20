@@ -1,5 +1,6 @@
 //! The commands that answer findings, independent of the forge.
 
+mod answer;
 pub mod bots;
 mod check;
 mod finding;
@@ -18,18 +19,16 @@ pub mod waive;
 pub mod watch;
 
 use std::path::Path;
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use jiff::Timestamp;
-use tokio::time::Instant;
 
 use crate::bots::{Bots, Place};
 use crate::config::Config;
 use crate::forge::{Forge, Thread};
 use crate::pr_ref::PrRef;
-use crate::store::{self, Entry, Kind, Store, VERSION};
+use crate::store::{self, Entry, Kind, Store};
 
+use answer::{Answer, entry};
 pub use check::{Checked, Report, check, check_new};
 pub use finding::FindingId;
 use finding::{Finding, missing, part_of};
@@ -41,20 +40,6 @@ pub struct Ctx<'a, F> {
     pub store: &'a Store,
     pub config: &'a Config,
     pub pr: &'a PrRef,
-}
-
-/// What a finding is answered with.
-#[derive(Debug, Clone, Copy)]
-enum Answer<'a> {
-    Rejected {
-        reason: &'a str,
-    },
-    Fixed {
-        sha: &'a str,
-        note: Option<&'a str>,
-        /// Whether `sha` was given and has to be checked.
-        given: bool,
-    },
 }
 
 /// Finds the finding `id`: the first comment of a review thread or a comment
@@ -100,146 +85,29 @@ fn not_in(entries: &[Entry], id: FindingId) -> Result<()> {
     Ok(())
 }
 
-fn entry(config: &Config, finding: &Finding, answer: Answer<'_>) -> Entry {
-    let comment = finding.comment();
-    let author = comment.author.clone().unwrap_or_else(|| "ghost".to_owned());
-    let bot = Bots::new(&config.bots)
-        .author(comment)
-        .map(|(name, _)| name.to_owned());
-    let source = finding.source();
-    let (path, line) = finding.place();
-    let (kind, reason, fixed_sha) = match answer {
-        Answer::Rejected { reason } => (Kind::Rejected, Some(reason.to_owned()), None),
-        Answer::Fixed { sha, note, .. } => {
-            (Kind::Fixed, note.map(str::to_owned), Some(sha.to_owned()))
-        }
-    };
-    Entry {
-        v: VERSION,
-        id: finding.id(),
-        source,
-        kind,
-        bot,
-        author,
-        url: comment.url.clone(),
-        path,
-        line,
-        commit: comment.commit.clone(),
-        finding: finding.text().to_owned(),
-        reason,
-        fixed_sha,
-        same_as: None,
-        rule: None,
-        at: Timestamp::now(),
-    }
-}
-
-/// Answers a finding on the pull request, resolves its thread and records it.
-async fn answer<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId, answer: Answer<'_>) -> Result<Entry> {
-    // Under the lock, `watch` can't answer the finding in the meantime.
-    let _lock = ctx.store.lock(ctx.pr).await?;
-    not_recorded(ctx.store, ctx.pr, id)?;
-    let finding = find(ctx, id).await?;
-    if let Answer::Fixed {
-        sha, given: true, ..
-    } = answer
-    {
-        check_fix(ctx, &finding, sha).await?;
-    }
-    let replies = &ctx.config.replies;
-    let reply = match answer {
-        Answer::Rejected { reason } => replies.rejected(reason),
-        Answer::Fixed { sha, note, .. } => replies.fixed(sha, note),
-    };
-    post_reply(ctx, &finding, &reply).await?;
-    resolve(ctx, &finding).await?;
-    let entry = entry(ctx.config, &finding, answer);
-    ctx.store.append(ctx.pr, &entry)?;
-    Ok(entry)
-}
-
-/// How often [`check_fix`] reads the commits again while it waits for a
-/// pushed one.
-const POLL: Duration = Duration::from_secs(1);
-
-/// Fails unless `sha` is a commit of the pull request that does not come
-/// before the commit `finding` was raised on, if that is still one of it.
-/// Waits `fixed.wait_secs` for it: GitHub adds a pushed commit with a delay.
-async fn check_fix<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, sha: &str) -> Result<()> {
-    let wait = Duration::from_secs(ctx.config.fixed.wait_secs);
-    let start = Instant::now();
-    let in_pr = |commits: &[String], sha: &str| {
-        commits
-            .iter()
-            .position(|c| !sha.is_empty() && c.starts_with(sha))
-    };
-    let (commits, fix) = loop {
-        let commits = ctx.forge.commits(ctx.pr).await?;
-        if let Some(fix) = in_pr(&commits, sha) {
-            break (commits, fix);
-        }
-        let left = wait.saturating_sub(start.elapsed());
-        if sha.is_empty() || wait.is_zero() {
-            bail!("commit {sha} is not in {}", ctx.pr);
-        }
-        if left.is_zero() {
-            bail!(
-                "commit {sha} is not in {}, also not after {} s; push it first",
-                ctx.pr,
-                wait.as_secs()
-            );
-        }
-        tokio::time::sleep(left.min(POLL)).await;
-    };
-    let position = |sha: &str| in_pr(&commits, sha);
-    if let Some(raised) = finding.comment().commit.as_deref()
-        && position(raised).is_some_and(|raised| fix < raised)
-    {
-        bail!("commit {sha} comes before {raised}, on which the finding was raised");
-    }
-    Ok(())
-}
-
-/// Resolves the thread of `finding`, if it has one.
-async fn resolve<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding) -> Result<()> {
-    // Always: the thread may have been reopened since it was read.
-    if let Finding::Thread(thread) = finding {
-        ctx.forge.resolve_thread(&thread.id).await?;
-    }
-    Ok(())
-}
-
-/// Replies to `finding`, without resolving its thread.
-async fn post_reply<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, reply: &str) -> Result<()> {
-    match finding {
-        Finding::Thread(_) => {
-            let id = finding.comment().id;
-            ctx.forge.reply_in_thread(ctx.pr, id, reply).await
-        }
-        Finding::Comment(comment) => {
-            let body = ctx.config.replies.comment(&comment.url, reply);
-            ctx.forge.post_comment(ctx.pr, &body).await.map(drop)
-        }
-        Finding::Part { comment, part, .. } => {
-            let body = ctx.config.replies.part(&comment.url, &part.text, reply);
-            ctx.forge.post_comment(ctx.pr, &body).await.map(drop)
-        }
-    }
-}
-
-/// Rejects the finding `id` with `reason`.
-pub async fn reject<F: Forge>(ctx: &Ctx<'_, F>, id: FindingId, reason: &str) -> Result<Entry> {
+/// Rejects the finding `id` with `reason`. With `amend`, replaces the reason
+/// of a recorded rejection instead.
+pub async fn reject<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    id: FindingId,
+    reason: &str,
+    amend: bool,
+) -> Result<Entry> {
     let reason = reason.trim();
     if reason.is_empty() {
         bail!("the reason is empty");
     }
-    answer(ctx, id, Answer::Rejected { reason }).await
+    let answer = Answer::Rejected { reason };
+    if amend {
+        return answer::amend(ctx, id, answer).await;
+    }
+    answer::answer(ctx, id, answer).await
 }
 
 /// Marks the finding `id` as fixed in `sha`. By default that is the commit
 /// checked out at `cwd`, if that is a checkout of the branch of the pull
 /// request, else the head of the pull request. With `amend`, corrects the
-/// commit of a recorded fix instead.
+/// commit of a recorded fix or turns a recorded rejection into a fix instead.
 pub async fn fixed<F: Forge>(
     ctx: &Ctx<'_, F>,
     id: FindingId,
@@ -271,47 +139,15 @@ pub async fn fixed<F: Forge>(
             None => (pull.head, false),
         }
     };
-    if amend {
-        return amend_fix(ctx, id, &sha, note, given).await;
-    }
     let answer = Answer::Fixed {
         sha: &sha,
         note,
         given,
     };
-    self::answer(ctx, id, answer).await
-}
-
-/// Corrects the commit of the recorded fix of `id` to `sha`, checked if it
-/// was `given`, and replies with the correction.
-async fn amend_fix<F: Forge>(
-    ctx: &Ctx<'_, F>,
-    id: FindingId,
-    sha: &str,
-    note: Option<&str>,
-    given: bool,
-) -> Result<Entry> {
-    let _lock = ctx.store.lock(ctx.pr).await?;
-    let entries = ctx.store.load(ctx.pr)?;
-    let Some(recorded) = store::find(&entries, &id.to_string()).filter(|e| e.kind == Kind::Fixed)
-    else {
-        bail!("finding {id} is not recorded as fixed");
-    };
-    let finding = find(ctx, id).await?;
-    if given {
-        check_fix(ctx, &finding, sha).await?;
+    if amend {
+        return answer::amend(ctx, id, answer).await;
     }
-    let wrong = recorded.fixed_sha.as_deref().unwrap_or("-");
-    let reply = ctx.config.replies.amended(sha, wrong, note);
-    post_reply(ctx, &finding, &reply).await?;
-    let entry = Entry {
-        fixed_sha: Some(sha.to_owned()),
-        reason: note.map(str::to_owned).or_else(|| recorded.reason.clone()),
-        at: Timestamp::now(),
-        ..recorded.clone()
-    };
-    ctx.store.append(ctx.pr, &entry)?;
-    Ok(entry)
+    answer::answer(ctx, id, answer).await
 }
 
 /// Records findings that were rejected by hand, without writing to the pull

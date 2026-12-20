@@ -63,8 +63,8 @@ pub struct Fix {
     /// A note to add to the reply.
     #[arg(long, allow_hyphen_values = true)]
     note: Option<String>,
-    /// Correct the commit of a finding recorded as fixed, with a reply that
-    /// says so.
+    /// Correct a recorded finding: the commit of a fix, or a rejection that
+    /// was fixed after all. Replies with the correction.
     #[arg(long)]
     amend: bool,
 }
@@ -98,6 +98,10 @@ pub enum Command {
         /// Read the reason from this file.
         #[arg(long, value_name = "FILE")]
         reason_file: Option<PathBuf>,
+        /// Replace the reason of a finding recorded as rejected, with a reply
+        /// that gives the new one.
+        #[arg(long)]
+        amend: bool,
     },
     /// Mark a finding as fixed: reply with the commit, resolve the thread,
     /// record it.
@@ -505,10 +509,12 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
             id,
             reason,
             reason_file,
+            amend,
         } => {
             let reason = reason_text(reason.as_deref(), reason_file.as_deref())?;
             let forge = github(env, &config, &store).await?;
-            let entry = app::reject(&ctx(&forge, &store, &config, pr), *id, &reason).await?;
+            let ctx = ctx(&forge, &store, &config, pr);
+            let entry = app::reject(&ctx, *id, &reason, *amend).await?;
             (pr, Some(vec![entry]))
         }
         Command::Waive { pr, bots, drop } => {
