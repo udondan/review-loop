@@ -93,7 +93,9 @@ fixing the code it points at, ask the user first.
   ```
 
   When a bot raises it again, `rlp` answers with the same reason, so give a
-  reason that will still hold then.
+  reason that will still hold then. If it turns out wrong, replace it with
+  `--amend --reason "..."`; if you fix the finding after all, record that
+  with `rlp fixed owner/repo#123 <id> --sha <commit> --amend`.
 
 Both reply to the bot, resolve the thread and record the finding. Do not
 answer findings by other means, or `rlp` can't recognize them when they come

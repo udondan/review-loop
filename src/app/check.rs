@@ -5,9 +5,10 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use serde::Serialize;
 
+use super::answer::{Answer, entry, post_reply, resolve};
 use super::finding::{Finding, lookup, missing, parts};
 use super::matching::{Matches, Source, matches};
-use super::{Answer, Ctx, FindingId, entry, not_in, post_reply, resolve};
+use super::{Ctx, FindingId, not_in};
 use crate::bots::{Bots, CommentKind, Place};
 use crate::forge::{Comment, Forge};
 use crate::matcher::LlmBackend;

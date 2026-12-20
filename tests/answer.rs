@@ -438,10 +438,10 @@ async fn corrects_the_commit_of_a_fix() {
         err(setup
             .run(&["fixed", PR, "1", "--sha", "abc", "--amend"])
             .await),
-        "finding 1 is not recorded as fixed"
+        "finding 1 is not recorded"
     );
     expect_reply(&server, 1, "Fixed in c0ffee.").await;
-    expect_resolve(&server, "T1", 1).await;
+    expect_resolve(&server, "T1", 2).await;
     setup
         .run(&["fixed", PR, "1", "--sha", "c0ffee"])
         .await
@@ -465,6 +465,51 @@ async fn corrects_the_commit_of_a_fix() {
         err(setup.run(&["fixed", PR, "1"]).await),
         "finding 1 is already recorded as fixed"
     );
+    assert_eq!(
+        err(setup
+            .run(&["reject", PR, "1", "--reason", "No.", "--amend"])
+            .await),
+        "finding 1 is not recorded as rejected"
+    );
+}
+
+#[tokio::test]
+async fn corrects_a_rejection() {
+    let (server, setup) = start().await;
+    let pr = PR.parse().unwrap();
+    let reject = ["reject", PR, "1", "--reason", "Better.", "--amend"];
+    assert_eq!(err(setup.run(&reject).await), "finding 1 is not recorded");
+    expect_resolve(&server, "T1", 3).await;
+    expect_reply(&server, 1, "Wrong.").await;
+    setup
+        .run(&["reject", PR, "1", "--reason", "Wrong."])
+        .await
+        .unwrap();
+    // As if it had been answered like another finding and by a rule.
+    let mut entry = setup.store().load(&pr).unwrap().remove(0);
+    entry.same_as = Some("5".into());
+    entry.rule = Some("docs".into());
+    setup.store().append(&pr, &entry).unwrap();
+
+    expect_reply(&server, 1, "Better.").await;
+    let out = setup.run(&reject).await.unwrap();
+    assert_eq!(out, "REJECTED 1 src/lib.rs:4 Better.\n");
+    let entries = setup.store().load(&pr).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].reason.as_deref(), Some("Better."));
+    assert_eq!((&entries[0].same_as, &entries[0].rule), (&None, &None));
+
+    expect_reply(&server, 1, "Fixed in abc.").await;
+    let out = setup
+        .run(&["fixed", PR, "1", "--sha", "abc", "--amend"])
+        .await
+        .unwrap();
+    assert_eq!(out, "FIXED 1 src/lib.rs:4 abc\n");
+    let entries = setup.store().load(&pr).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].kind, Kind::Fixed);
+    assert_eq!(entries[0].fixed_sha.as_deref(), Some("abc"));
+    assert_eq!(entries[0].reason, None);
 }
 
 #[tokio::test]
