@@ -33,6 +33,10 @@ mise run plugin     # the Claude Code plugin under hooks/, with the claude CLI
   under `tests/fixtures/`, mocked HTTP servers and stub commands.
 - Dependencies in `Cargo.toml` use exact versions (`=x.y.z`).
 
+A debug build (`cargo build`, `cargo run`) leaves the plugins installed in your
+agents alone. To try its plugin, run `rlp plugin update` with that build. A
+release build updates them like a released `rlp`.
+
 The tool list of the MCP server is checked against
 `tests/data/mcp-tools.json`. After changing tools, rewrite it and review the
 difference:
