@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with review-loop. Issues and pull requests are welcome.
+Thanks for helping with review-loop! Issues and pull requests are welcome.
 
 ## Setup
 
