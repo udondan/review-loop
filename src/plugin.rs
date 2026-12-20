@@ -55,6 +55,7 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("hooks/clip.ts", include_str!("../hooks/clip.ts")),
     ("hooks/draw.tsx", include_str!("../hooks/draw.tsx")),
+    ("hooks/ended.ts", include_str!("../hooks/ended.ts")),
     ("hooks/hooks.json", include_str!("../hooks/hooks.json")),
     ("hooks/kept.ts", include_str!("../hooks/kept.ts")),
     ("hooks/pr.ts", include_str!("../hooks/pr.ts")),

@@ -75,7 +75,10 @@ export type Readiness = {
   passed?: Check[]
   conflict: boolean
   behind: boolean
+  /** Whether it is closed or merged. */
   closed: boolean
+  /** Whether it is merged; missing from an older rlp. */
+  merged?: boolean
   /** The file rlp moves on whenever it keeps or forgets a part of the pull request. */
   stamp?: string
 }
@@ -138,6 +141,10 @@ export type Entry = {
 export type View = {
   named: string[]
   checkout: string | null
+  /** The merged and closed pull requests still shown, each with the time in ms it was seen closed. */
+  ended: Record<string, number>
+  /** Those no longer shown, since they were removed or their time was over. */
+  removed: string[]
   repos: string[]
   entries: Record<string, Entry>
   plain: Entry

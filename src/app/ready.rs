@@ -41,6 +41,8 @@ pub struct Readiness {
     pub behind: bool,
     /// Whether it is closed or merged.
     pub closed: bool,
+    /// Whether it is merged.
+    pub merged: bool,
     /// Why it waits for no bot, by its author or branch: `author <login>`
     /// or `branch <name>`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -371,6 +373,7 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         conflict: pull.conflict,
         behind,
         closed: !snapshot.pull.open,
+        merged: snapshot.pull.merged.is_some(),
         waiver: all_waived,
         head: status.head,
         bots,

@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { clip } from './clip'
 import { columns } from './draw'
+import { keepOf } from './ended'
 import { failure } from './read'
 import { checkRows, findingRows, versions } from './rows'
 import { VERSION } from './version'
@@ -99,7 +100,7 @@ type Answer = { exitCode: number; stdout: string; stderr: string }
 // Stands for the engine under the plugin: rlp answers with `list`, unless
 // `answer` answers for it, gh with the pull request of the checkout, the
 // first of `checkout` each time, or with MERGED for a pull request in
-// `closed`. Every program run is kept in `runs`, every pane opened in
+// `closed`, which is merged unless it is in `dropped`. Every program run is kept in `runs`, every pane opened in
 // `opened`. A run that `hold` gives a promise for waits for it first. A file
 // has the time `stats` gives it, or is missing. The clock moves only when
 // the test moves the one returned.
@@ -113,6 +114,7 @@ function engine(
     answer = (_: readonly string[]): Answer | { deny: string } | null => null,
     ran = Promise.resolve(),
     closed = new Set<string>(),
+    dropped = new Set<string>(),
     opened = [] as string[],
     ready = QUIET as object,
     report = REPORT as object,
@@ -187,7 +189,7 @@ function engine(
     if (e.argv[2] === 'report') return { value: { exitCode: 0, stdout: JSON.stringify(report), stderr: '' } }
     if (e.argv[2] === 'ready') {
       const pr = e.argv[3] ?? ''
-      const told = { ...(ready as { ready: boolean }), closed: closed.has(pr) }
+      const told = { ...(ready as { ready: boolean }), closed: closed.has(pr), merged: closed.has(pr) && !dropped.has(pr) }
 
       return { value: { exitCode: told.ready ? 0 : 1, stdout: JSON.stringify(told), stderr: '' } }
     }
@@ -507,7 +509,7 @@ test('a call of rlp adds the pull request it names', async ($, on) => {
   await ui.unmount()
 })
 
-test('the open pane stays on its pull request while others join', async ($, on) => {
+test('the open pane stays on its pull request while others join', { options: { keepMerged: '0' } }, async ($, on) => {
   const closed = new Set<string>()
   const runs: string[][] = []
   engine(on, runs, 0, { closed })
@@ -774,7 +776,7 @@ test('the columns of the band keep their order', () => {
   ).toEqual(['status:0', 'status:1', 'bot:codex', 'bot:claude', 'bot:qodo'])
 })
 
-test('a merged pull request leaves the band', async ($, on) => {
+test('a merged pull request leaves the band', { options: { keepMerged: '0' } }, async ($, on) => {
   const runs: string[][] = []
   const closed = new Set<string>()
   engine(on, runs, 0, { closed })
@@ -786,6 +788,197 @@ test('a merged pull request leaves the band', async ($, on) => {
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await band.find({ type: 'Text', text: /owner\/repo#42/ })).toBeUndefined()
+  await band.unmount()
+})
+
+// A session in which rlp named `prs`, with the pane open on the last one;
+// pull requests in `closed` are merged, those in `dropped` closed without.
+async function ended($: any, on: any, prs: string[], extra: object = {}) {
+  const runs: string[][] = []
+  const closed = new Set<string>()
+  const dropped = new Set<string>()
+  const clock = engine(on, runs, 1, { closed, dropped, ...extra })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const call = async (pr: string) => {
+    await $.tool.call({ tool: 'Bash', command: `rlp status ${pr}` })
+    await settle()
+  }
+  for (const pr of prs) await call(pr)
+  await open($)
+  const end = async (pr: string, set = closed) => {
+    set.add(pr)
+    closed.add(pr)
+    await call(pr)
+  }
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const label = async (n: number) => (await ui.find({ type: 'Button', key: `pr:owner/repo#${n}` }))?.props.label
+  const heading = async () => (await ui.find({ type: 'Link', text: /↗/ }))?.text
+  const inBand = async (n: number) => (await band.find({ type: 'Link', text: `#${n}` })) !== undefined
+  const unmount = async () => {
+    await ui.unmount()
+    await band.unmount()
+  }
+
+  return { runs, closed, dropped, clock, call, end, ui, band, label, heading, inBand, unmount }
+}
+
+test('a merged pull request stays until it is removed', async ($, on) => {
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'])
+  expect(await at.ui.find({ type: 'Button', key: 'remove:owner/repo#6' })).toBeUndefined()
+  await at.end('owner/repo#6')
+  // The band says only that it is merged.
+  expect((await at.band.find({ type: 'Text', text: 'merged' }))?.props).toMatchObject({ bold: true })
+  expect(await at.inBand(6)).toBe(true)
+  // The open pane stays on it, on its findings, and lists it last.
+  expect(await at.heading()).toMatch(/#6 ↗$/)
+  expect(await at.label(6)).toBe('#6 merged')
+  expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeDefined()
+  // Its bots have no switches.
+  await at.ui.press({ key: 'tab:bots' })
+  expect(await at.ui.find({ type: 'Text', text: 'ACTIVE' })).toBeDefined()
+  expect(await at.ui.find({ type: 'Button', key: 'codex' })).toBeUndefined()
+  expect(await at.ui.find({ type: 'Button', key: 'fold' })).toBeUndefined()
+  // Hours later it is still there, and nothing of it was read again.
+  at.runs.length = 0
+  await at.clock.advance(2 * 3_600_000)
+  await settle()
+  expect(await at.inBand(6)).toBe(true)
+  expect(aged(at.runs).some(read => read.startsWith('owner/repo#6'))).toBe(false)
+  // Once removed, the next one takes its place, and it does not come back.
+  await at.ui.press({ key: 'remove:owner/repo#6' })
+  await settle()
+  expect(await at.inBand(6)).toBe(false)
+  expect(await at.heading()).toMatch(/#5 ↗$/)
+  await at.call('owner/repo#6')
+  expect(await at.inBand(6)).toBe(false)
+  expect(await at.label(6)).toBeUndefined()
+  await at.unmount()
+})
+
+test('the last pull request can be removed too', async ($, on) => {
+  const at = await ended($, on, ['owner/repo#5'])
+  // Alone, it is listed only once it ended.
+  expect(await at.label(5)).toBeUndefined()
+  await at.end('owner/repo#5', at.dropped)
+  expect(await at.label(5)).toBe('#5 closed')
+  await at.ui.press({ key: 'remove:owner/repo#5' })
+  await settle()
+  expect(await at.ui.find({ type: 'Text', text: 'No active pull request in this session' })).toBeDefined()
+  await at.unmount()
+})
+
+test('a merged pull request leaves after the minutes set', { options: { keepMerged: '5' } }, async ($, on) => {
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'])
+  await at.end('owner/repo#6')
+  await at.clock.advance(4 * 60_000)
+  await settle()
+  expect(await at.inBand(6)).toBe(true)
+  await at.clock.advance(61_500)
+  await settle()
+  expect(await at.inBand(6)).toBe(false)
+  expect(await at.heading()).toMatch(/#5 ↗$/)
+  // A later call of rlp does not bring it back.
+  await at.call('owner/repo#6')
+  expect(await at.inBand(6)).toBe(false)
+  await at.unmount()
+})
+
+test('the option says how long merged pull requests stay', () => {
+  expect(keepOf('0')).toBe(0)
+  expect(keepOf(' 5 ')).toBe(300_000)
+  expect(keepOf(5)).toBe(300_000)
+  for (const option of ['manual', '', 'soon', '-1', '1.5', undefined]) expect(keepOf(option)).toBe(Infinity)
+})
+
+test('a pull request that is open again counts as open', async ($, on) => {
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'])
+  await at.end('owner/repo#6', at.dropped)
+  await at.end('owner/repo#5', at.dropped)
+  await at.ui.press({ key: 'remove:owner/repo#5' })
+  // Whether it was still shown or removed.
+  at.closed.clear()
+  await at.call('owner/repo#6')
+  await at.call('owner/repo#5')
+  expect(await at.label(6)).toBe('#6')
+  expect(await at.label(5)).toBe('#5')
+  expect(await at.ui.find({ type: 'Button', text: '✕' })).toBeUndefined()
+  await at.unmount()
+})
+
+test('a failed read leaves a merged pull request as it was', async ($, on) => {
+  let fails = false
+  const answer = (argv: readonly string[]) =>
+    fails && argv[2] === 'ready' ? { exitCode: 2, stdout: '', stderr: 'rlp: no access\n' } : null
+  const at = await ended($, on, ['owner/repo#5'], { answer })
+  await at.end('owner/repo#5')
+  fails = true
+  await at.call('owner/repo#5')
+  expect(await at.label(5)).toBe('#5 merged')
+  expect(await at.band.find({ type: 'Text', text: 'rlp: no access' })).toBeUndefined()
+  await at.unmount()
+})
+
+test('a merged pull request chosen in the pane is read once', async ($, on) => {
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'])
+  await at.end('owner/repo#5')
+  at.runs.length = 0
+  await at.ui.press({ key: 'pr:owner/repo#5' })
+  await settle()
+  expect(at.runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#5', '--max-age', '120'])
+  await at.ui.press({ key: 'pr:owner/repo#6' })
+  await settle()
+  at.runs.length = 0
+  await at.ui.press({ key: 'pr:owner/repo#5' })
+  await settle()
+  expect(at.runs).toEqual([])
+  await at.unmount()
+})
+
+test('the pull request of the checkout stays once merged, and a new one joins', async ($, on) => {
+  const closed = new Set<string>()
+  const checkout = ['7']
+  const clock = engine(on, [], 0, { closed, checkout })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  closed.add('owner/repo#7')
+  await clock.advance(135_000)
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const names = async () => [
+    (await band.find({ type: 'Link', text: '#7' })) !== undefined,
+    (await band.find({ type: 'Link', text: '#8' })) !== undefined,
+  ]
+  expect(await names()).toEqual([true, false])
+  checkout[0] = '8'
+  await clock.advance(135_000)
+  await settle()
+  expect(await names()).toEqual([true, true])
+  await band.unmount()
+})
+
+test('merged and removed pull requests come back as such after a resume', { options: { keepMerged: '5' } }, async ($, on) => {
+  const runs: string[][] = []
+  const part = { prs: ['owner/repo#4'], ended: { 'owner/repo#5': -240_000 }, removed: ['owner/repo#6'], at: 1 }
+  const store = new Map<string, unknown>([['named', { s1: part }]])
+  const closed = new Set(['owner/repo#5', 'owner/repo#6'])
+  const clock = engine(on, runs, 0, { store, closed })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const shows = async (n: number) => (await band.find({ type: 'Link', text: `#${n}` })) !== undefined
+  expect([await shows(4), await shows(5), await shows(6)]).toEqual([true, true, false])
+  expect(await band.find({ type: 'Text', text: 'merged' })).toBeDefined()
+  expect(aged(runs).some(read => read.startsWith('owner/repo#6'))).toBe(false)
+  // Its time went on.
+  await clock.advance(61_500)
+  await settle()
+  expect(await shows(5)).toBe(false)
+  expect((store.get('named') as any).s1).toMatchObject({
+    prs: ['owner/repo#4'],
+    ended: {},
+    removed: ['owner/repo#6', 'owner/repo#5'],
+  })
   await band.unmount()
 })
 
@@ -1129,7 +1322,7 @@ test('a slow read of a pull request counts after a later one of another', async 
   await band.unmount()
 })
 
-test('a slow refresh does not bring back a pull request of the checkout that a later one found closed', async ($, on) => {
+test('a slow refresh does not bring back a pull request of the checkout that a later one found closed', { options: { keepMerged: '0' } }, async ($, on) => {
   const closed = new Set<string>()
   let release = () => {}
   const held = new Promise<void>(resolve => (release = resolve))

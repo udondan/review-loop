@@ -670,7 +670,9 @@ in columns: the checks, the merge state, then a
 bot by its name, so a bot a line lacks leaves a gap there. The session works on a pull request once a call of `rlp` names it, also
 after a resume, such as a reload of VS Code;
 until one does, the line is the pull request of `gh pr view` in its folder. A
-merged or closed pull request leaves the band. In an interactive session, the
+pull request merged or closed while the session works on it stays, with the
+badge `merged` or `closed`, until you remove it in the pane; the option
+`keepMerged` changes that (see below). In an interactive session, the
 band looks every 1.5 seconds at the time of each pull request's stamp file,
 which asks neither `rlp` nor GitHub. As soon as any `rlp` command, such as a
 running `rlp watch`, kept something new of a pull request, its line
@@ -685,8 +687,11 @@ and one below them says when the band reads again.
 
 The button `↗` of a line, or `/rlp`, opens the pane. With
 several pull requests, it lists them, each a button with its number and title. The open pane
-stays on its pull request while new ones join, until you choose another or it
-is merged or closed; until you choose one, the pane opens on the newest. Its heading
+stays on its pull request while new ones join, also once it is merged or
+closed, until you choose another or remove it; until you choose one, the pane
+opens on the newest. Merged and closed ones come last in the list, each with a
+button `✕` that removes it from the band and the pane. Their findings and bots
+stay to look at, but their bots can't be switched. Its heading
 spells out what keeps the pull request from a merge and links to it by its
 number and title. A title too long for the pane is cut. The
 pane has three tabs, each with the counts of its rows by color. **Checks** lists every check of the head (failed, running,
@@ -709,9 +714,25 @@ For a pull request of another repository, it writes your configuration
 While `git` can't tell the remotes of the checkout, the press writes nothing
 and says so. Until you choose a tab, the pane opens the one that shows what
 keeps the pull request from being ready: Checks for a failed check, Findings
-for an open finding or thread, else Bots. Its last line names the versions of the plugin and of
+for an open finding or thread and for a merged or closed pull request, else
+Bots. Its last line names the versions of the plugin and of
 `rlp`, in red when they differ; the button `legend` next to them unfolds what
-the signs mean. The plugin needs `rlp`,
+the signs mean.
+
+The option `keepMerged` says how long merged and closed pull requests stay:
+`manual`, the default, until you remove them, a whole number for that many
+minutes, or `0` for not at all. Set it for the plugin in `/plugin`, or in your
+`~/.claude/settings.json`:
+
+```json
+{
+  "pluginConfigs": {
+    "review-loop@review-loop": { "options": { "keepMerged": "5" } }
+  }
+}
+```
+
+The plugin needs `rlp`,
 `gh` and `git` on the `PATH`. Install it with `rlp plugin install claude`
 (see [Installing the plugins](#installing-the-plugins)).
 

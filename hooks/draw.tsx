@@ -7,7 +7,7 @@ import { tabOf, versions } from './rows'
 import { drawChecks, drawFindings, drawTabs } from './tabs'
 import { limitLine, line, merge, prTone, row } from './text'
 import type { Part } from './text'
-import { paneList, paneShows, shown } from './view'
+import { isEnded, paneList, paneShows, shown } from './view'
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 
@@ -20,6 +20,8 @@ export type Actions = {
   fold: () => unknown
   /** Shows or hides what the signs mean. */
   legend: () => unknown
+  /** Removes a merged or closed pull request from the band and the pane. */
+  remove: (pr: string) => unknown
   /** Shows a tab. */
   tab: (tab: Tab) => unknown
 }
@@ -171,10 +173,11 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, s
 
 // The rows of bots in the pane in columns: name, the sign and word of its
 // state, its reviews, and a button that switches it. Every cell is one
-// height, since a button is taller than a line of text.
-type Rows = { v: View; act: Actions; list: BotList; height: number }
+// height, since a button is taller than a line of text. The bots of a pull
+// request that `ended` have no such button.
+type Rows = { v: View; act: Actions; list: BotList; height: number; ended: boolean }
 
-function drawRows(el: Elements, bots: Bot[], { v, act, list, height }: Rows) {
+function drawRows(el: Elements, bots: Bot[], { v, act, list, height, ended }: Rows) {
   const { Box, Text, Button } = el
   if (bots.length === 0) return null
   const rows = bots.map(bot => {
@@ -204,18 +207,20 @@ function drawRows(el: Elements, bots: Bot[], { v, act, list, height }: Rows) {
       {column('sign', 2)}
       {column('state', 3)}
       {column('details', 4, true)}
-      <Box key="switch" flexDirection="column" flexShrink={0}>
-        {rows.map(({ bot }) => (
-          <Box key={`switch:${bot.bot}`} height={height} flexDirection="column" justifyContent="center">
-            <Button
-              key={bot.bot}
-              label={bot.active === 'off' ? 'turn on' : 'turn off'}
-              dimColor
-              onPress={() => act.toggle(bot, list)}
-            />
-          </Box>
-        ))}
-      </Box>
+      {!ended && (
+        <Box key="switch" flexDirection="column" flexShrink={0}>
+          {rows.map(({ bot }) => (
+            <Box key={`switch:${bot.bot}`} height={height} flexDirection="column" justifyContent="center">
+              <Button
+                key={bot.bot}
+                label={bot.active === 'off' ? 'turn on' : 'turn off'}
+                dimColor
+                onPress={() => act.toggle(bot, list)}
+              />
+            </Box>
+          ))}
+        </Box>
+      )}
     </Box>
   )
 }
@@ -229,11 +234,12 @@ function origin(bot: Bot, list: BotList): string {
 
 // The bots of a list in two parts, active and off, each after a blank line.
 // The bots that are off show only when unfolded; those that never reviewed
-// share one line.
-function drawBots(el: Elements, list: BotList, v: View, act: Actions, height: number) {
+// share one line. Of a pull request that ended, only the active ones show.
+function drawBots(el: Elements, rows: Rows) {
+  const { v, act, list, ended } = rows
   const { Box, Text, Button } = el
   const on = list.bots.filter(bot => bot.active !== 'off')
-  const off = list.bots.filter(bot => bot.active === 'off')
+  const off = ended ? [] : list.bots.filter(bot => bot.active === 'off')
   const seen = off.filter(bot => bot.review !== undefined || v.busy === bot.bot)
   const quiet = off.filter(bot => !seen.includes(bot))
 
@@ -248,13 +254,13 @@ function drawBots(el: Elements, list: BotList, v: View, act: Actions, height: nu
           )}
         </Box>
       )}
-      {drawRows(el, on, { v, act, list, height })}
+      {drawRows(el, on, rows)}
       {off.length > 0 && (
         <Box marginTop={on.length > 0 ? 1 : 0}>
           <Button key="fold" label={`${v.offOpen ? '▾' : '▸'} off (${off.length})`} dimColor onPress={() => act.fold()} />
         </Box>
       )}
-      {v.offOpen && drawRows(el, seen, { v, act, list, height })}
+      {v.offOpen && drawRows(el, seen, rows)}
       {v.offOpen && quiet.length > 0 && (
         <Box flexDirection="row" gap={1} flexWrap="wrap" marginTop={1}>
           {quiet.map(bot => (
@@ -281,7 +287,7 @@ function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null, hei
           ⚠ {warning}
         </Text>
       ))}
-      {list !== null && drawBots(el, list, v, act, height)}
+      {list !== null && drawBots(el, { v, act, list, height, ended: isEnded(v, pr) })}
       {list?.warning !== undefined && <Text dimColor>{list.warning}</Text>}
       {error !== null && <Text dimColor>{error}</Text>}
     </Box>
@@ -294,13 +300,52 @@ export type Room = { surface?: string; columns: number }
 // What a button takes beside its label: `[ ` and ` ]`.
 const CHROME = 4
 
-// A pull request in the list of the pane: its number and as much of its
-// title as fits into `columns`.
+// What the button that removes a pull request takes: a gap, its sign and its
+// frame.
+const REMOVE = 6
+
+// A pull request in the list of the pane: its number, whether it was merged
+// or closed, and as much of its title as fits into `columns`.
 function named(v: View, pr: string, columns: number): string {
   const name = short(pr, v.repos)
-  const title = clip(v.entries[pr]?.ready?.title ?? '', columns - CHROME - name.length - 1)
+  const ready = v.entries[pr]?.ready
+  const lead = ready?.closed === true ? `${name} ${ready.merged === true ? 'merged' : 'closed'} ·` : name
+  const room = columns - CHROME - (isEnded(v, pr) ? REMOVE : 0)
+  const title = clip(ready?.title ?? '', room - lead.length - 1)
 
-  return title === '' ? name : `${name} ${title}`
+  return title === '' ? lead.replace(/ ·$/, '') : `${lead} ${title}`
+}
+
+// The pull requests of the pane, each a button with its title. The ended ones
+// have a button that removes them, all in one column: they come last, so that
+// column lines up from the bottom.
+function drawList(el: Elements, v: View, act: Actions, columns: number) {
+  const { Box, Button } = el
+  const prs = shown(v)
+  const pr = paneShows(v)
+
+  return (
+    <Box flexDirection="row" gap={1}>
+      <Box flexDirection="column" alignItems="flex-start" flexShrink={1} minWidth={0}>
+        {prs.map(other => (
+          <Button
+            key={`pr:${other}`}
+            label={named(v, other, columns)}
+            variant={other === pr ? 'primary' : 'secondary'}
+            dimColor={other !== pr}
+            onPress={() => act.select(other)}
+          />
+        ))}
+      </Box>
+      <Box flexDirection="column" justifyContent="flex-end" flexShrink={0}>
+        {prs
+          .filter(other => isEnded(v, other))
+          .map(other => (
+            <Button key={`remove:${other}`} label="✕" dimColor onPress={() => act.remove(other)} />
+          ))}
+      </Box>
+    </Box>
+  )
 }
 
 // The link to a pull request in the heading: its number, its title, which
@@ -330,32 +375,21 @@ function heading({ Box, Text, Link }: Elements, v: View, pr: string) {
 }
 
 // The pane on one pull request: a list of those shown, if there are
-// several, each a button with its title; its state; then a tab of its checks, its findings or its bots.
+// several or one that ended; its state; then a tab of its checks, its findings or its bots.
 // Without a pull request, the bots of the configuration.
 export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
   const { Box, Text, Button } = el
   const prs = shown(v)
   const pr = paneShows(v)
   const entry = pr === null ? v.plain : v.entries[pr]
-  const tab = pr === null ? 'bots' : tabOf(v, entry)
+  const tab = pr === null ? 'bots' : tabOf(v, entry, isEnded(v, pr))
   const footer = versions(v.cli)
+  const listed = prs.length > 1 || prs.some(one => isEnded(v, one))
 
   return (
     <Box flexDirection="column">
-      {prs.length > 1 && (
-        <Box flexDirection="column" alignItems="flex-start">
-          {prs.map(other => (
-            <Button
-              key={`pr:${other}`}
-              label={named(v, other, room.columns)}
-              variant={other === pr ? 'primary' : 'secondary'}
-              dimColor={other !== pr}
-              onPress={() => act.select(other)}
-            />
-          ))}
-        </Box>
-      )}
-      <Box flexDirection="row" gap={1} alignItems="center" marginTop={prs.length > 1 ? 1 : 0}>
+      {listed && drawList(el, v, act, room.columns)}
+      <Box flexDirection="row" gap={1} alignItems="center" marginTop={listed ? 1 : 0}>
         {pr === null ? (
           <Text bold>No active pull request in this session</Text>
         ) : (
