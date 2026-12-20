@@ -252,6 +252,6 @@ export const register: Register = on => {
       reset: () => reset($),
       fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
       tab: tab => update($, view, old => ({ ...old, tab })),
-    }, e.surface)
+    }, { surface: e.surface, columns: e.props.bodyColumns })
   })
 }

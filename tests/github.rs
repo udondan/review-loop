@@ -111,6 +111,7 @@ async fn reads_user_and_head() {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "title": "fix: a bug",
             "head": { "sha": "abc", "ref": "fix", "repo": { "full_name": "octo/repo" } },
             "base": { "ref": "main", "sha": "b0", "repo": { "full_name": "octo/repo" } },
             "user": { "login": "alice" },
@@ -135,6 +136,7 @@ async fn reads_user_and_head() {
     assert_eq!(
         github.pull(&pr()).await.unwrap(),
         Pull {
+            title: "fix: a bug".to_owned(),
             head: "abc".to_owned(),
             base: "main".to_owned(),
             base_sha: "b0".to_owned(),

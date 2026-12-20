@@ -31,6 +31,7 @@ use crate::matcher::templates;
 pub use crate::plugin::PluginCommand;
 use crate::pr_ref::PrRef;
 use crate::store::{self, Entry, Kind, Store};
+use crate::text::one_line;
 pub use bots::{BotsArgs, BotsCommand};
 use counts::{limit, streak};
 pub use gate::GateArgs;
@@ -1048,21 +1049,6 @@ fn location(path: Option<&str>, line: Option<u64>) -> String {
 /// One line of text about an entry.
 fn describe(entries: &[Entry], entry: &Entry) -> String {
     one_line(&describe_raw(entries, entry))
-}
-
-/// `text` on one line. Texts come from pull requests, so line breaks and
-/// control characters can't get through to the terminal.
-fn one_line(text: &str) -> String {
-    text.split_whitespace()
-        .map(|word| word.replace(unsafe_char, "?"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Control characters, and the formatting characters that reorder text.
-fn unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{206f}')
 }
 
 fn describe_raw(entries: &[Entry], entry: &Entry) -> String {

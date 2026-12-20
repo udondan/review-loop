@@ -15,3 +15,4 @@ pub mod pr_ref;
 pub mod replies;
 pub mod rules;
 pub mod store;
+mod text;

@@ -59,6 +59,7 @@ struct Pull {
     mergeable: Value,
     /// `open` or `closed`; null counts as open.
     state: Value,
+    title: &'static str,
 }
 
 impl Default for Pull {
@@ -72,6 +73,7 @@ impl Default for Pull {
             labels: json!([]),
             mergeable: json!(null),
             state: json!(null),
+            title: "fix: a\tbug\u{1b}",
         }
     }
 }
@@ -82,7 +84,7 @@ async fn serve(pull: Pull) -> MockServer {
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "labels": pull.labels,
-                    "mergeable": pull.mergeable, "state": pull.state }),
+                    "mergeable": pull.mergeable, "state": pull.state, "title": pull.title }),
         ))
         .mount(&server)
         .await;
@@ -253,6 +255,8 @@ async fn follows_the_configuration() {
         json,
         json!({
             "ready": false,
+            // On one line, without control characters.
+            "title": "fix: a bug?",
             "head": HEAD,
             "bots": [
                 { "bot": "plain", "ready": false, "state": "unknown", "passes": 0,

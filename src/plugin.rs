@@ -53,6 +53,7 @@ pub const FILES: &[(&str, &str)] = &[
         ".codex-plugin/plugin.json",
         include_str!("../.codex-plugin/plugin.json"),
     ),
+    ("hooks/clip.ts", include_str!("../hooks/clip.ts")),
     ("hooks/draw.tsx", include_str!("../hooks/draw.tsx")),
     ("hooks/hooks.json", include_str!("../hooks/hooks.json")),
     ("hooks/kept.ts", include_str!("../hooks/kept.ts")),

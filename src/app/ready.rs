@@ -12,6 +12,7 @@ use super::selection::{Selection, select};
 use super::status::{OpenThread, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
 use crate::forge::{BaseRules, Check, CheckState, Forge, Pull};
+use crate::text::one_line;
 
 /// Whether a pull request is ready to merge, and what it waits for.
 #[derive(Debug, Serialize)]
@@ -21,6 +22,9 @@ use crate::forge::{BaseRules, Check, CheckState, Forge, Pull};
 )]
 pub struct Readiness {
     pub ready: bool,
+    /// The title of the pull request on one line, if known.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
     pub head: String,
     /// The required bots, by name.
     pub bots: Vec<BotReady>,
@@ -363,6 +367,7 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let clear = status.open_threads.is_empty() && checks.is_empty() && !pull.conflict && !behind;
     Ok(Readiness {
         ready: reviewed && clear && pull.open,
+        title: one_line(&pull.title),
         conflict: pull.conflict,
         behind,
         closed: !snapshot.pull.open,

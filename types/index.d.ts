@@ -67,6 +67,8 @@ export type Thread = {
 /** What `rlp --json ready <pr>` prints, as far as the plugin reads it. */
 export type Readiness = {
   ready: boolean
+  /** The title of the pull request, on one line; missing while unknown and from an older rlp. */
+  title?: string
   bots: ReadyBot[]
   open_threads: Thread[]
   checks: Check[]
