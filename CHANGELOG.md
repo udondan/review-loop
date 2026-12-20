@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.1](https://github.com/udondan/review-loop/compare/v0.3.0...v0.3.1) (2026-12-20)
+
+
+### Features
+
+* correct a rejected finding with --amend ([#164](https://github.com/udondan/review-loop/issues/164)) ([1f43104](https://github.com/udondan/review-loop/commit/1f431043484db6a9e3f0efc03d9c3ce7c0cd95ad))
+* fold the legend of the pane behind a button ([#170](https://github.com/udondan/review-loop/issues/170)) ([7467e96](https://github.com/udondan/review-loop/commit/7467e961fd18f2ce561b5e08a597bff0ba55a8ae))
+* keep merged pull requests in the band and the pane ([#171](https://github.com/udondan/review-loop/issues/171)) ([ac9657e](https://github.com/udondan/review-loop/commit/ac9657eb0432979d60ca6dd423f3dd0741b28dc3))
+* show the titles of the pull requests in the pane ([#167](https://github.com/udondan/review-loop/issues/167)) ([91df77b](https://github.com/udondan/review-loop/commit/91df77bae70448272fb5afbcf01714ef9dc5da0a))
+
+
+### Bug Fixes
+
+* keep the band and watch from using up the GitHub API limit ([#156](https://github.com/udondan/review-loop/issues/156)) ([f227f96](https://github.com/udondan/review-loop/commit/f227f96ff83e12fb90f7fea8ab9dcbc417f596f3))
+* keep the open pane on its pull request while others join ([#166](https://github.com/udondan/review-loop/issues/166)) ([5aaff67](https://github.com/udondan/review-loop/commit/5aaff675e27c2783e5bfa7804309db9047114e7d))
+* leave the installed plugin alone in a development build ([#161](https://github.com/udondan/review-loop/issues/161)) ([d31dc7f](https://github.com/udondan/review-loop/commit/d31dc7f4178f78ec6d70b6718bfcfae958f6a6ad))
+* let only the user read what the store keeps from GitHub ([#158](https://github.com/udondan/review-loop/issues/158)) ([b84e534](https://github.com/udondan/review-loop/commit/b84e5349ad332db835643874d7534a671774d62f))
+* list the architecture findings of a CodeRabbit review ([#157](https://github.com/udondan/review-loop/issues/157)) ([7cdc287](https://github.com/udondan/review-loop/commit/7cdc287a205db61f03701959d91def246fb7b0ba))
+* read again when GitHub can't answer for the moment ([#169](https://github.com/udondan/review-loop/issues/169)) ([10759e5](https://github.com/udondan/review-loop/commit/10759e5a034fe5892bcd8f2e166dddcb718f5565))
+* treat a result without its findings as a finding ([#165](https://github.com/udondan/review-loop/issues/165)) ([7c8f372](https://github.com/udondan/review-loop/commit/7c8f3724905a09a32a748b7b96ba5dfd6f745a2c))
+* wait for required checks that have not started ([#162](https://github.com/udondan/review-loop/issues/162)) ([2556ef5](https://github.com/udondan/review-loop/commit/2556ef5b893b5deae45e9440822b06b0e8473cfd))
+* wait in watch for the new run of a check that was run again ([#159](https://github.com/udondan/review-loop/issues/159)) ([1939f2a](https://github.com/udondan/review-loop/commit/1939f2a3ab6e3a9849d9eb7c1e009e3a9622fd92))
+
+
+### Dependencies
+
+* **deps:** update rust crate rmcp to v3.15.0 ([#143](https://github.com/udondan/review-loop/issues/143)) ([1bcee53](https://github.com/udondan/review-loop/commit/1bcee5331ed8aac9939e7981f5e70e37c4544918))
+* **deps:** update rust crate toml_edit to v0.25.22 ([#154](https://github.com/udondan/review-loop/issues/154)) ([394dcf6](https://github.com/udondan/review-loop/commit/394dcf6d0988091e6cc4bb539109904893bd94ac))
+
 ## [0.3.0](https://github.com/udondan/review-loop/compare/v0.2.0...v0.3.0) (2026-12-18)
 
 
