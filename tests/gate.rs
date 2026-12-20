@@ -2,10 +2,12 @@
 
 mod common;
 
+use clap::Parser;
 use common::{Setup, serve_behind, serve_editors, threads_page};
+use review_loop::cli::{self, Cli, Env};
 use serde_json::{Value, json};
 use wiremock::matchers::{
-    body_json, body_string_contains, method, path, query_param, query_param_is_missing,
+    body_json, body_string_contains, header, method, path, query_param, query_param_is_missing,
 };
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -844,6 +846,48 @@ async fn requests_the_bots_it_waits_for() {
         json["requested"],
         json!([{ "bot": "gemini", "result": "would_request", "detail": "comment /gemini review" }])
     );
+}
+
+/// With a token for the requests, only they are made with it: the status
+/// keeps the author that branch protection may insist on.
+#[tokio::test]
+async fn requests_with_a_token_of_its_own() {
+    let posts = |url: String, token: &str| {
+        Mock::given(method("POST"))
+            .and(path(url))
+            .and(header("authorization", format!("Bearer {token}")))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
+    };
+    let run = async |args: &[&str], asks: u64, with: &str| {
+        let server = serve(Pull::default()).await;
+        posts(format!("/repos/octo/repo/statuses/{HEAD}"), "test-token")
+            .expect(1)
+            .mount(&server)
+            .await;
+        posts("/repos/octo/repo/issues/7/comments".into(), with)
+            .expect(asks)
+            .mount(&server)
+            .await;
+        let setup = Setup::new(&server.uri());
+        let env = Env {
+            request_token: Some("user-token".into()),
+            ..setup.env()
+        };
+        let config = setup.dir.path().join("config.toml");
+        let mut all = vec!["rlp", "--config", config.to_str().unwrap()];
+        all.extend_from_slice(&["gate", "octo/repo#7", "--bot", "codex,gemini"]);
+        all.extend_from_slice(args);
+        let mut out = Vec::new();
+        cli::execute(&Cli::try_parse_from(all).unwrap(), &env, &mut out)
+            .await
+            .unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    let text = run(&["--request"], 1, "user-token").await;
+    assert!(text.contains("REQUESTED gemini"), "{text}");
+    // Without --request, the token asks nobody.
+    let text = run(&[], 0, "user-token").await;
+    assert!(!text.contains("REQUESTED"), "{text}");
 }
 
 /// A waived bot or a ready pull request asks nobody.

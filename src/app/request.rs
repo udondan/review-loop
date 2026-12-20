@@ -12,6 +12,7 @@ use super::selection::{Selection, select};
 use super::status::{BotStatus, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, Request, State, strip_bot_suffix};
 use crate::forge::{Comment, Forge};
+use crate::pr_ref::PrRef;
 
 /// What `request` did for a bot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -85,7 +86,7 @@ pub async fn request<F: Forge>(
     let (labeled, warnings) = selection.apply(ctx, dry_run).await;
     Ok(Requests {
         asked: ask(
-            ctx,
+            (ctx, ctx.forge),
             (&snapshot, &status, &selection),
             (&[], limits),
             &BTreeMap::new(),
@@ -101,9 +102,10 @@ pub async fn request<F: Forge>(
 /// Like `request`, with the clean streaks in `streaks` and the limits in
 /// `limits` before those of the configuration, but leaves out a bot in `except` while it has as many
 /// passes as given there, and asks none if the token may not read the checks.
-/// `selection` is the bots chosen, if already read.
+/// `selection` is the bots chosen, if already read. What is read comes from
+/// the forge of `ctx`; the bots are asked through `by`.
 pub async fn request_except<F: Forge>(
-    ctx: &Ctx<'_, F>,
+    (ctx, by): (&Ctx<'_, F>, &F),
     (bots, streaks, limits): (&[String], &PerBot, &PerBot),
     selection: &Selection,
     except: &BTreeMap<String, u32>,
@@ -116,7 +118,7 @@ pub async fn request_except<F: Forge>(
         return Err(err.into());
     }
     ask(
-        ctx,
+        (ctx, by),
         (&snapshot, &status, selection),
         (streaks, limits),
         except,
@@ -125,9 +127,9 @@ pub async fn request_except<F: Forge>(
     .await
 }
 
-/// Asks `bots` for a review, as the pull request stands.
+/// Asks `bots` for a review through `by`, as the pull request stands.
 async fn ask<F: Forge>(
-    ctx: &Ctx<'_, F>,
+    (ctx, by): (&Ctx<'_, F>, &F),
     (snapshot, status, selection): (&Snapshot, &Status, &Selection),
     (streaks, limits): (&PerBot, &PerBot),
     except: &BTreeMap<String, u32>,
@@ -162,7 +164,7 @@ async fn ask<F: Forge>(
             Err(reason) => (Asking::Skipped, reason.to_owned()),
             Ok((ask, _)) if dry_run => (Asking::WouldRequest, ask.describe()),
             Ok((ask, since)) => {
-                if ask.send(ctx, since).await? {
+                if ask.send(by, ctx.pr, since).await? {
                     (Asking::Requested, ask.describe())
                 } else {
                     (Asking::Skipped, "requested".to_owned())
@@ -265,26 +267,25 @@ impl Ask<'_> {
 
     /// Asks the bot; `false` if another run asked it at the same time and
     /// came first.
-    async fn send<F: Forge>(self, ctx: &Ctx<'_, F>, since: Timestamp) -> Result<bool> {
+    async fn send<F: Forge>(self, forge: &F, pr: &PrRef, since: Timestamp) -> Result<bool> {
         match self {
             Self::Comment(comment) => {
-                let id = ctx.forge.post_comment(ctx.pr, comment).await?;
+                let id = forge.post_comment(pr, comment).await?;
                 // Of the runs that ask at the same time, the first comment stays.
-                let first = ctx
-                    .forge
-                    .issue_comments(ctx.pr)
+                let first = forge
+                    .issue_comments(pr)
                     .await?
                     .iter()
                     .filter(|c| asks(c, comment, since))
                     .map(|c| c.id)
                     .min();
                 if first.is_some_and(|first| first < id) {
-                    ctx.forge.delete_comment(ctx.pr, id).await?;
+                    forge.delete_comment(pr, id).await?;
                     return Ok(false);
                 }
             }
-            Self::Reviewer(reviewer) => ctx.forge.request_reviewer(ctx.pr, reviewer).await?,
-            Self::Label(label) => ctx.forge.add_label(ctx.pr, label).await?,
+            Self::Reviewer(reviewer) => forge.request_reviewer(pr, reviewer).await?,
+            Self::Label(label) => forge.add_label(pr, label).await?,
         }
         Ok(true)
     }

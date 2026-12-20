@@ -6,7 +6,8 @@ use anyhow::Result;
 use clap::Args;
 
 use super::{
-    Cli, Env, ctx, github, limit, one_line, print_asked, print_readiness, streak, user_file,
+    Cli, Env, ctx, github, github_as, limit, one_line, print_asked, print_readiness, streak,
+    user_file,
 };
 use crate::app;
 use crate::config::{Config, REPO_FILE};
@@ -44,7 +45,8 @@ pub struct GateArgs {
     #[arg(long)]
     pub dry_run: bool,
     /// Ask the required bots that are not done with the head for a review,
-    /// as `request` does.
+    /// as `request` does. With a token in `RLP_REQUEST_TOKEN`, they are asked
+    /// with that one, for bots that ignore requests of other bots.
     #[arg(long)]
     pub request: bool,
 }
@@ -77,7 +79,14 @@ pub(super) async fn gate(
         request: args.request,
         base: Some(&base),
     };
-    let gate = app::gate::gate(&ctx(&forge, store, &config, &args.pr), &options).await?;
+    // Only the requests use this token; the status keeps its author, which
+    // branch protection may insist on.
+    let by = match &env.request_token {
+        Some(token) if args.request => Some(github_as(token.clone(), env, user_config, store)?),
+        _ => None,
+    };
+    let by = by.as_ref().unwrap_or(&forge);
+    let gate = app::gate::gate(&ctx(&forge, store, &config, &args.pr), by, &options).await?;
     if cli.json {
         writeln!(out, "{}", serde_json::to_string(&gate)?)?;
         return Ok(());

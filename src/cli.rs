@@ -349,6 +349,8 @@ pub struct Env {
     pub user_config: Option<PathBuf>,
     /// The GitHub token from the environment.
     pub token: Option<String>,
+    /// The token `gate --request` asks the bots with, if it is another one.
+    pub request_token: Option<String>,
     /// The directory rlp writes the plugins for the agents to.
     pub data_dir: Option<PathBuf>,
     /// The `PATH` to find the CLIs of the agents in.
@@ -371,6 +373,7 @@ impl std::fmt::Debug for Env {
             .field("cwd", &self.cwd)
             .field("user_config", &self.user_config)
             .field("token", &self.token.as_ref().map(|_| "***"))
+            .field("request_token", &self.request_token.as_ref().map(|_| "***"))
             .field("data_dir", &self.data_dir)
             .field("path", &self.path)
             .field("agent_timeout", &self.agent_timeout)
@@ -392,11 +395,15 @@ impl Env {
             agent_timeout: AGENT_TIMEOUT,
             retry_pauses: &RETRY_PAUSES,
             heal: !cfg!(debug_assertions),
-            token: ["GH_TOKEN", "GITHUB_TOKEN"]
-                .into_iter()
-                .find_map(|name| std::env::var(name).ok().filter(|t| !t.is_empty())),
+            token: ["GH_TOKEN", "GITHUB_TOKEN"].into_iter().find_map(variable),
+            request_token: variable("RLP_REQUEST_TOKEN"),
         })
     }
+}
+
+/// The environment variable `name`, unless it is empty.
+fn variable(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|t| !t.is_empty())
 }
 
 /// The skill for coding agents, with its front matter.
@@ -729,8 +736,13 @@ pub(crate) fn ctx<'a>(
 
 /// GitHub, keeping what is read in `store`.
 pub(crate) async fn github(env: &Env, config: &Config, store: &Store) -> Result<Hub> {
-    let github = &config.forge.github;
-    let forge = GitHub::new(&github.api_url, token(env, &github.token_command).await?)?
+    let token = token(env, &config.forge.github.token_command).await?;
+    github_as(token, env, config, store)
+}
+
+/// GitHub with `token`, keeping what is read in `store`.
+pub(crate) fn github_as(token: String, env: &Env, config: &Config, store: &Store) -> Result<Hub> {
+    let forge = GitHub::new(&config.forge.github.api_url, token)?
         .keeping(store.clone())
         .retrying(env.retry_pauses);
     Ok(Kept::new(forge, store.clone()))
@@ -1111,6 +1123,7 @@ mod tests {
             cwd: dir.path().to_path_buf(),
             user_config: Some(dir.path().join("config.toml")),
             token: None,
+            request_token: None,
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,
@@ -1130,6 +1143,7 @@ mod tests {
             cwd: PathBuf::from("."),
             user_config: None,
             token: token.map(str::to_owned),
+            request_token: None,
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,

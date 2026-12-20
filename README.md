@@ -387,7 +387,9 @@ asked once.
 The token needs the permission to write commit statuses, besides reading the
 pull request, its comments, reviews, labels and checks, and the contents of
 the repository for the configuration of the base branch. With `--request` it
-also writes comments, labels and review requests.
+also writes comments, labels and review requests. If `RLP_REQUEST_TOKEN` is
+set, `rlp gate` asks the bots with that token instead, for example with one of
+a user, because some bots ignore requests from other bots.
 [The GitHub Action](https://github.com/udondan/review-loop#merge-gate-as-a-github-action) runs it for you.
 
 `rlp` reads the GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, otherwise
@@ -599,7 +601,11 @@ Inputs of the action, all optional:
   a review, like `rlp gate --request`. Grant `issues: write` and
   `pull-requests: write` then. Some bots ignore requests from other bots,
   such as `github-actions[bot]`; for those, pass the token of a user in
-  `token`.
+  `request-token`.
+- `request-token`: the token to ask the bots with. It needs to write issues
+  and pull requests, and `token` then doesn't. The status is still set with
+  `token`, so a ruleset that accepts the check only from GitHub Actions
+  keeps counting it.
 - `pull-request`: the number of the pull request. By default the pull
   requests of the event; for a check run or workflow run of a fork, the
   open pull requests with its head.

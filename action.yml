@@ -60,8 +60,14 @@ inputs:
       Ask the required bots that are not done with the head for a review, as
       rlp request does, after the status is set. The token then also needs to
       write issues and pull requests. Some bots ignore requests by bots; give
-      them a token of a user.
+      them a token of a user in request-token.
     default: "false"
+  request-token:
+    description: >-
+      The token to ask the bots with, such as one of a user. It needs to write
+      issues and pull requests; the status is still set with token, which then
+      doesn't need that. Only used with request. Default: token.
+    default: ""
 
 runs:
   using: composite
@@ -97,5 +103,6 @@ runs:
         TARGET_URL: ${{ inputs.target-url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
         DRY_RUN: ${{ inputs.dry-run }}
         REQUEST: ${{ inputs.request }}
+        RLP_REQUEST_TOKEN: ${{ inputs.request-token }}
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/.github/action/gate.sh"
