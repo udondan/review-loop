@@ -238,6 +238,69 @@ async fn reports_a_rerun_with_its_new_run() {
     }
 }
 
+/// A job that needs the one run again has no run until that one is done: it
+/// is not said to pass meanwhile, and the pull request is not ready. If no
+/// new run comes, the watch does not wait for ever.
+#[tokio::test]
+async fn waits_for_the_new_run_of_a_check() {
+    let failed = json!({ "name": "required", "status": "completed", "conclusion": "failure",
+                         "html_url": "https://github.com/octo/repo/runs/1" });
+    for (comes, polls) in [(true, 4), (false, 7)] {
+        let server = MockServer::start().await;
+        let build = run("build", "completed", Some("success"));
+        let mut answers = vec![
+            (1, json!([build, failed])),
+            (1, json!([run("build", "in_progress", None)])),
+        ];
+        answers.push(if comes {
+            (1, json!([build]))
+        } else {
+            (u64::MAX, json!([build]))
+        });
+        if comes {
+            let required = run("required", "completed", Some("success"));
+            answers.push((u64::MAX, json!([build, required])));
+        }
+        for (priority, (times, runs)) in (1_u8..).zip(answers) {
+            Mock::given(method("GET"))
+                .and(path(format!("/repos/octo/repo/commits/{HEAD}/check-runs")))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(json!({ "check_runs": runs })),
+                )
+                .up_to_n_times(times)
+                .with_priority(priority)
+                .mount(&server)
+                .await;
+        }
+        serve(&server, Pull::default()).await;
+        let setup = Setup::new(&server.uri());
+        setup.configure("watch.interval_secs = 0\n");
+        let text = setup.run(&["watch", "octo/repo#7"]).await.unwrap();
+        let passed = if comes {
+            "CHECK success required https://github.com/octo/repo/runs/required\n"
+        } else {
+            ""
+        };
+        assert_eq!(
+            text,
+            format!(
+                "HEAD {HEAD}\n{BOTS_DONE}\
+                 CHECK failure required https://github.com/octo/repo/runs/1\n\
+                 CHECK pending build https://github.com/octo/repo/runs/build\n\
+                 CHECK success build https://github.com/octo/repo/runs/build\n\
+                 {passed}\
+                 READY\n"
+            )
+        );
+        let requests = server.received_requests().await.unwrap();
+        let polled = requests
+            .iter()
+            .filter(|r| r.url.path().ends_with("/check-runs"))
+            .count();
+        assert_eq!(polled, polls);
+    }
+}
+
 /// A conflict is reported once, however often the watch polls.
 #[tokio::test]
 async fn reports_a_conflict_once() {
