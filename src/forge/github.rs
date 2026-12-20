@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
+use reqwest::header::{ETAG, IF_NONE_MATCH};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -13,10 +14,14 @@ use serde_json::{Value, json};
 
 use super::{
     Check, CheckState, Comment, CommitStatus, Forbidden, Forge, MergeMessage, MergeMethod, Merged,
-    OpenPull, Pull, Thread,
+    OpenPull, Pull, RateLimited, Thread,
 };
 use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
+use crate::store::{Answer, Store};
+use answer::{accepted, header, limited_until, names_limit, parsed, reach};
+
+mod answer;
 
 /// The REST API of github.com. The account IDs in the built-in adapters are
 /// those of github.com.
@@ -24,6 +29,9 @@ const GITHUB_COM: &str = "https://api.github.com";
 
 /// The largest file `file_at` reads.
 const MAX_FILE_SIZE: usize = 1 << 20;
+
+/// The media type of the answers.
+const JSON: &str = "application/vnd.github+json";
 
 /// The most items GitHub returns per page.
 const PAGE_SIZE: usize = 100;
@@ -111,6 +119,8 @@ pub struct GitHub {
     token: String,
     /// What `changes` found, by repository, base branch and commit.
     changes: Arc<Mutex<HashMap<String, Option<String>>>>,
+    /// Where answers are kept, to ask only whether they changed.
+    answers: Option<Store>,
 }
 
 impl GitHub {
@@ -151,7 +161,17 @@ impl GitHub {
             api_url: api_url.trim_end_matches('/').to_owned(),
             token,
             changes: Arc::default(),
+            answers: None,
         })
+    }
+
+    /// Keeps the answers of the REST API in `store`. What was read before is
+    /// then asked for with its `ETag`: an answer that did not change does
+    /// not count against the rate limit.
+    #[must_use]
+    pub fn keeping(mut self, store: Store) -> Self {
+        self.answers = Some(store);
+        self
     }
 
     /// The GraphQL endpoint: `/graphql` next to the REST API on github.com,
@@ -164,7 +184,7 @@ impl GitHub {
     }
 
     fn request(&self, method: Method, url: &str) -> RequestBuilder {
-        self.request_as(method, url, "application/vnd.github+json")
+        self.request_as(method, url, JSON)
     }
 
     /// A request for the media type `accept`.
@@ -190,30 +210,77 @@ impl GitHub {
         accepted(response, what).await.map(Some)
     }
 
-    /// The answer to a GET of `path`, or `None` where there is no such thing.
-    async fn get_optional<T: DeserializeOwned>(&self, path: &str, what: &str) -> Result<Option<T>> {
-        let request = self.request(Method::GET, &format!("{}/{path}", self.api_url));
-        match self.send_optional(request, what).await? {
-            Some(response) => response
-                .json()
-                .await
-                .map(Some)
-                .with_context(|| format!("unexpected answer from GitHub to {what}")),
-            None => Ok(None),
+    /// The body of the answer to a GET of `url`, as the media type `accept`;
+    /// `None` where GitHub answers with one of `missing`.
+    async fn get(
+        &self,
+        url: &str,
+        accept: &str,
+        missing: &[StatusCode],
+        what: &str,
+    ) -> Result<Option<String>> {
+        let kept = self.answers.as_ref().and_then(|s| s.answer(url, accept));
+        let mut request = self.request_as(Method::GET, url, accept);
+        if let Some(kept) = &kept {
+            request = request.header(IF_NONE_MATCH, &kept.etag);
         }
+        let response = reach(request, what).await?;
+        if let Some(kept) = kept
+            && response.status() == StatusCode::NOT_MODIFIED
+        {
+            return Ok(Some(kept.body));
+        }
+        if missing.contains(&response.status()) {
+            return Ok(None);
+        }
+        let response = accepted(response, what).await?;
+        let etag = header(response.headers(), ETAG.as_str()).map(ToOwned::to_owned);
+        // A read error is rare; the message is built in any case.
+        let body = response
+            .text()
+            .await
+            .context(format!("unexpected answer from GitHub to {what}"))?;
+        if let (Some(store), Some(etag)) = (&self.answers, etag) {
+            let answer = Answer {
+                url: url.to_owned(),
+                accept: accept.to_owned(),
+                etag,
+                body,
+            };
+            // Not kept, it is read in full the next time.
+            let _ = store.keep_answer(&answer);
+            return Ok(Some(answer.body));
+        }
+        Ok(Some(body))
     }
 
+    /// The answer to a GET of `path`, or `None` where there is no such thing.
+    async fn get_optional<T: DeserializeOwned>(&self, path: &str, what: &str) -> Result<Option<T>> {
+        let url = format!("{}/{path}", self.api_url);
+        self.get(&url, JSON, &[StatusCode::NOT_FOUND], what)
+            .await?
+            .map(|body| parsed(&body, what))
+            .transpose()
+    }
+
+    /// The answer to a GET of `path`.
+    async fn read<T: DeserializeOwned>(&self, path: &str, what: &str) -> Result<T> {
+        let url = format!("{}/{path}", self.api_url);
+        let body = self.get(&url, JSON, &[], what).await?;
+        parsed(&body.unwrap_or_default(), what)
+    }
+
+    /// Writes `body` to `path` with `method`; returns the answer.
     async fn rest<T: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,
-        body: Option<Value>,
+        body: Value,
         what: &str,
     ) -> Result<T> {
-        let mut request = self.request(method, &format!("{}/{path}", self.api_url));
-        if let Some(body) = body {
-            request = request.json(&body);
-        }
+        let request = self
+            .request(method, &format!("{}/{path}", self.api_url))
+            .json(&body);
         self.send(request, what)
             .await?
             .json()
@@ -237,7 +304,7 @@ impl GitHub {
         for page in 1.. {
             let join = if path.contains('?') { '&' } else { '?' };
             let url = format!("{path}{join}per_page={PAGE_SIZE}&page={page}");
-            let batch = items_of(self.rest(Method::GET, &url, None, what).await?);
+            let batch = items_of(self.read(&url, what).await?);
             let last = batch.len() < PAGE_SIZE;
             items.extend(batch);
             if last {
@@ -256,14 +323,19 @@ impl GitHub {
         let request = self
             .request(Method::POST, &self.graphql_url())
             .json(&json!({ "query": query, "variables": variables }));
-        let answer: GraphQlAnswer<T> = self
-            .send(request, what)
-            .await?
+        let response = self.send(request, what).await?;
+        let until = limited_until(response.headers());
+        let answer: GraphQlAnswer<T> = response
             .json()
             .await
             .with_context(|| format!("unexpected answer from GitHub to {what}"))?;
         if let Some(error) = answer.errors.first() {
-            bail!("GitHub refused to {what}: {}", error.message);
+            let refusal = format!("GitHub refused to {what}: {}", error.message);
+            // A rate limit comes with the status 200 here.
+            if error.kind.as_deref() == Some("RATE_LIMITED") || names_limit(&error.message) {
+                return Err(RateLimited::new(refusal, until).into());
+            }
+            bail!(refusal);
         }
         answer
             .data
@@ -271,7 +343,6 @@ impl GitHub {
     }
 }
 
-/// Sends `request`.
 /// `name`, such as a branch, as one segment of a URL path: `/`, `#`, `?`
 /// and the like would change which resource it names.
 fn segment(name: &str) -> String {
@@ -289,34 +360,6 @@ fn readable<T>(result: Result<T>) -> Result<Option<T>> {
         Err(err) if err.is::<Forbidden>() => Ok(None),
         Err(err) => Err(err),
     }
-}
-
-async fn reach(request: RequestBuilder, what: &str) -> Result<Response> {
-    request
-        .send()
-        .await
-        .with_context(|| format!("can't reach GitHub to {what}"))
-}
-
-/// `response` if GitHub did what was asked; otherwise why not.
-async fn accepted(response: Response, what: &str) -> Result<Response> {
-    let status = response.status();
-    if status.is_success() {
-        return Ok(response);
-    }
-    // A rate limit may be a 403 too, but says nothing about the token.
-    let headers = response.headers();
-    let limited = headers.contains_key("retry-after")
-        || headers
-            .get("x-ratelimit-remaining")
-            .is_some_and(|n| n == "0");
-    let body: Value = response.json().await.unwrap_or_default();
-    let message = body["message"].as_str().unwrap_or("no message");
-    let refusal = format!("GitHub refused to {what}: {status}: {message}");
-    if status == StatusCode::FORBIDDEN && !limited {
-        return Err(Forbidden(refusal).into());
-    }
-    bail!(refusal)
 }
 
 impl GitHub {
@@ -363,6 +406,8 @@ struct GraphQlAnswer<T> {
 #[derive(Deserialize)]
 struct GraphQlError {
     message: String,
+    #[serde(rename = "type")]
+    kind: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -939,17 +984,13 @@ impl From<ThreadNode> for Thread {
 
 impl Forge for GitHub {
     async fn current_user(&self) -> Result<String> {
-        let user: Login = self
-            .rest(Method::GET, "user", None, "read the current user")
-            .await?;
+        let user: Login = self.read("user", "read the current user").await?;
         Ok(user.login)
     }
 
     async fn pull(&self, pr: &PrRef) -> Result<Pull> {
         let path = format!("repos/{}/{}/pulls/{}", pr.owner(), pr.repo(), pr.number());
-        let pull: PullRequest = self
-            .rest(Method::GET, &path, None, &format!("read {pr}"))
-            .await?;
+        let pull: PullRequest = self.read(&path, &format!("read {pr}")).await?;
         let fork = match (&pull.head.repo, &pull.base.repo) {
             (Some(head), Some(base)) => !head.full_name.eq_ignore_ascii_case(&base.full_name),
             _ => true,
@@ -977,12 +1018,7 @@ impl Forge for GitHub {
     async fn commit_time(&self, pr: &PrRef, sha: &str) -> Result<Timestamp> {
         let path = format!("repos/{}/{}/commits/{sha}", pr.owner(), pr.repo());
         let info: CommitInfo = self
-            .rest(
-                Method::GET,
-                &path,
-                None,
-                &format!("read commit {sha} of {pr}"),
-            )
+            .read(&path, &format!("read commit {sha} of {pr}"))
             .await?;
         Ok(info.commit.committer.date)
     }
@@ -1031,20 +1067,11 @@ impl Forge for GitHub {
             segment(base)
         );
         let what = format!("compare {sha} with {base}");
-        let response = reach(self.request(Method::GET, &url), &what).await?;
         // The commit is gone, or has no history in common with the base.
-        let changes = if matches!(
-            response.status(),
-            StatusCode::NOT_FOUND | StatusCode::UNPROCESSABLE_ENTITY
-        ) {
-            None
-        } else {
-            let comparison: Comparison = accepted(response, &what)
-                .await?
-                .json()
-                .await
-                .with_context(|| format!("unexpected answer from GitHub to {what}"))?;
-            changes_of(comparison)
+        let missing = [StatusCode::NOT_FOUND, StatusCode::UNPROCESSABLE_ENTITY];
+        let changes = match self.get(&url, JSON, &missing, &what).await? {
+            Some(body) => changes_of(parsed(&body, &what)?),
+            None => None,
         };
         self.changes
             .lock()
@@ -1243,7 +1270,7 @@ impl Forge for GitHub {
         );
         let what = format!("reply to comment {first_comment}");
         let _: Value = self
-            .rest(Method::POST, &path, Some(json!({ "body": body })), &what)
+            .rest(Method::POST, &path, json!({ "body": body }), &what)
             .await?;
         Ok(())
     }
@@ -1269,7 +1296,7 @@ impl Forge for GitHub {
         );
         let what = format!("comment on {pr}");
         let posted: Posted = self
-            .rest(Method::POST, &path, Some(json!({ "body": body })), &what)
+            .rest(Method::POST, &path, json!({ "body": body }), &what)
             .await?;
         Ok(posted.id)
     }
@@ -1295,7 +1322,7 @@ impl Forge for GitHub {
         );
         let what = format!("request a review of {pr} from {login}");
         let body = json!({ "reviewers": [login] });
-        let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
+        let _: Value = self.rest(Method::POST, &path, body, &what).await?;
         Ok(())
     }
 
@@ -1308,7 +1335,7 @@ impl Forge for GitHub {
         );
         let what = format!("add the label {label} to {pr}");
         let body = json!({ "labels": [label] });
-        let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
+        let _: Value = self.rest(Method::POST, &path, body, &what).await?;
         Ok(())
     }
 
@@ -1337,15 +1364,11 @@ impl Forge for GitHub {
         .with_context(|| format!("invalid API URL {}", self.api_url))?;
         url.query_pairs_mut().append_pair("ref", git_ref);
         let what = format!("read {path} of {git_ref}");
-        let request = self.request_as(Method::GET, url.as_str(), "application/vnd.github.raw+json");
-        let Some(response) = self.send_optional(request, &what).await? else {
+        let accept = "application/vnd.github.raw+json";
+        let missing = [StatusCode::NOT_FOUND];
+        let Some(text) = self.get(url.as_str(), accept, &missing, &what).await? else {
             return Ok(None);
         };
-        // A read error is rare; the message is built in any case.
-        let text = response
-            .text()
-            .await
-            .context(format!("unexpected answer from GitHub to {what}"))?;
         if text.len() > MAX_FILE_SIZE {
             bail!("{path} of {git_ref} is larger than 1 MiB");
         }
@@ -1441,14 +1464,14 @@ impl Forge for GitHub {
             "description": status.description,
             "target_url": status.target_url,
         });
-        let _: Value = self.rest(Method::POST, &path, Some(body), &what).await?;
+        let _: Value = self.rest(Method::POST, &path, body, &what).await?;
         Ok(())
     }
 
     async fn merge_methods(&self, pr: &PrRef) -> Result<Vec<MergeMethod>> {
         let path = format!("repos/{}/{}", pr.owner(), pr.repo());
         let what = format!("read the merge methods of {}/{}", pr.owner(), pr.repo());
-        let repo: Repository = self.rest(Method::GET, &path, None, &what).await?;
+        let repo: Repository = self.read(&path, &what).await?;
         Ok(MergeMethod::ALL
             .into_iter()
             .filter(|m| match m {
