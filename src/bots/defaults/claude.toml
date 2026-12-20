@@ -70,6 +70,8 @@ commit = '(?:\A|\n)Review result: [^\n]* in (?P<commit>[0-9a-f]{7,40})\s*\z'
 in = "issue_comments"
 when = { body_regex = '(?:\A|\n)Review result: [1-9]\d* issues? found in [0-9a-f]{7,40}\s*\z' }
 state = "findings"
+# An inline comment can fail; then only the summary describes the issue.
+needs_finding = true
 commit = '(?:\A|\n)Review result: [^\n]* in (?P<commit>[0-9a-f]{7,40})\s*\z'
 
 # The action does not review a pull request that changes its workflow, and

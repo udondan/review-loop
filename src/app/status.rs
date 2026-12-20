@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use serde::{Serialize, Serializer};
 
 use super::Ctx;
+use super::finding::{is_answered, stands_alone};
 use crate::bots::{BotSpec, Bots, ReportedIn, State, Verdict};
 use crate::forge::{Check, Comment, Forbidden, Forge, Pull, Thread};
 
@@ -78,10 +79,11 @@ impl Serialize for Progress {
     }
 }
 
-/// A review thread that is not resolved.
+/// A review thread that is not resolved, or a comment with a result that is
+/// a finding itself and has no answer.
 #[derive(Debug, Serialize)]
 pub struct OpenThread {
-    /// The ID of its first comment.
+    /// The ID of its first comment, or of the comment.
     pub id: u64,
     /// The bot that opened it, if a bot did.
     pub bot: Option<String>,
@@ -473,6 +475,23 @@ pub async fn status<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Status> {
     Ok(summarize(&ctx.config.bots, &Snapshot::read(ctx).await?))
 }
 
+/// The latest result `comment` of a bot, if it is a finding itself that
+/// nobody answered.
+fn unanswered(bots: Bots<'_>, comment: &Comment, snapshot: &Snapshot) -> Option<OpenThread> {
+    let comments = &snapshot.comments;
+    let open = comments.iter().any(|c| std::ptr::eq(c, comment))
+        && stands_alone(bots, comment, &snapshot.threads)
+        && !is_answered(bots, comment, comments);
+    open.then(|| OpenThread {
+        id: comment.id,
+        bot: bots.author(comment).map(|(name, _)| name.to_owned()),
+        author: comment.author.clone(),
+        path: None,
+        line: None,
+        url: comment.url.clone(),
+    })
+}
+
 /// Where the review stands in `snapshot`, with the bots of `specs`.
 pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Status {
     let mut seen = Seen {
@@ -521,11 +540,16 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
     for check in snapshot.checks.iter().flatten() {
         seen.work_check(check);
     }
+    let known = seen.bots;
     let bots = seen
         .tracks
         .into_iter()
         .map(|(name, mut track)| {
             track.settle();
+            let open = track
+                .latest
+                .and_then(|l| unanswered(known, l.comment, snapshot));
+            open_threads.extend(open);
             BotStatus {
                 bot: name.to_owned(),
                 state: match track.latest {

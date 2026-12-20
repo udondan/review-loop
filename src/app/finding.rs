@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use anyhow::anyhow;
 
-use crate::bots::{Bots, Part, Place};
+use crate::bots::{Bots, Part, Place, ReportedIn};
 use crate::forge::{Comment, Thread};
 use crate::pr_ref::PrRef;
 use crate::store::Source;
@@ -123,6 +123,43 @@ pub(super) fn parts(bots: Bots<'_>, comment: &Comment, place: Place) -> Vec<Find
             part,
         })
         .collect()
+}
+
+/// Whether `comment` on the conversation is a finding although it reports a
+/// result: one that says its bot found something, while the bot opened none
+/// of `threads` on the reviewed commit.
+pub(super) fn stands_alone(bots: Bots<'_>, comment: &Comment, threads: &[Thread]) -> bool {
+    let Some((name, spec)) = bots.author(comment) else {
+        return false;
+    };
+    let Some(verdict) = spec
+        .verdict(ReportedIn::IssueComments, &comment.body)
+        .filter(|v| v.needs_finding)
+    else {
+        return false;
+    };
+    !threads.iter().filter_map(|t| t.comments.first()).any(|c| {
+        bots.author(c).is_some_and(|(by, _)| by == name)
+            && match (&c.commit, &verdict.commit) {
+                (Some(on), Some(reviewed)) => on.starts_with(reviewed.as_str()),
+                // Can't tell: better to miss one than to ask for nothing.
+                _ => true,
+            }
+    })
+}
+
+/// Whether someone other than a bot answered `comment` on the conversation:
+/// with a later comment that links to it, as `rlp` does.
+pub(super) fn is_answered(bots: Bots<'_>, comment: &Comment, comments: &[Comment]) -> bool {
+    let links = |body: &str| {
+        body.match_indices(&comment.url).any(|(at, url)| {
+            // Not the start of a longer ID.
+            !body[at + url.len()..].starts_with(|c: char| c.is_ascii_digit())
+        })
+    };
+    comments
+        .iter()
+        .any(|c| c.created_at >= comment.created_at && bots.author(c).is_none() && links(&c.body))
 }
 
 /// The `n`th finding of the review or comment `id`.

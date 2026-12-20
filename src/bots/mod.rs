@@ -237,6 +237,7 @@ impl BotSpec {
                 state: State::Declined,
                 commit: None,
                 fallback: false,
+                needs_finding: false,
             });
         }
         self.verdict(ReportedIn::Checks, body)

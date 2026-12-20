@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::answer::{Answer, entry, post_reply, resolve};
-use super::finding::{Finding, lookup, missing, parts};
+use super::finding::{Finding, lookup, missing, parts, stands_alone};
 use super::matching::{Matches, Source, matches};
 use super::{Ctx, FindingId, not_in};
 use crate::bots::{Bots, CommentKind, Place};
@@ -188,13 +188,22 @@ pub(super) async fn to_check<F: Forge>(
         return Ok(findings);
     }
     let bot = |c: &Comment| bots.author(c);
+    // A result without the findings it names is one itself.
+    let alone: BTreeSet<u64> = comments
+        .iter()
+        .filter(|c| stands_alone(bots, c, &threads))
+        .map(|c| c.id)
+        .collect();
     let mut findings: Vec<Finding> = threads
         .into_iter()
         .filter(|t| !t.resolved && t.comments.first().is_some_and(|c| bot(c).is_some()))
         .map(Finding::Thread)
         .collect();
     for comment in comments.iter().filter(|c| {
-        bot(c).is_some_and(|(_, spec)| spec.classify_issue_comment(&c.body) == CommentKind::Finding)
+        alone.contains(&c.id)
+            || bot(c).is_some_and(|(_, spec)| {
+                spec.classify_issue_comment(&c.body) == CommentKind::Finding
+            })
     }) {
         let split = parts(bots, comment, Place::IssueComments);
         if split.is_empty() {

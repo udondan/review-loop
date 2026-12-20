@@ -122,8 +122,8 @@ the reason with `--reason`.
   base branch that wants it up to date.
 - `rlp report owner/repo#123` lists every finding and how it was handled.
   Its `OPEN` lines are findings of bots that nobody answered yet, such as a
-  finding in a comment on the conversation, which doesn't keep the pull
-  request from being ready: handle them before the merge. Show the report to
+  finding in a comment on the conversation, which mostly doesn't keep the
+  pull request from being ready: handle them before the merge. Show the report to
   the user with the pull request link.
 
 ## Rules

@@ -354,6 +354,7 @@ fn claude_reads_the_result_line_of_the_github_action() {
     let verdict = claude.verdict(IssueComments, quoted).unwrap();
     assert_eq!(verdict.state.as_str(), "findings");
     assert_eq!(verdict.commit.as_deref(), Some("4567def"));
+    assert!(verdict.needs_finding);
     assert!(claude.is_working(IssueComments, "Claude Code is working…"));
     assert!(!claude.takes_part("Thanks for the pull request!"));
 }
