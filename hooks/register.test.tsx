@@ -451,15 +451,14 @@ test('an error shows the line that says what went wrong', async () => {
   expect(failure('', 'x')).toBe('x')
 })
 
-test('the pull request is the one the last call of rlp names', async ($, on) => {
+test('a call of rlp adds the pull request it names', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // With several pull requests, the button of the one shown stands out.
-  const shows = async (pr: string) =>
-    expect((await ui.find({ type: 'Button', key: `pr:${pr}` }))?.props).toMatchObject({ dimColor: false })
+  // With several pull requests, the pane has a button for each.
+  const names = async (pr: string) => expect(await ui.find({ type: 'Button', key: `pr:${pr}` })).toBeDefined()
 
   await $.tool.call({
     tool: 'Bash',
@@ -470,21 +469,55 @@ test('the pull request is the one the last call of rlp names', async ($, on) => 
     tool: 'Bash',
     command: 'rlp status a/b#1 && ~/.cargo/bin/rlp ready https://github.com/c/d/pull/2; echo a/b#3',
   })
-  await shows('c/d#2')
-  // A command without rlp, or a call that names none, keeps it.
+  await names('c/d#2')
+  // A command without rlp, or a call that names none, adds none.
   await $.tool.call({ tool: 'Bash', command: 'echo owner/repo#5' })
   await $.tool.call({ tool: 'Bash', command: "rlp bots --reason 'see x/y#6'" })
-  await shows('c/d#2')
+  for (const pr of ['a/b#1', 'a/b#3', 'owner/repo#5', 'x/y#6']) {
+    expect(await ui.find({ type: 'Button', key: `pr:${pr}` })).toBeUndefined()
+  }
   await $.tool.call({ tool: 'mcp__rlp__rlp_ready', pr: 'github:e/f#3' } as never)
-  await shows('e/f#3')
+  await names('e/f#3')
   await $.tool.call({ tool: 'Bash', command: `rlp status "g/h#4" --reason 'i/j#5'` })
-  await shows('g/h#4')
+  await names('g/h#4')
   // An rlp call quoted in a reason is no call of its own.
   await $.tool.call({
     tool: 'Bash',
     command: 'rlp reject k/l#7 1 --reason "use rlp status m/n#8; then retry"',
   })
-  await shows('k/l#7')
+  await names('k/l#7')
+  await ui.unmount()
+})
+
+test('the open pane stays on its pull request while others join', async ($, on) => {
+  const closed = new Set<string>()
+  engine(on, [], 0, { closed })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const call = async (pr: string) => {
+    await $.tool.call({ tool: 'Bash', command: `rlp watch ${pr}` })
+    await settle()
+  }
+  await call('owner/repo#5')
+  await call('owner/repo#6')
+  // Nothing was chosen yet: the pane opens on the one named last.
+  await open($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const shows = async (n: number) =>
+    expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(new RegExp(`#${n} ↗$`))
+  await shows(6)
+  // It stays there, whether the user chose it or not.
+  await call('owner/repo#7')
+  await shows(6)
+  await ui.press({ key: 'pr:owner/repo#5' })
+  await call('owner/repo#8')
+  await call('owner/repo#6')
+  await shows(5)
+  // Only once it is merged or closed, another takes its place, and stays.
+  closed.add('owner/repo#5')
+  await call('owner/repo#5')
+  await shows(8)
+  await call('owner/repo#9')
+  await shows(8)
   await ui.unmount()
 })
 
