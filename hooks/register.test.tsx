@@ -652,7 +652,7 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   expect((await band.find({ type: 'Text', text: /codex/ }))?.text).toBe('codex 👀 1')
   expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe('checks 🟡 1')
   expect((await band.find({ type: 'Text', text: /💬/ }))?.text).toBe('💬 1')
-  expect((await band.find({ type: 'Button', key: 'open:owner/repo#42' }))?.props).toMatchObject({ label: '↗' })
+  expect((await band.find({ type: 'Button', key: 'open:owner/repo#42' }))?.props).toMatchObject({ label: '➜]' })
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual(['rlp'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -712,6 +712,14 @@ test('the pane lists the pull requests with their titles', async ($, on) => {
   const tiny = await mount(8)
   expect(await label(tiny, 42)).toMatchObject({ label: '#42' })
   await tiny.unmount()
+  // The band shows the title after the number, dim, and gives it way first.
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ key: 'name:owner/repo#42' }))?.text).toMatch(new RegExp(`#42 ${title}$`))
+  expect((await band.findAll({ type: 'Text', text: title })).some(one => one.props.dimColor === true)).toBe(true)
+  expect((await band.find({ type: 'Text', text: `#42 ${title}` }))?.props).toMatchObject({ wrap: 'truncate-end' })
+  // An older rlp tells no title.
+  expect((await band.find({ key: 'name:owner/repo#8' }))?.text).toMatch(/#8$/)
+  await band.unmount()
 })
 
 test('a text is cut to the columns there are', () => {
