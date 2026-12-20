@@ -40,6 +40,14 @@ item = '(?s)`(?P<path>[^`:\n]+):(?P<line>\d+)(?:-\d+)?`\n[^\n]*\n(?P<text>.*?)<!
 in = "reviews"
 item = '(?s)<li><div><strong>(?P<title>[^\n]+?)</strong></div>\s*<div><code>(?P<path>[^<]+)</code>, lines? <code>(?P<line>\d+)[^\n]*</div>\s*(?P<text>.*?)<!-- (?:ai-agent-prompt:start|cr-comment)'
 
+# Findings about the architecture, which name no file. The same marks around
+# the context of an inline comment, in the next section, are no findings of
+# their own: the review thread holds that finding.
+[[split]]
+in = "reviews"
+section = '(?s)\n#### Architecture Findings\n(?P<body>.*?)(?:\n#### |\n---\n|\z)'
+item = '(?s)<!-- actionable-architecture-row:start -->\s*(?:<!-- severity:[^\n]*\n\s*)?(?:<div>)?(?P<text>.*?)(?:</div>\s*)?<!-- actionable-architecture-row:end -->'
+
 # What a review came to. The review itself lists findings; the summary
 # comment, which is edited for every review, says if there are none.
 [[outcome]]
