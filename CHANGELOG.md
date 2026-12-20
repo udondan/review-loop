@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/udondan/review-loop/compare/v0.3.1...v0.3.2) (2026-12-20)
+
+
+### Features
+
+* ask the bots with a token of its own in the gate ([#173](https://github.com/udondan/review-loop/issues/173)) ([dde2f29](https://github.com/udondan/review-loop/commit/dde2f2961247fe1373def816c058dd53c37a825c))
+
 ## [0.3.1](https://github.com/udondan/review-loop/compare/v0.3.0...v0.3.1) (2026-12-20)
 
 
