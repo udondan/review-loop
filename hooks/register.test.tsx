@@ -833,6 +833,9 @@ test('a merged pull request stays until it is removed', async ($, on) => {
   // The open pane stays on it, on its findings, and lists it last.
   expect(await at.heading()).toMatch(/#6 ↗$/)
   expect(await at.label(6)).toBe('#6 merged')
+  // Its button to remove it stands in its own line, not in that of the open one.
+  expect((await at.ui.find({ key: 'line:owner/repo#6' }))?.text).toMatch(/✕/)
+  expect((await at.ui.find({ key: 'line:owner/repo#5' }))?.text).not.toMatch(/✕/)
   expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeDefined()
   // Its bots have no switches.
   await at.ui.press({ key: 'tab:bots' })

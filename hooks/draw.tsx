@@ -316,34 +316,48 @@ function named(v: View, pr: string, columns: number): string {
   return title === '' ? lead.replace(/ ·$/, '') : `${lead} ${title}`
 }
 
-// The pull requests of the pane, each a button with its title. The ended ones
-// have a button that removes them, all in one column: they come last, so that
-// column lines up from the bottom.
-function drawList(el: Elements, v: View, act: Actions, columns: number) {
-  const { Box, Button } = el
-  const prs = shown(v)
+// The pull requests of the pane, each a button with its title in a line of
+// its own; an ended one has a button that removes it at the end of its line.
+// The line does not wrap, and the title gives way where it is too narrow, so
+// that button stays beside its own pull request: VS Code would otherwise move
+// it below, and a button is never narrower than its label there.
+function drawList(el: Elements, v: View, act: Actions, columns: number, height: number) {
+  const { Box, Text, Button } = el
   const pr = paneShows(v)
 
   return (
-    <Box flexDirection="row" gap={1}>
-      <Box flexDirection="column" alignItems="flex-start" flexShrink={1} minWidth={0}>
-        {prs.map(other => (
-          <Button
-            key={`pr:${other}`}
-            label={named(v, other, columns)}
-            variant={other === pr ? 'primary' : 'secondary'}
-            dimColor={other !== pr}
-            onPress={() => act.select(other)}
-          />
-        ))}
-      </Box>
-      <Box flexDirection="column" justifyContent="flex-end" flexShrink={0}>
-        {prs
-          .filter(other => isEnded(v, other))
-          .map(other => (
-            <Button key={`remove:${other}`} label="✕" dimColor onPress={() => act.remove(other)} />
-          ))}
-      </Box>
+    <Box flexDirection="column">
+      {shown(v).map(other => {
+        const label = named(v, other, columns)
+
+        return (
+          <Box
+            key={`line:${other}`}
+            flexDirection="row"
+            flexWrap="nowrap"
+            gap={1}
+            height={height}
+            alignItems="center"
+          >
+            <Box flexShrink={1} minWidth={0} overflow="hidden">
+              <Button
+                key={`pr:${other}`}
+                label={label}
+                variant={other === pr ? 'primary' : 'secondary'}
+                dimColor={other !== pr}
+                onPress={() => act.select(other)}
+              >
+                <Text wrap="truncate-end">{label}</Text>
+              </Button>
+            </Box>
+            {isEnded(v, other) && (
+              <Box flexShrink={0}>
+                <Button key={`remove:${other}`} label="✕" dimColor onPress={() => act.remove(other)} />
+              </Box>
+            )}
+          </Box>
+        )
+      })}
     </Box>
   )
 }
@@ -388,7 +402,7 @@ export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
 
   return (
     <Box flexDirection="column">
-      {listed && drawList(el, v, act, room.columns)}
+      {listed && drawList(el, v, act, room.columns, rowHeight(room.surface))}
       <Box flexDirection="row" gap={1} alignItems="center" marginTop={listed ? 1 : 0}>
         {pr === null ? (
           <Text bold>No active pull request in this session</Text>
