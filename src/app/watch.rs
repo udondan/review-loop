@@ -17,12 +17,15 @@ use super::selection::{Selection, select};
 use super::status::{OpenThread, Progress};
 use super::{Checked, Ctx, check_new};
 use crate::bots::{Bots, State};
-use crate::forge::{Check, Forge};
+use crate::config::EventsChoice;
+use crate::forge::{Check, Forge, Listener};
 use crate::matcher::LlmBackend;
+use listen::listen;
 use pace::{next_interval, outstanding, pause};
 
 mod checks;
 mod limit;
+mod listen;
 mod pace;
 
 /// How many polls in a row may fail before `watch` gives up.
@@ -44,6 +47,8 @@ pub struct Options<'a> {
     pub request: bool,
     /// Only report what would happen; write nothing.
     pub dry_run: bool,
+    /// Whether to look again as soon as the forge tells of a change.
+    pub events: EventsChoice,
 }
 
 /// Something that changed on the pull request.
@@ -180,6 +185,9 @@ pub struct Seen {
     would_label: BTreeSet<String>,
     /// What the last poll found outstanding, see [`outstanding`].
     outstanding: Option<usize>,
+    /// What wakes the watch up before the next poll, from the first poll
+    /// on.
+    listener: Option<Listener>,
 }
 
 /// Polls the pull request until it is ready, closed or `options.timeout` is
@@ -252,10 +260,12 @@ async fn run<F: Forge, L: LlmBackend>(
                 }
             }
         }
+        listen(ctx, options, seen, &mut emit)?;
         if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
-        if !pause(next_interval(options, seen.outstanding), deadline).await {
+        let wake = seen.listener.as_ref().map(Listener::wake);
+        if !pause(next_interval(options, seen.outstanding), deadline, wake).await {
             break;
         }
     }

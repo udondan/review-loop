@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::rules::{BranchRule, RequiredChecks, wanted};
 use super::{
-    BaseRules, Check, CheckState, Comment, CommitStatus, Forbidden, Forge, MergeMessage,
+    BaseRules, Check, CheckState, Comment, CommitStatus, Forbidden, Forge, Listener, MergeMessage,
     MergeMethod, Merged, OpenPull, Pull, RateLimited, Thread,
 };
 use crate::bots::strip_bot_suffix;
@@ -23,6 +23,7 @@ use crate::store::{Answer, Store};
 use answer::{accepted, header, limited_until, names_limit, parsed, reach, reach_again};
 
 mod answer;
+mod events;
 
 /// The REST API of github.com. The account IDs in the built-in adapters are
 /// those of github.com.
@@ -1517,6 +1518,10 @@ impl Forge for GitHub {
             .await
             .with_context(|| format!("unexpected answer from GitHub to {what}"))?;
         Ok(Merged::Done(merged.sha))
+    }
+
+    fn listen(&self, pr: &PrRef) -> Listener {
+        events::listen(self, pr)
     }
 }
 

@@ -26,5 +26,5 @@ pub(super) async fn over(reset: Option<Timestamp>, deadline: Option<Instant>) ->
     let Some(Ok(left)) = left else {
         return true;
     };
-    pause(left + Duration::from_secs(1), deadline).await
+    pause(left + Duration::from_secs(1), deadline, None).await
 }

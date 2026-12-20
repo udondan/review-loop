@@ -2,17 +2,38 @@
 
 use std::time::Duration;
 
+use futures_util::FutureExt;
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::Options;
 use crate::app::ready::Readiness;
 use crate::forge::CheckState;
 
-/// Waits for `time`, but not past the `deadline`; returns whether there is
-/// time left.
-pub(super) async fn pause(time: Duration, deadline: Option<Instant>) -> bool {
+/// How long to wait after a wake-up: several check suites tend to finish
+/// together, and one poll is enough for all of them.
+const SETTLE: Duration = Duration::from_secs(2);
+
+/// Waits for `time`, but not past the `deadline`, and not much longer than
+/// until `wake` wakes it up; returns whether there is time left.
+pub(super) async fn pause(
+    time: Duration,
+    deadline: Option<Instant>,
+    wake: Option<&Notify>,
+) -> bool {
     let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
-    tokio::time::sleep(left.map_or(time, |left| left.min(time))).await;
+    let time = left.map_or(time, |left| left.min(time));
+    match wake {
+        Some(wake) => tokio::select! {
+            () = tokio::time::sleep(time) => {}
+            () = wake.notified() => {
+                tokio::time::sleep(SETTLE.min(time)).await;
+                // What woke it up meanwhile is seen by the same poll.
+                let _ = wake.notified().now_or_never();
+            }
+        },
+        None => tokio::time::sleep(time).await,
+    }
     deadline.is_none_or(|d| Instant::now() < d)
 }
 
@@ -62,6 +83,7 @@ mod tests {
     use crate::app::ready::{self, BotReady};
     use crate::app::status::{OpenThread, Progress};
     use crate::bots::State;
+    use crate::config::EventsChoice;
     use crate::forge::Check;
 
     fn check(state: CheckState) -> Check {
@@ -176,6 +198,7 @@ mod tests {
             timeout: None,
             request: false,
             dry_run: false,
+            events: EventsChoice::Off,
         };
         let secs = |n| next_interval(&options, n).as_secs();
         assert_eq!(secs(Some(0)), 15);

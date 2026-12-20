@@ -706,6 +706,7 @@ async fn watch(
         },
         interval: Duration::from_secs(args.interval.unwrap_or(config.watch.interval_secs)),
         settle_interval: Duration::from_secs(config.watch.settle_interval_secs),
+        events: config.watch.events,
         timeout: args.timeout.map(Duration::from_secs),
         request: args.request || config.watch.request,
         dry_run: args.dry_run,

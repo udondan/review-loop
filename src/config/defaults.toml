@@ -25,6 +25,12 @@ interval_secs = 60
 settle_interval_secs = 15
 # Whether `rlp watch` asks the bots for a review of each head.
 request = false
+# Whether `rlp watch` also looks again as soon as GitHub tells of a change
+# (a check suite done, a review, a push, a merge or close, a conflict),
+# through GitHub's event subscriptions, a preview on github.com: auto (where
+# they are available), on (the same, but warns when they are not) or off.
+# The regular polls go on either way.
+events = "auto"
 
 [request]
 # A bot asked with a comment that has no result for the head after this many
