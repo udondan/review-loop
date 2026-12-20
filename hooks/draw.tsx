@@ -117,8 +117,10 @@ function rowHeight(surface: string | undefined): number {
 // off the terminal the text is proportional and spaces line nothing up: the
 // names, the badges of one slot and the buttons each stand in a column, as
 // wide as its widest cell, every badge filling it; a badge a line lacks
-// leaves a gap. While GitHub's rate limit is used up, a line under them says
-// so, since they may be out of date.
+// leaves a gap. The columns do not wrap: where the band is too narrow, VS
+// Code would move them below every line, away from their pull requests; it
+// cuts them at the edge instead. While GitHub's rate limit is used up, a line
+// under them says so, since they may be out of date.
 export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, surface?: string) {
   const { Box, Text, Button, Link } = el
   const prs = shown(v)
@@ -144,7 +146,7 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, s
 
   return (
     <Box flexDirection="column">
-      <Box flexDirection="row" gap={1}>
+      <Box flexDirection="row" flexWrap="nowrap" gap={1}>
         <Box flexDirection="column" flexShrink={0}>
           {prs.map(pr =>
             cell(
@@ -363,7 +365,8 @@ function drawList(el: Elements, v: View, act: Actions, columns: number, height: 
 }
 
 // The link to a pull request in the heading: its number, its title, which
-// alone gives way where the line is too narrow, and an arrow.
+// alone gives way where the line is too narrow, and an arrow. The line does
+// not wrap, or VS Code would set each part below the other.
 function heading({ Box, Text, Link }: Elements, v: View, pr: string) {
   const name = short(pr, v.repos)
   const title = v.entries[pr]?.ready?.title ?? ''
@@ -403,7 +406,7 @@ export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
   return (
     <Box flexDirection="column">
       {listed && drawList(el, v, act, room.columns, rowHeight(room.surface))}
-      <Box flexDirection="row" gap={1} alignItems="center" marginTop={listed ? 1 : 0}>
+      <Box flexDirection="row" flexWrap="nowrap" gap={1} alignItems="center" marginTop={listed ? 1 : 0}>
         {pr === null ? (
           <Text bold>No active pull request in this session</Text>
         ) : (
