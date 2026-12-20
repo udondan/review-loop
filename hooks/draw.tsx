@@ -112,6 +112,10 @@ function rowHeight(surface: string | undefined): number {
   return surface === undefined || surface === 'terminal' ? 1 : 1.6
 }
 
+// What the name column of the band keeps beside the longest number: a space
+// and the ellipsis of a cut title, so the cut never reaches the number.
+const TAIL = 2
+
 // How the band names a pull request: its number, linked to its page, and its
 // title, dim, which gives way at its end where the band is too narrow. The
 // number is never cut, and nothing is left between it and the badges.
@@ -164,9 +168,10 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, s
     <Box flexDirection="column">
       <Box flexDirection="row" flexWrap="nowrap" gap={1}>
         <Box
+          key="names"
           flexDirection="column"
           flexShrink={1}
-          minWidth={Math.max(0, ...prs.map(pr => short(pr, v.repos).length))}
+          minWidth={Math.max(0, ...prs.map(pr => short(pr, v.repos).length)) + TAIL}
           overflow="hidden"
         >
           {prs.map(pr => cell(`name:${pr}`, bandName(el, v, pr)))}

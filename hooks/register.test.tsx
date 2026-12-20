@@ -719,6 +719,8 @@ test('the pane lists the pull requests with their titles', async ($, on) => {
   expect((await band.find({ type: 'Text', text: `#42 ${title}` }))?.props).toMatchObject({ wrap: 'truncate-end' })
   // An older rlp tells no title.
   expect((await band.find({ key: 'name:owner/repo#8' }))?.text).toMatch(/#8$/)
+  // Where the band is narrow, the cut stops short of the longest number.
+  expect((await band.find({ key: 'names' }))?.props).toMatchObject({ minWidth: '#42 …'.length })
   await band.unmount()
 })
 
