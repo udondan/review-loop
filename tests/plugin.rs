@@ -395,11 +395,16 @@ async fn a_newer_rlp_updates_the_plugin_by_itself() {
         assert!(log(&setup).len() > before.len());
     }
 
+    // Nothing to do for the same version.
+    written_by(&setup, VERSION);
+    let before = log(&setup);
+    let cli = Cli::try_parse_from(["rlp", "list", "octo/repo#1"]).unwrap();
+    plugin::heal_before(&cli, &env).await;
+    assert_eq!(log(&setup), before);
+
     // Not by a development build.
     written_by(&setup, "0.0.1");
-    let before = log(&setup);
     let env = Env { heal: false, ..env };
-    let cli = Cli::try_parse_from(["rlp", "list", "octo/repo#1"]).unwrap();
     plugin::heal_before(&cli, &env).await;
     assert_eq!(log(&setup), before);
 }
