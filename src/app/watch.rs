@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
+use jiff::Timestamp;
 use serde::Serialize;
 use tokio::time::Instant;
 
@@ -18,8 +19,10 @@ use super::{Checked, Ctx, check_new};
 use crate::bots::{Bots, State};
 use crate::forge::{Check, Forge};
 use crate::matcher::LlmBackend;
-use pace::{next_interval, outstanding};
+use pace::{next_interval, outstanding, pause};
 
+mod checks;
+mod limit;
 mod pace;
 
 /// How many polls in a row may fail before `watch` gives up.
@@ -95,6 +98,11 @@ pub enum Event {
     Error {
         message: String,
     },
+    /// GitHub's rate limit is used up; `watch` goes on at `until`.
+    Limited {
+        until: Timestamp,
+        message: String,
+    },
     /// A required bot would not review the head, and nothing waives it.
     Declined {
         bot: String,
@@ -144,6 +152,8 @@ pub struct Seen {
     head: Option<String>,
     /// The polls in a row that failed.
     errors: u32,
+    /// When the rate limit that holds up the polls resets; it was reported.
+    limited: Option<Timestamp>,
     /// The findings checked for good.
     findings: BTreeSet<String>,
     /// The findings reported.
@@ -170,7 +180,7 @@ pub struct Seen {
 
 /// Polls the pull request until it is ready, closed or `options.timeout` is
 /// up, and hands every change to `emit`. Gives up when [`MAX_ERRORS`] polls
-/// in a row fail.
+/// in a row fail; at a rate limit, it waits for the reset instead.
 pub async fn watch<F: Forge, L: LlmBackend>(
     ctx: &Ctx<'_, F>,
     llm: Option<&L>,
@@ -203,17 +213,27 @@ async fn run<F: Forge, L: LlmBackend>(
 ) -> Result<End> {
     ready::known(&ctx.config.bots, options.ready.names())?;
     let deadline = options.timeout.map(|t| Instant::now() + t);
-    let expired = || deadline.is_some_and(|d| Instant::now() >= d);
     let reported = AtomicBool::new(false);
     let mut emit = |event: &Event| {
         // A failed poll is tried again: it is no change to report.
-        reported.fetch_or(!matches!(event, Event::Error { .. }), Ordering::Relaxed);
+        let failed = matches!(event, Event::Error { .. } | Event::Limited { .. });
+        reported.fetch_or(!failed, Ordering::Relaxed);
         emit(event)
     };
-    loop {
+    // The limit may also be one that an earlier call with this `seen` hit.
+    while limit::over(seen.limited, deadline).await {
         match poll(ctx, llm, options, seen, &mut emit).await {
             Ok(Some(end)) => return Ok(end),
-            Ok(None) => seen.errors = 0,
+            Ok(None) => {
+                seen.errors = 0;
+                seen.limited = None;
+            }
+            Err(err) if let Some((resets, limited)) = limit::limited(&err) => {
+                seen.outstanding = None;
+                if seen.limited.replace(resets).is_none() {
+                    emit(&limited)?;
+                }
+            }
             Err(err) => {
                 seen.errors += 1;
                 // Retry at the regular interval, so a short outage near the
@@ -231,13 +251,7 @@ async fn run<F: Forge, L: LlmBackend>(
         if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
-        let interval = next_interval(options, seen.outstanding);
-        // Past the deadline, the wait is nothing and the loop ends below.
-        let wait = deadline.map_or(interval, |d| {
-            interval.min(d.saturating_duration_since(Instant::now()))
-        });
-        tokio::time::sleep(wait).await;
-        if expired() {
+        if !pause(next_interval(options, seen.outstanding), deadline).await {
             break;
         }
     }
@@ -318,7 +332,7 @@ async fn poll<F: Forge, L: LlmBackend>(
             emit(&Event::Thread(thread))?;
         }
     }
-    checks(readiness.checks, &readiness.passed, seen, emit)?;
+    checks::report(readiness.checks, &readiness.passed, seen, emit)?;
     // Reported once each time it comes to conflict.
     if readiness.conflict && !seen.conflict {
         emit(&Event::Conflict)?;
@@ -450,35 +464,5 @@ async fn requests<F: Forge>(
             .insert(asked.bot, (asked.passes, Instant::now()));
         emit(&event)?;
     }
-    Ok(())
-}
-
-/// Reports the checks that changed: `failed` are those that did not pass,
-/// `passed` those that did. A check that no longer fails is reported with
-/// the check that took its place: itself once it passed, or the check of
-/// the same name a rerun started, whose own line says how it stands.
-fn checks(
-    failed: Vec<Check>,
-    passed: &[Check],
-    seen: &mut Seen,
-    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
-) -> Result<()> {
-    let checks: BTreeMap<_, Check> = failed
-        .into_iter()
-        .map(|c| ((c.name.clone(), c.url.clone()), c))
-        .collect();
-    for (key, check) in &checks {
-        if seen.checks.get(key).map(|c| c.state) != Some(check.state) {
-            emit(&Event::Check(check.clone()))?;
-        }
-    }
-    let gone = seen
-        .checks
-        .iter()
-        .filter(|(key, _)| !checks.contains_key(*key));
-    for check in super::rerun::passed_in_place(gone.map(|(_, c)| c), &checks, passed) {
-        emit(&Event::Check(check))?;
-    }
-    seen.checks = checks;
     Ok(())
 }

@@ -949,6 +949,171 @@ test('the band reads anew once rlp stamps a shown pull request, else when it gre
   expect(await asked(1_500)).toBe(true)
 })
 
+// The pull requests rlp read the readiness of, each with the age it took.
+function aged(runs: string[][]): string[] {
+  return runs.filter(run => run[2] === 'ready').map(run => `${run[3]} ${run[5]}`)
+}
+
+const ANY = '315360000'
+
+test('many pull requests nobody touches are not read from GitHub again', async ($, on) => {
+  const runs: string[][] = []
+  const clock = engine(on, runs)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  for (let n = 1; n <= 20; n++) await $.tool.call({ tool: 'Bash', command: `rlp status owner/repo#${n}` })
+  await settle()
+  runs.length = 0
+  // Only the one the pane would show grows old; nothing else is asked.
+  for (let n = 0; n < 4; n++) {
+    await clock.advance(135_000)
+    await settle()
+  }
+  expect(new Set(aged(runs))).toEqual(new Set(['owner/repo#20 120']))
+  expect(aged(runs).length).toBeLessThanOrEqual(4)
+  expect(runs.some(run => run[0] === 'gh')).toBe(false)
+
+  // A refresh of all takes what rlp keeps of the others, however old.
+  runs.length = 0
+  await $.tool.call({ tool: 'Bash', command: 'rlp bots' })
+  await settle()
+  expect(aged(runs)).toContain('owner/repo#20 120')
+  expect(aged(runs)).toContain(`owner/repo#1 ${ANY}`)
+  expect(aged(runs)).not.toContain('owner/repo#1 120')
+})
+
+test('a stamp has only its own pull request read', async ($, on) => {
+  const runs: string[][] = []
+  const stamp = (n: string) => `/store/github/owner__repo__${n}.stamp`
+  const stats = new Map([[stamp('51'), 1], [stamp('52'), 1]])
+  const clock = engine(on, runs, 0, {
+    stats,
+    answer: argv =>
+      argv[2] === 'ready'
+        ? { exitCode: 1, stdout: JSON.stringify({ ...READY, stamp: stamp(argv[3]?.split('#')[1] ?? '') }), stderr: '' }
+        : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#51' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#52' })
+  await settle()
+  await clock.advance(1_500)
+  await settle()
+  runs.length = 0
+  stats.set(stamp('51'), 2)
+  await clock.advance(1_500)
+  await settle()
+  expect(aged(runs)).toEqual([`owner/repo#51 ${ANY}`])
+})
+
+test('a slow read of a pull request counts after a later one of another', async ($, on) => {
+  const runs: string[][] = []
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  engine(on, runs, 0, {
+    ready: { ...READY, ready: true, checks: [] },
+    hold: argv => (argv[3] === 'owner/repo#61' ? held : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#61' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#62' })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#62' })).toBeDefined()
+  expect(await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#61' })).toBeUndefined()
+  release()
+  await settle()
+  expect(await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#61' })).toBeDefined()
+  expect(await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#62' })).toBeDefined()
+  await band.unmount()
+})
+
+test('a slow refresh does not bring back a pull request of the checkout that a later one found closed', async ($, on) => {
+  const closed = new Set<string>()
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  let reads = 0
+  engine(on, [], 0, { closed, hold: argv => (argv[2] === 'ready' && ++reads === 1 ? held : null) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settle()
+  expect(reads).toBe(1)
+  closed.add('owner/repo#7')
+  await $.tool.call({ tool: 'Bash', command: 'rlp merge owner/repo#7' })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: /#7/ })).toBeUndefined()
+  release()
+  await settle()
+  expect(await band.find({ type: 'Text', text: /#7/ })).toBeUndefined()
+  await band.unmount()
+})
+
+test('at the rate limit of GitHub the band keeps its state, says so and waits for the reset', async ($, on) => {
+  const runs: string[][] = []
+  let until: string | null = null
+  const clock = engine(on, runs, 0, {
+    ready: { ...READY, ready: true, checks: [] },
+    answer: argv =>
+      until !== null && argv[2] === 'ready'
+        ? { exitCode: 2, stdout: '', stderr: `rlp: API rate limit exceeded; the limit resets at ${until}\n` }
+        : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#71' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#72' })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const told = { type: 'Text', text: /GitHub API limit reached, reading again at \d\d:\d\d$/ } as const
+  expect(await band.find(told)).toBeUndefined()
+
+  until = new Date(clock.now() + 1_200_000).toISOString()
+  await $.tool.call({ tool: 'Bash', command: 'rlp bots' })
+  await settle()
+  expect((await band.find(told))?.props).toMatchObject({ color: 'warning' })
+  expect(await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#71' })).toBeDefined()
+  expect(await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#72' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /rate limit/ })).toBeUndefined()
+
+  // Until the reset the band reads nothing, also after a call of rlp.
+  runs.length = 0
+  await clock.advance(600_000)
+  await settle()
+  expect(aged(runs)).toEqual([])
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#72' })
+  await settle()
+  expect(aged(runs)).toEqual([])
+
+  // Then it reads all once, since any may have changed in between.
+  until = null
+  runs.length = 0
+  await clock.advance(605_000)
+  await settle()
+  expect(aged(runs)).toContain('owner/repo#72 120')
+  expect(aged(runs)).toContain(`owner/repo#71 ${ANY}`)
+  expect(await band.find(told)).toBeUndefined()
+  await band.unmount()
+})
+
+test('the open pane keeps the bots and findings a rate limit kept from being read', async ($, on) => {
+  const runs: string[][] = []
+  let limited = false
+  engine(on, runs, 0, {
+    answer: argv =>
+      limited && argv[3] === 'owner/repo#81' && argv[2] !== 'ready'
+        ? { exitCode: 2, stdout: '', stderr: 'rlp: API rate limit exceeded; the limit resets at 2001-01-01T00:00:00Z\n' }
+        : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#81' })
+  await open($)
+  limited = true
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#81' })
+  await settle()
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await pane.find({ key: 'codex' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /rate limit/ })).toBeUndefined()
+  await pane.unmount()
+})
+
 test('the pane waits for the bots it has not read yet', async ($, on) => {
   const runs: string[][] = []
   engine(on, runs)

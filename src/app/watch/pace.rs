@@ -2,9 +2,19 @@
 
 use std::time::Duration;
 
+use tokio::time::Instant;
+
 use super::Options;
 use crate::app::ready::Readiness;
 use crate::forge::CheckState;
+
+/// Waits for `time`, but not past the `deadline`; returns whether there is
+/// time left.
+pub(super) async fn pause(time: Duration, deadline: Option<Instant>) -> bool {
+    let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
+    tokio::time::sleep(left.map_or(time, |left| left.min(time))).await;
+    deadline.is_none_or(|d| Instant::now() < d)
+}
 
 /// How many checks and reviews the pull request still waits for: the
 /// pending checks and the bots that are not done with the head. `None` when

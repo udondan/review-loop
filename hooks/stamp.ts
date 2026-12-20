@@ -6,12 +6,12 @@ import { shown } from './view'
 // The time of each stamp file when it was last looked at.
 const seen = new Map<string, number>()
 
-// Whether rlp kept or forgot a part of a pull request the band shows since
-// the last look: its stamp file has another time, or is gone. A stamp seen
+// The pull requests the band shows of which rlp kept or forgot a part since
+// the last look: the stamp file has another time, or is gone. A stamp seen
 // first counts as a change too, as rlp may have kept something since the
 // refresh that told of it.
-export async function stamped($: EngineInterface, v: View): Promise<boolean> {
-  let changed = false
+export async function stamped($: EngineInterface, v: View): Promise<string[]> {
+  const changed: string[] = []
   for (const pr of shown(v)) {
     const file = v.entries[pr]?.ready?.stamp
     if (file === undefined) continue
@@ -21,7 +21,7 @@ export async function stamped($: EngineInterface, v: View): Promise<boolean> {
     )
     const before = seen.get(file)
     seen.set(file, time)
-    if (before !== time) changed = true
+    if (before !== time) changed.push(pr)
   }
 
   return changed

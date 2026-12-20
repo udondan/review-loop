@@ -345,6 +345,70 @@ async fn gives_up_after_failed_polls() {
     assert!(text.lines().all(|l| l.starts_with("ERROR ")), "{text}");
 }
 
+/// Answers the next `times` looks at the pull request with a rate limit.
+async fn serve_limited(server: &MockServer, times: u64, wait: &str) {
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .insert_header("retry-after", wait)
+                .set_body_json(json!({ "message": "API rate limit exceeded" })),
+        )
+        .up_to_n_times(times)
+        .with_priority(1)
+        .mount(server)
+        .await;
+}
+
+/// More polls in a row than may fail, each after a reset already past.
+#[tokio::test]
+async fn goes_on_after_a_rate_limit() {
+    let server = MockServer::start().await;
+    serve(&server, Pull::default()).await;
+    serve_limited(&server, 6, "-5").await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup
+        .run_out(&["watch", "octo/repo#7", "--interval", "0"])
+        .await;
+    result.unwrap();
+    let limited: Vec<&str> = text.lines().filter(|l| l.starts_with("LIMITED ")).collect();
+    assert_eq!(limited.len(), 1, "{text}");
+    assert!(limited[0].contains("; the limit resets at 20"), "{text}");
+    assert!(!text.contains("ERROR"), "{text}");
+    assert!(text.ends_with("READY\n"), "{text}");
+}
+
+#[tokio::test]
+async fn waits_for_the_reset() {
+    let server = MockServer::start().await;
+    serve(&server, Pull::default()).await;
+    serve_limited(&server, 1, "1").await;
+    let setup = Setup::new(&server.uri());
+    let start = std::time::Instant::now();
+    let args = ["watch", "octo/repo#7", "--interval", "0", "--json"];
+    let (result, text) = setup.run_out(&args).await;
+    result.unwrap();
+    // The reset is told in whole seconds, and a second more passes.
+    let waited = start.elapsed();
+    assert!(waited >= std::time::Duration::from_secs(1), "{waited:?}");
+    let first: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+    assert_eq!(first["event"], "limited");
+    assert!(first["until"].is_string(), "{text}");
+}
+
+#[tokio::test]
+async fn stops_in_time_at_a_rate_limit() {
+    let server = MockServer::start().await;
+    serve_limited(&server, 1, "3600").await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup
+        .run_out(&["watch", "octo/repo#7", "--timeout", "1"])
+        .await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(text.starts_with("LIMITED ") && text.ends_with("TIMEOUT\n"));
+}
+
 #[tokio::test]
 async fn refuses_unknown_bots() {
     let server = MockServer::start().await;

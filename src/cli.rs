@@ -701,7 +701,8 @@ pub(crate) fn ctx<'a>(
 /// GitHub, keeping what is read in `store`.
 pub(crate) async fn github(env: &Env, config: &Config, store: &Store) -> Result<Hub> {
     let github = &config.forge.github;
-    let forge = GitHub::new(&github.api_url, token(env, &github.token_command).await?)?;
+    let forge = GitHub::new(&github.api_url, token(env, &github.token_command).await?)?
+        .keeping(store.clone());
     Ok(Kept::new(forge, store.clone()))
 }
 
@@ -988,6 +989,7 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
         Event::Check(check) => check_line(check),
         Event::Warning { message } => one_line(&format!("WARNING {message}")),
         Event::Error { message } => one_line(&format!("ERROR {message}")),
+        Event::Limited { message, .. } => one_line(&format!("LIMITED {message}")),
         Event::Declined { bot, url } => {
             one_line(&format!("DECLINED {bot} {}", url.as_deref().unwrap_or("-")))
         }

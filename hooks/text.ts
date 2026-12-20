@@ -151,6 +151,15 @@ export function line(entry: Entry | undefined): Part[] {
   return parts.map(part => ({ ...part, chip: true }))
 }
 
+// The line of the band while GitHub's rate limit is used up: when, by the
+// local time, the band asks GitHub again.
+export function limitLine(until: number): string {
+  const at = new Date(until)
+  const two = (n: number) => String(n).padStart(2, '0')
+
+  return `⏸ GitHub API limit reached, reading again at ${two(at.getHours())}:${two(at.getMinutes())}`
+}
+
 // The color of a pull request's name: green when ready, red when something
 // failed, yellow while it waits.
 export function prTone(entry: Entry | undefined): Tone {

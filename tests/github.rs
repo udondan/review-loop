@@ -4,8 +4,11 @@ mod common;
 
 use common::{serve_editors, threads_page};
 use review_loop::forge::github::GitHub;
-use review_loop::forge::{Check, CheckState, Comment, CommitStatus, Forge, Pull};
+use review_loop::forge::{
+    Check, CheckState, Comment, CommitStatus, Forbidden, Forge, Pull, RateLimited,
+};
 use review_loop::pr_ref::PrRef;
+use review_loop::store::Store;
 use serde_json::{Value, json};
 use wiremock::matchers::{
     body_json, body_partial_json, body_string_contains, header, method, path, query_param,
@@ -301,6 +304,216 @@ async fn reads_the_checks_of_a_commit() {
     assert_eq!(checks[106].state.as_str(), "success");
 }
 
+/// What GitHub answers for `octocat`, as the version `etag`.
+fn user(login: &str, etag: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200)
+        .insert_header("etag", etag)
+        .set_body_json(json!({ "login": login }))
+}
+
+#[tokio::test]
+async fn asks_only_whether_a_kept_answer_changed() {
+    let (server, github) = setup().await;
+    let dir = tempfile::TempDir::new().unwrap();
+    // Each command is a client of its own: the answers are kept on disk.
+    let github = || github.clone().keeping(Store::new(dir.path()));
+    let get = || Mock::given(method("GET")).and(path("/user"));
+    let first = get().respond_with(user("one", "\"1\"")).expect(1);
+    let first = first.mount_as_scoped(&server).await;
+    assert_eq!(github().current_user().await.unwrap(), "one");
+    drop(first);
+
+    let same = get()
+        .and(header("if-none-match", "\"1\""))
+        .respond_with(ResponseTemplate::new(304))
+        .expect(2)
+        .mount_as_scoped(&server)
+        .await;
+    assert_eq!(github().current_user().await.unwrap(), "one");
+    assert_eq!(github().current_user().await.unwrap(), "one");
+    drop(same);
+
+    // A changed answer takes its place.
+    let changed = get()
+        .and(header("if-none-match", "\"1\""))
+        .respond_with(user("two", "\"2\""))
+        .mount_as_scoped(&server)
+        .await;
+    assert_eq!(github().current_user().await.unwrap(), "two");
+    drop(changed);
+    get()
+        .and(header("if-none-match", "\"2\""))
+        .respond_with(ResponseTemplate::new(304))
+        .mount(&server)
+        .await;
+    assert_eq!(github().current_user().await.unwrap(), "two");
+}
+
+#[tokio::test]
+async fn keeps_each_page_and_media_type() {
+    let (server, github) = setup().await;
+    let dir = tempfile::TempDir::new().unwrap();
+    let github = github.keeping(Store::new(dir.path()));
+    let list = "/repos/octo/repo/pulls/7/commits";
+    let file = "/repos/octo/repo/contents/a.toml";
+    let full: Vec<Value> = (0..100).map(|n| json!({ "sha": n.to_string() })).collect();
+    let pages = [
+        (list, Some("1"), json!(full).to_string(), "\"p1\""),
+        (list, Some("2"), r#"[{"sha":"last"}]"#.into(), "\"p2\""),
+        (file, None, "a = 1".into(), "\"f\""),
+    ];
+    for (at, page, body, etag) in pages {
+        let get = || {
+            let get = Mock::given(method("GET")).and(path(at));
+            match page {
+                Some(page) => get.and(query_param("page", page)),
+                None => get,
+            }
+        };
+        get()
+            .and(header("if-none-match", etag))
+            .respond_with(ResponseTemplate::new(304))
+            .expect(1)
+            .mount(&server)
+            .await;
+        get()
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("etag", etag)
+                    .set_body_string(body),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    for _ in 0..2 {
+        let commits = github.commits(&pr()).await.unwrap();
+        assert_eq!((commits.len(), commits[100].as_str()), (101, "last"));
+        let text = github.file_at(&pr(), "a.toml", "main").await.unwrap();
+        assert_eq!(text.as_deref(), Some("a = 1"));
+    }
+}
+
+#[tokio::test]
+async fn reads_in_full_without_a_store() {
+    let (server, github) = setup().await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(user("one", "\"1\""))
+        .expect(4)
+        .mount(&server)
+        .await;
+    // One it can't write to is as good as none.
+    let file = tempfile::NamedTempFile::new().unwrap();
+    for github in [github.clone(), github.keeping(Store::new(file.path()))] {
+        for _ in 0..2 {
+            assert_eq!(github.current_user().await.unwrap(), "one");
+        }
+    }
+    for request in server.received_requests().await.unwrap() {
+        assert!(!request.headers.contains_key("if-none-match"));
+    }
+}
+
+/// The rate limit that `answer` to a GET tells of, if it does.
+async fn limit_of(answer: ResponseTemplate) -> Result<RateLimited, anyhow::Error> {
+    let (server, github) = setup().await;
+    Mock::given(method("GET"))
+        .respond_with(answer)
+        .mount(&server)
+        .await;
+    github.current_user().await.unwrap_err().downcast()
+}
+
+#[tokio::test]
+async fn tells_when_a_rate_limit_resets() {
+    let refusal = |status: u16, message: &str| {
+        ResponseTemplate::new(status).set_body_json(json!({ "message": message }))
+    };
+    let spent = |answer: ResponseTemplate| answer.insert_header("x-ratelimit-remaining", "0");
+    let reset = "x-ratelimit-reset";
+
+    let limit = limit_of(spent(refusal(403, "No more")).insert_header(reset, "1800000000"))
+        .await
+        .unwrap();
+    assert_eq!(
+        limit.to_string(),
+        "GitHub refused to read the current user: 403 Forbidden: No more; \
+         the limit resets at 2027-01-15T08:00:00Z"
+    );
+
+    // The wait GitHub asks for, or else a minute: after a limit that only
+    // the message or the status names, or without a time.
+    let exceeded = "API rate limit exceeded for user ID 1";
+    let cases = [
+        (
+            refusal(403, "Slow down").insert_header("retry-after", "7"),
+            7,
+        ),
+        (
+            refusal(429, "Slow down").insert_header("retry-after", "7"),
+            7,
+        ),
+        (
+            spent(refusal(403, "No more")).insert_header("retry-after", "7"),
+            7,
+        ),
+        (
+            refusal(403, exceeded)
+                .insert_header("x-ratelimit-remaining", "1200")
+                .insert_header(reset, "1800000000"),
+            60,
+        ),
+        (refusal(403, "Secondary Rate Limit"), 60),
+        (refusal(429, "Slow down"), 60),
+        (spent(refusal(403, "No more")), 60),
+        (
+            refusal(403, "Slow down").insert_header("retry-after", "soon"),
+            60,
+        ),
+        (
+            refusal(403, "Slow down").insert_header("retry-after", "9223372036854775807"),
+            60,
+        ),
+    ];
+    for (answer, seconds) in cases {
+        let before = jiff::Timestamp::now().as_second();
+        let limit = limit_of(answer).await.unwrap();
+        let wait = limit.until.as_second() - before;
+        assert!((seconds..seconds + 10).contains(&wait), "{limit}: {wait}");
+    }
+
+    // The token may not: no limit.
+    let err = limit_of(refusal(403, "Resource not accessible"))
+        .await
+        .unwrap_err();
+    assert!(err.is::<Forbidden>(), "{err}");
+    let err = limit_of(spent(refusal(404, "Not Found"))).await;
+    assert!(!err.unwrap_err().is::<Forbidden>());
+}
+
+#[tokio::test]
+async fn tells_a_rate_limit_of_graphql() {
+    let errors = [
+        json!({ "type": "RATE_LIMITED", "message": "No more" }),
+        json!({ "message": "You have exceeded a secondary rate limit" }),
+    ];
+    for error in errors {
+        let (server, github) = setup().await;
+        let answer = ResponseTemplate::new(200)
+            .insert_header("x-ratelimit-remaining", "0")
+            .insert_header("x-ratelimit-reset", "1800000000")
+            .set_body_json(json!({ "errors": [error] }));
+        Mock::given(method("POST"))
+            .respond_with(answer)
+            .mount(&server)
+            .await;
+        let err = github.review_threads(&pr()).await.unwrap_err();
+        let limit = err.downcast_ref::<RateLimited>().unwrap();
+        assert_eq!(limit.until.as_second(), 1_800_000_000);
+    }
+}
+
 #[tokio::test]
 async fn reports_errors() {
     let (server, github) = setup().await;
@@ -517,6 +730,18 @@ async fn reports_missing_data_and_unreachable_hosts() {
     assert_eq!(
         err.to_string(),
         "unexpected answer from GitHub to resolve thread T1"
+    );
+
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(ResponseTemplate::new(201).set_body_string("{"))
+        .mount(&server)
+        .await;
+    let err = github.post_comment(&pr(), "hi").await.unwrap_err();
+    assert!(
+        err.to_string()
+            .starts_with("unexpected answer from GitHub to "),
+        "{err}"
     );
 
     // Nothing listens on port 9 of the local host.

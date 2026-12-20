@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -175,7 +176,41 @@ struct Saved<T> {
     value: T,
 }
 
+/// An answer of the REST API, with the `ETag` to ask whether it changed.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Answer {
+    pub url: String,
+    /// The media type asked for.
+    pub accept: String,
+    pub etag: String,
+    pub body: String,
+}
+
 impl Store {
+    /// The file that holds the answer to a GET of `url` as `accept`.
+    fn answer_path(&self, url: &str, accept: &str) -> PathBuf {
+        let mut hasher = DefaultHasher::new();
+        (url, accept).hash(&mut hasher);
+        self.dir
+            .join("github")
+            .join(format!("etag-{:016x}.http", hasher.finish()))
+    }
+
+    /// The kept answer to a GET of `url` as `accept`. A file that can't be
+    /// read, or that holds another answer, counts as none.
+    pub fn answer(&self, url: &str, accept: &str) -> Option<Answer> {
+        let text = fs::read(self.answer_path(url, accept)).ok()?;
+        let answer: Answer = serde_json::from_slice(&text).ok()?;
+        (answer.url == url && answer.accept == accept).then_some(answer)
+    }
+
+    /// Keeps `answer` in place of the one before. Moves no stamp: what is
+    /// known about a pull request only changes with [`Store::save`].
+    pub fn keep_answer(&self, answer: &Answer) -> Result<()> {
+        let path = self.answer_path(&answer.url, &answer.accept);
+        replace(&path, answer).with_context(|| format!("can't write {}", path.display()))
+    }
+
     /// The file that holds the value `name` of `pr`.
     fn saved_path(&self, pr: &PrRef, name: &str) -> PathBuf {
         self.dir
@@ -196,8 +231,7 @@ impl Store {
         fs::write(self.stamp(pr), Timestamp::now().to_string())
     }
 
-    /// Saves `value` as `name` of `pr`, in place of the one before. Readers
-    /// never see half a file: it is written beside and then moved.
+    /// Saves `value` as `name` of `pr`, in place of the one before.
     pub fn save<T: Serialize>(&self, pr: &PrRef, name: &str, value: &T) -> Result<()> {
         let path = self.saved_path(pr, name);
         let saved = Saved {
@@ -205,14 +239,9 @@ impl Store {
             at: Timestamp::now(),
             value,
         };
-        let write = || -> std::io::Result<()> {
-            fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
-            let part = path.with_extension(format!("{}.part", std::process::id()));
-            fs::write(&part, serde_json::to_vec(&saved)?)?;
-            fs::rename(&part, &path)?;
-            self.touch(pr)
-        };
-        write().with_context(|| format!("can't write {}", path.display()))
+        replace(&path, &saved)
+            .and_then(|()| self.touch(pr))
+            .with_context(|| format!("can't write {}", path.display()))
     }
 
     /// Removes the value `name` of `pr`, if there is one.
@@ -290,6 +319,15 @@ impl Store {
             });
         old.filter(|path| fs::remove_file(path).is_ok()).count()
     }
+}
+
+/// Writes `value` to `path`. Readers never see half a file: it is written
+/// beside and then moved.
+fn replace<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+    let part = path.with_extension(format!("{}.part", std::process::id()));
+    fs::write(&part, serde_json::to_vec(value)?)?;
+    fs::rename(&part, path)
 }
 
 fn parse(line: &str) -> Result<Entry> {
@@ -381,6 +419,49 @@ mod tests {
         let err = store.forget(&pr(), "ready").unwrap_err();
         assert!(err.to_string().starts_with("can't remove"), "{err}");
     }
+
+    #[test]
+    fn keeps_answers_without_moving_a_stamp() {
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let answer = |etag: &str| Answer {
+            url: "https://api.github.com/user".into(),
+            accept: "json".into(),
+            etag: etag.into(),
+            body: "{}".into(),
+        };
+        let read = |accept: &str| store.answer("https://api.github.com/user", accept);
+        assert_eq!(read("json"), None);
+        store.keep_answer(&answer("1")).unwrap();
+        store.keep_answer(&answer("2")).unwrap();
+        assert_eq!(read("json"), Some(answer("2")));
+        assert_eq!(read("raw"), None);
+        // One file, and neither a stamp nor a value of a pull request.
+        let github = dir.path().join("github");
+        assert_eq!(fs::read_dir(&github).unwrap().count(), 1);
+        assert_eq!(store.names(&pr()), Vec::<String>::new());
+
+        // A file with the answer to something else, or a broken one: none.
+        let file = store.answer_path("https://api.github.com/user", "json");
+        let other = Answer {
+            url: "https://api.github.com/other".into(),
+            ..answer("3")
+        };
+        fs::write(&file, serde_json::to_vec(&other).unwrap()).unwrap();
+        assert_eq!(read("json"), None);
+        fs::write(&file, "{").unwrap();
+        assert_eq!(read("json"), None);
+
+        // Gone once it was not written for long.
+        age(&file, 31);
+        assert_eq!(store.sweep(Duration::from_hours(30 * 24)), 1);
+
+        let blocked = Store::new(dir.path().join("file"));
+        fs::write(dir.path().join("file"), "").unwrap();
+        let err = blocked.keep_answer(&answer("1")).unwrap_err();
+        assert!(err.to_string().starts_with("can't write"), "{err}");
+    }
+
     /// Sets the modification time of `path` to `days` days ago.
     fn age(path: &Path, days: u64) {
         let file = fs::File::options().write(true).open(path).unwrap();

@@ -186,6 +186,24 @@ impl std::fmt::Display for Forbidden {
 
 impl std::error::Error for Forbidden {}
 
+/// GitHub answers no more requests until the rate limit resets.
+#[derive(Debug)]
+pub struct RateLimited {
+    /// What GitHub refused, and why.
+    pub message: String,
+    /// When to ask again.
+    pub until: Timestamp,
+}
+
+// The plugin reads the time out of this text.
+impl std::fmt::Display for RateLimited {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}; the limit resets at {}", self.message, self.until)
+    }
+}
+
+impl std::error::Error for RateLimited {}
+
 /// What `rlp` reads from and writes to a pull request.
 pub trait Forge {
     /// The login of the user the token belongs to.

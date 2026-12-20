@@ -58,6 +58,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("hooks/kept.ts", include_str!("../hooks/kept.ts")),
     ("hooks/pr.ts", include_str!("../hooks/pr.ts")),
     ("hooks/read.ts", include_str!("../hooks/read.ts")),
+    ("hooks/refresh.ts", include_str!("../hooks/refresh.ts")),
     ("hooks/register.tsx", include_str!("../hooks/register.tsx")),
     ("hooks/rows.ts", include_str!("../hooks/rows.ts")),
     ("hooks/stamp.ts", include_str!("../hooks/stamp.ts")),

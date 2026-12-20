@@ -9,6 +9,17 @@ import type { Findings, Read } from './view'
 // read, so the band does not ask GitHub what a running watch already asks.
 export const MAX_AGE_S = 120
 
+// The age, ten years, that takes whatever rlp keeps: it asks GitHub only for
+// what no command read yet, or what one dropped because it changed it.
+export const ANY_AGE_S = 315_360_000
+
+// When GitHub answers again, in ms, if `error` of rlp tells of a rate limit.
+export function limitOf(error: string | null): number | null {
+  const time = Date.parse(/the limit resets at (\S+)/.exec(error ?? '')?.[1] ?? '')
+
+  return Number.isNaN(time) ? null : time
+}
+
 export async function rlp($: EngineInterface, argv: string[]) {
   return $.process.run(['rlp', ...argv], { timeoutMs: 60_000 })
 }
@@ -80,12 +91,13 @@ export async function switchScope($: EngineInterface, source: string): Promise<'
 
 // The bots rlp lists, for a pull request or none: without one, rlp reads
 // only the configuration; with one, how each reviewed, from what any rlp
-// command read of it at most MAX_AGE_S ago, and from GitHub the rest.
+// command read of it at most `maxAge` seconds ago, and from GitHub the rest.
 export async function readBots(
   $: EngineInterface,
   pr: string | null,
+  maxAge = MAX_AGE_S,
 ): Promise<{ list: BotList | null; error: string | null }> {
-  const argv = pr === null ? ['--json', 'bots'] : ['--json', 'bots', pr, '--max-age', String(MAX_AGE_S)]
+  const argv = pr === null ? ['--json', 'bots'] : ['--json', 'bots', pr, '--max-age', String(maxAge)]
   const { value, error } = parsed<BotList>(await run($, argv), [0])
 
   return { list: value, error }
@@ -93,22 +105,23 @@ export async function readBots(
 
 // Whether the pull request is ready, as rlp ready tells: it exits with 1
 // when it is not, and prints it all the same. rlp works it out from what
-// any rlp command read at most MAX_AGE_S ago, and from GitHub the rest, so
+// any rlp command read at most `maxAge` seconds ago, and from GitHub the rest, so
 // a switch of the bots shows at once without asking GitHub.
 async function readReady(
   $: EngineInterface,
   pr: string,
+  maxAge: number,
 ): Promise<{ value: Readiness | null; error: string | null; unstarted: boolean }> {
-  const argv = ['--json', 'ready', pr, '--max-age', String(MAX_AGE_S)]
+  const argv = ['--json', 'ready', pr, '--max-age', String(maxAge)]
   const ran = await run($, argv)
 
   return { ...parsed<Readiness>(ran, [0, 1]), unstarted: ran.unstarted === true }
 }
 
 // The findings of a pull request and how they were handled, from what any
-// rlp command read of it at most MAX_AGE_S ago, and from GitHub the rest.
-async function readReport($: EngineInterface, pr: string): Promise<Findings> {
-  const argv = ['--json', 'report', pr, '--max-age', String(MAX_AGE_S)]
+// rlp command read of it at most `maxAge` seconds ago, and from GitHub the rest.
+async function readReport($: EngineInterface, pr: string, maxAge: number): Promise<Findings> {
+  const argv = ['--json', 'report', pr, '--max-age', String(maxAge)]
   const { value, error } = parsed<Report>(await run($, argv), [0])
 
   return { report: value, error }
@@ -122,25 +135,33 @@ export async function readVersion($: EngineInterface): Promise<string | null> {
   return ran.stdout.trim().split(/\s+/).at(-1) || null
 }
 
-/** What a refresh reads, besides the readiness: for the open pane, the bots and findings too. */
-export type Want = { pane: boolean }
+/**
+ * What a refresh reads, besides the readiness: for the open pane, the bots
+ * and findings too; and how many seconds old what rlp keeps may be.
+ */
+export type Want = { pane: boolean; maxAge: number }
 
-export async function readPr($: EngineInterface, pr: string, want: Want): Promise<Read> {
+export async function readPr($: EngineInterface, pr: string, { pane, maxAge }: Want): Promise<Read> {
   // One after the other: the bots and findings then come from what the
   // readiness just read, without asking GitHub a second time.
-  const ready = await readReady($, pr)
-  // rlp would not start for the bots and findings either.
-  if (ready.unstarted) return { pr, closed: false, ready: null, error: ready.error, bots: null, findings: null, unstarted: true }
-  const bots = want.pane ? await readBots($, pr) : null
-  const findings = want.pane ? await readReport($, pr) : null
+  const ready = await readReady($, pr, maxAge)
+  const limited = limitOf(ready.error)
+  const unread = ready.unstarted || limited !== null
+  // rlp would not start, or GitHub not answer, for the bots and findings either.
+  if (unread) return { pr, closed: false, ready: null, error: ready.error, bots: null, findings: null, unread, limited }
+  const bots = pane ? await readBots($, pr, maxAge) : null
+  const findings = pane ? await readReport($, pr, maxAge) : null
+  const limits = [limitOf(bots?.error ?? null), limitOf(findings?.error ?? null)]
 
   return {
     pr,
     closed: ready.value?.closed === true,
     ready: ready.value,
     error: ready.error,
-    bots,
-    findings,
-    unstarted: false,
+    // What a rate limit kept from being read stays as it was.
+    bots: limits[0] === null ? bots : null,
+    findings: limits[1] === null ? findings : null,
+    unread,
+    limited: limits.find(limit => limit !== null) ?? null,
   }
 }

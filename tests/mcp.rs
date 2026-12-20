@@ -610,6 +610,63 @@ async fn watches_a_pull_request() {
     client.cancel().await.unwrap();
 }
 
+/// A rate limit is no change to return for: the watch goes on after it.
+#[tokio::test]
+async fn waits_out_a_rate_limit() {
+    let (server, setup) = start(&finding()).await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .insert_header("retry-after", "-5")
+                .set_body_json(json!({ "message": "API rate limit exceeded" })),
+        )
+        .up_to_n_times(2)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let client = connect(&setup).await;
+    let args = json!({ "pr": PR, "bots": ["codex"], "timeout_secs": 30 });
+
+    let watched = success(&client, "rlp_watch", args).await;
+    assert_eq!(watched["end"], "paused", "{watched}");
+    let kinds: Vec<&str> = watched["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["event"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["limited", "head", "finding", "bot"], "{watched}");
+    client.cancel().await.unwrap();
+}
+
+/// A call that ran out of time before the reset: the next one asks GitHub
+/// nothing until then.
+#[tokio::test]
+async fn keeps_waiting_for_the_reset_in_the_next_call() {
+    let (server, setup) = start(&finding()).await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .insert_header("retry-after", "3600")
+                .set_body_json(json!({ "message": "API rate limit exceeded" })),
+        )
+        .expect(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let client = connect(&setup).await;
+    let args = json!({ "pr": PR, "bots": ["codex"], "timeout_secs": 1, "interval_secs": 0 });
+    for events in [2, 1] {
+        let watched = success(&client, "rlp_watch", args.clone()).await;
+        assert_eq!(watched["end"], "timeout", "{watched}");
+        let told = watched["events"].as_array().unwrap().len();
+        assert_eq!(told, events, "{watched}");
+    }
+    client.cancel().await.unwrap();
+}
+
 #[tokio::test]
 async fn watches_until_ready() {
     let (_server, setup) = start(&json!([])).await;
