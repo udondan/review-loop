@@ -112,8 +112,28 @@ function rowHeight(surface: string | undefined): number {
   return surface === undefined || surface === 'terminal' ? 1 : 1.6
 }
 
-// A line per pull request, each with its name linked to its page and a
-// button that opens the pane on it. The band is laid out in columns, since
+// What the name column of the band keeps beside the longest number: a space
+// and the ellipsis of a cut title, so the cut never reaches the number.
+const TAIL = 2
+
+// How the band names a pull request: its number, linked to its page, and its
+// title, dim, which gives way at its end where the band is too narrow. The
+// number is never cut, and nothing is left between it and the badges.
+function bandName({ Text, Link }: Elements, v: View, pr: string) {
+  const title = v.entries[pr]?.ready?.title ?? ''
+
+  return (
+    <Text wrap="truncate-end">
+      <Text bold color={prTone(v.entries[pr])}>
+        <Link href={url(pr)}>{short(pr, v.repos)}</Link>
+      </Text>
+      {title !== '' && <Text dimColor> {title}</Text>}
+    </Text>
+  )
+}
+
+// A line per pull request, each with its name and title and a button that
+// opens the pane on it. The band is laid out in columns, since
 // off the terminal the text is proportional and spaces line nothing up: the
 // names, the badges of one slot and the buttons each stand in a column, as
 // wide as its widest cell, every badge filling it; a badge a line lacks
@@ -147,15 +167,14 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, s
   return (
     <Box flexDirection="column">
       <Box flexDirection="row" flexWrap="nowrap" gap={1}>
-        <Box flexDirection="column" flexShrink={0}>
-          {prs.map(pr =>
-            cell(
-              `name:${pr}`,
-              <Text bold color={prTone(v.entries[pr])}>
-                <Link href={url(pr)}>{short(pr, v.repos)}</Link>
-              </Text>,
-            ),
-          )}
+        <Box
+          key="names"
+          flexDirection="column"
+          flexShrink={1}
+          minWidth={Math.max(0, ...prs.map(pr => short(pr, v.repos).length)) + TAIL}
+          overflow="hidden"
+        >
+          {prs.map(pr => cell(`name:${pr}`, bandName(el, v, pr)))}
         </Box>
         {columns([...lines.values()]).map(slot => (
           <Box key={`slot:${slot}`} flexDirection="column" alignItems="stretch" flexShrink={0}>
@@ -164,7 +183,7 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, s
         ))}
         <Box flexDirection="column" flexShrink={0}>
           {prs.map(pr =>
-            cell(`open:${pr}`, <Button key={`open:${pr}`} plain label="↗" onPress={() => open(pr)} />),
+            cell(`open:${pr}`, <Button key={`open:${pr}`} plain label="➜]" onPress={() => open(pr)} />),
           )}
         </Box>
       </Box>

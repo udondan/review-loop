@@ -664,8 +664,9 @@ marketplace on GitHub to the folder of `rlp`.
 ### Claude Code plugin
 
 The plugin brings the skill, a line above the prompt for each open pull
-request the session works on, and a pane, "Review loop". A line shows
-badges: the checks of the head, as counts of failed 🔴, running 🟡 and
+request the session works on, and a pane, "Review loop". A line shows the
+number of the pull request and its title, which gives way where the line is
+too narrow, then badges: the checks of the head, as counts of failed 🔴, running 🟡 and
 passed 🟢 ones; what keeps the pull request from a merge, by signs (💥 a
 conflict, ⏬ behind its base, 💬 open threads of people), or `✓ ready`; then
 each active bot with a sign for its state for the head and its open
@@ -691,7 +692,7 @@ website, therefore shows in their lines once you choose them or a command of
 `rlp` reads them. When the rate limit is used up, the lines keep their state,
 and one below them says when the band reads again.
 
-The button `↗` of a line, or `/rlp`, opens the pane. With
+The button `➜]` at the end of a line, or `/rlp`, opens the pane. With
 several pull requests, it lists them, each a button with its number and title. The open pane
 stays on its pull request while new ones join, also once it is merged or
 closed, until you choose another or remove it; until you choose one, the pane
