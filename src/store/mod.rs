@@ -322,11 +322,18 @@ impl Store {
 }
 
 /// Writes `value` to `path`. Readers never see half a file: it is written
-/// beside and then moved.
+/// beside and then moved. On Unix only the user can read it, since it may come
+/// from a private repository.
 fn replace<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
     fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
     let part = path.with_extension(format!("{}.part", std::process::id()));
-    fs::write(&part, serde_json::to_vec(value)?)?;
+    let mut options = OpenOptions::new();
+    options.create(true).write(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+        .open(&part)?
+        .write_all(&serde_json::to_vec(value)?)?;
     fs::rename(&part, path)
 }
 
@@ -372,6 +379,32 @@ mod tests {
 
     fn pr() -> PrRef {
         "octo/repo#7".parse().unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_user_can_read_what_came_from_github() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let answer = Answer {
+            url: "https://api.github.com/x".into(),
+            accept: "application/json".into(),
+            etag: "\"1\"".into(),
+            body: "{}".into(),
+        };
+        let value = store.saved_path(&pr(), "ready");
+        // A file of an earlier version, which others could read.
+        fs::create_dir_all(value.parent().unwrap()).unwrap();
+        fs::write(&value, "{}").unwrap();
+        fs::set_permissions(&value, fs::Permissions::from_mode(0o644)).unwrap();
+
+        store.save(&pr(), "ready", &1_u32).unwrap();
+        store.keep_answer(&answer).unwrap();
+        for path in [value, store.answer_path(&answer.url, &answer.accept)] {
+            let mode = fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "{}", path.display());
+        }
     }
 
     #[test]

@@ -239,7 +239,8 @@ doesn't count an unchanged one against the rate limit. Each time a command
 keeps or drops a part of a pull request, it writes the stamp file of that
 pull request anew; `rlp --json ready` names the file as `stamp`. Whatever
 shows the pull request can watch the file's time and read again as soon as
-it changes.
+it changes. On Linux and macOS, only your user can read the parts and
+answers in the store, since they may come from a private repository.
 
 The store does not grow for ever. Once a command reads a pull request as
 merged or closed, only its state stays; when it reads a new head, the
