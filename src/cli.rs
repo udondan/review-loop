@@ -329,6 +329,17 @@ pub struct WatchArgs {
 /// before it gives up instead of hanging with it.
 pub const AGENT_TIMEOUT: Duration = Duration::from_mins(2);
 
+/// The pauses before rlp reads from GitHub again what it could not answer
+/// for the moment. Together they stay well below the minute that the Claude
+/// Code plugin gives a command.
+pub const RETRY_PAUSES: [Duration; 5] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+    Duration::from_secs(16),
+];
+
 /// What a command needs from its surroundings.
 #[derive(Clone)]
 pub struct Env {
@@ -344,6 +355,9 @@ pub struct Env {
     pub path: OsString,
     /// How long rlp waits for a CLI of an agent before it gives up.
     pub agent_timeout: Duration,
+    /// How long rlp waits before each further try of a read that GitHub
+    /// could not answer for the moment.
+    pub retry_pauses: &'static [Duration],
     /// Whether a newer rlp updates the plugins by itself. Not a development
     /// build: it would replace the plugin in use with unreleased code, under
     /// a version that the release with that version then takes for its own.
@@ -360,6 +374,7 @@ impl std::fmt::Debug for Env {
             .field("data_dir", &self.data_dir)
             .field("path", &self.path)
             .field("agent_timeout", &self.agent_timeout)
+            .field("retry_pauses", &self.retry_pauses)
             .field("heal", &self.heal)
             .finish()
     }
@@ -375,6 +390,7 @@ impl Env {
             data_dir: dirs.as_ref().map(|d| d.data_dir().to_path_buf()),
             path: std::env::var_os("PATH").unwrap_or_default(),
             agent_timeout: AGENT_TIMEOUT,
+            retry_pauses: &RETRY_PAUSES,
             heal: !cfg!(debug_assertions),
             token: ["GH_TOKEN", "GITHUB_TOKEN"]
                 .into_iter()
@@ -715,7 +731,8 @@ pub(crate) fn ctx<'a>(
 pub(crate) async fn github(env: &Env, config: &Config, store: &Store) -> Result<Hub> {
     let github = &config.forge.github;
     let forge = GitHub::new(&github.api_url, token(env, &github.token_command).await?)?
-        .keeping(store.clone());
+        .keeping(store.clone())
+        .retrying(env.retry_pauses);
     Ok(Kept::new(forge, store.clone()))
 }
 
@@ -1097,6 +1114,7 @@ mod tests {
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,
+            retry_pauses: &RETRY_PAUSES,
             heal: !cfg!(debug_assertions),
         };
         // No user configuration: the store is in its default directory, which
@@ -1115,6 +1133,7 @@ mod tests {
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,
+            retry_pauses: &RETRY_PAUSES,
             heal: !cfg!(debug_assertions),
         }
     }

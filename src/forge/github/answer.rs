@@ -1,6 +1,8 @@
 //! The answers of GitHub: whether it accepted a request, and when a rate
 //! limit resets.
 
+use std::time::Duration;
+
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 use reqwest::header::{HeaderMap, RETRY_AFTER};
@@ -55,6 +57,27 @@ pub(super) async fn reach(request: RequestBuilder, what: &str) -> Result<Respons
         .send()
         .await
         .with_context(|| format!("can't reach GitHub to {what}"))
+}
+
+/// Sends `request`, and again after each of `pauses` while GitHub can't
+/// answer for the moment.
+pub(super) async fn reach_again(
+    request: RequestBuilder,
+    what: &str,
+    pauses: &[Duration],
+) -> Result<Response> {
+    for pause in pauses {
+        let again = request.try_clone().expect("a body in memory");
+        let response = reach(again, what).await?;
+        if !matches!(
+            response.status(),
+            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+        ) {
+            return Ok(response);
+        }
+        tokio::time::sleep(*pause).await;
+    }
+    reach(request, what).await
 }
 
 /// `response` if GitHub did what was asked; otherwise why not.

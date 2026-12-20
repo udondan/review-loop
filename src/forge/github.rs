@@ -20,7 +20,7 @@ use super::{
 use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
 use crate::store::{Answer, Store};
-use answer::{accepted, header, limited_until, names_limit, parsed, reach};
+use answer::{accepted, header, limited_until, names_limit, parsed, reach, reach_again};
 
 mod answer;
 
@@ -122,6 +122,8 @@ pub struct GitHub {
     changes: Arc<Mutex<HashMap<String, Option<String>>>>,
     /// Where answers are kept, to ask only whether they changed.
     answers: Option<Store>,
+    /// How long to wait before each further try of a read.
+    pauses: &'static [Duration],
 }
 
 impl GitHub {
@@ -163,7 +165,17 @@ impl GitHub {
             token,
             changes: Arc::default(),
             answers: None,
+            pauses: &[],
         })
+    }
+
+    /// Asks again for what GitHub could not answer for the moment (502, 503
+    /// or 504), after each of `pauses`. Only reads: a write may have
+    /// happened all the same.
+    #[must_use]
+    pub fn retrying(mut self, pauses: &'static [Duration]) -> Self {
+        self.pauses = pauses;
+        self
     }
 
     /// Keeps the answers of the REST API in `store`. What was read before is
@@ -225,7 +237,7 @@ impl GitHub {
         if let Some(kept) = &kept {
             request = request.header(IF_NONE_MATCH, &kept.etag);
         }
-        let response = reach(request, what).await?;
+        let response = Box::pin(reach_again(request, what, self.pauses)).await?;
         if let Some(kept) = kept
             && response.status() == StatusCode::NOT_MODIFIED
         {
@@ -315,6 +327,7 @@ impl GitHub {
         Ok(items)
     }
 
+    /// The answer to a GraphQL `query`, or to a mutation.
     async fn graphql<T: DeserializeOwned>(
         &self,
         query: &str,
@@ -324,7 +337,9 @@ impl GitHub {
         let request = self
             .request(Method::POST, &self.graphql_url())
             .json(&json!({ "query": query, "variables": variables }));
-        let response = self.send(request, what).await?;
+        let reads = query != RESOLVE_MUTATION;
+        let pauses = if reads { self.pauses } else { &[] };
+        let response = accepted(Box::pin(reach_again(request, what, pauses)).await?, what).await?;
         let until = limited_until(response.headers());
         let answer: GraphQlAnswer<T> = response
             .json()

@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{serve_editors, threads_page};
 use review_loop::forge::github::GitHub;
 use review_loop::forge::{
@@ -37,6 +39,69 @@ fn comment(n: u64) -> Value {
         "html_url": format!("https://github.com/octo/repo/pull/7#issuecomment-{n}"),
         "created_at": "2026-12-11T12:00:00Z",
     })
+}
+
+/// A read is tried again while GitHub can't answer for the moment, up to
+/// the last pause; a write, or any other refusal, is not.
+#[tokio::test]
+async fn reads_again_after_an_outage() {
+    const PAUSES: [Duration; 2] = [Duration::ZERO; 2];
+    let (server, github) = setup().await;
+    let github = github.retrying(&PAUSES);
+    let fails = |verb: &str, at: &str, status: u16| {
+        Mock::given(method(verb))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(status))
+    };
+    let query_fails = |query: &str| {
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .and(body_string_contains(query))
+            .respond_with(ResponseTemplate::new(503))
+    };
+    // Two failures, then the answer.
+    fails("GET", "/user", 503)
+        .up_to_n_times(1)
+        .with_priority(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    fails("GET", "/user", 504)
+        .up_to_n_times(1)
+        .with_priority(2)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "login": "me", "id": 1 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    github.current_user().await.unwrap();
+
+    fails("GET", "/repos/octo/repo/pulls/7", 502)
+        .expect(3)
+        .mount(&server)
+        .await;
+    fails("GET", "/repos/octo/repo/issues/7/comments", 500)
+        .expect(1)
+        .mount(&server)
+        .await;
+    fails("POST", "/repos/octo/repo/issues/7/comments", 503)
+        .expect(1)
+        .mount(&server)
+        .await;
+    query_fails("resolveReviewThread")
+        .expect(1)
+        .mount(&server)
+        .await;
+    query_fails("reviewThreads").expect(3).mount(&server).await;
+    assert!(err(github.pull(&pr()).await).contains("502 Bad Gateway"));
+    assert!(err(github.issue_comments(&pr()).await).contains("500 Internal"));
+    assert!(err(github.post_comment(&pr(), "hi").await).contains("503 Service"));
+    assert!(err(github.resolve_thread("T1").await).contains("503 Service"));
+    assert!(err(github.review_threads(&pr()).await).contains("503 Service"));
 }
 
 fn err<T>(result: anyhow::Result<T>) -> String {
