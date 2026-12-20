@@ -206,7 +206,7 @@ async function tick($: EngineInterface): Promise<void> {
     const changed = await stamped($, v)
     const stale = isStale(v, looked, now)
     if (stale && allDue(v)) return await look($)
-    const only = stale ? union(changed, due(v)) : changed
+    const only = stale ? union(changed, due(v, await paneUp($))) : changed
     if (only.length > 0) await look($, only)
   } finally {
     ticking = false

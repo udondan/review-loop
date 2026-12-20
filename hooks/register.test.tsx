@@ -919,6 +919,29 @@ test('a failed read leaves a merged pull request as it was', async ($, on) => {
   await at.unmount()
 })
 
+test('the open pane reads the findings of a merged pull request again after that failed', async ($, on) => {
+  let fails = false
+  const answer = (argv: readonly string[]) =>
+    fails && argv[2] === 'report' ? { exitCode: 2, stdout: '', stderr: 'rlp: no answer\n' } : null
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'], { answer })
+  fails = true
+  await at.end('owner/repo#6')
+  expect(await at.ui.find({ type: 'Text', text: 'rlp: no answer' })).toBeDefined()
+  // Another one is still open, and the pane stays on the merged one.
+  fails = false
+  await at.clock.advance(3 * 60_000)
+  await settle()
+  expect(await at.heading()).toMatch(/#6 ↗$/)
+  expect(await at.ui.find({ type: 'Text', text: 'rlp: no answer' })).toBeUndefined()
+  expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeDefined()
+  // Once read, it is left alone.
+  at.runs.length = 0
+  await at.clock.advance(10 * 60_000)
+  await settle()
+  expect(aged(at.runs).some(read => read.startsWith('owner/repo#6'))).toBe(false)
+  await at.unmount()
+})
+
 test('a merged pull request chosen in the pane is read once', async ($, on) => {
   const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'])
   await at.end('owner/repo#5')

@@ -47,8 +47,8 @@ function wanted(v: View, now: number, only?: string[]): string[] | undefined {
   return now < v.limited ? [] : undefined
 }
 
-// The ended pull requests a refresh of all reads: those never read, as after
-// a resume, and the one of the open pane until all it shows was read.
+// The ended pull requests to read without being asked: those never read, as
+// after a resume, and the one of the open pane until all it shows was read.
 function endedReads(v: View, current: string | null, up: boolean): string[] {
   return endedOf(v).filter(pr => v.entries[pr]?.ready == null || (up && pr === current && !isComplete(v, pr)))
 }
@@ -83,12 +83,12 @@ export function allDue(v: View): boolean {
 }
 
 // The pull requests to read once the band is old: the one the pane shows,
-// unless it ended, and those not read yet.
-export function due(v: View): string[] {
+// unless it ended and all of it was read, and those not read yet; `up` tells
+// whether the pane is open.
+export function due(v: View, up: boolean): string[] {
   const current = paneShows(v)
-  const unread = (pr: string) => v.entries[pr]?.ready == null
 
-  return [...v.named.filter(pr => pr === current || unread(pr)), ...endedOf(v).filter(unread)]
+  return [...v.named.filter(pr => pr === current || v.entries[pr]?.ready == null), ...endedReads(v, current, up)]
 }
 
 /** What a refresh read; `checkout` is undefined when it did not look. */
