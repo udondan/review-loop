@@ -5,7 +5,7 @@ import type { Bot, BotList, View } from '../types'
 
 import { KEPT, kept, restored, union } from './kept'
 import { toolPr } from './pr'
-import { applied, due, gathered, isStale, newest, planned } from './refresh'
+import { allDue, applied, due, gathered, isStale, newest, planned } from './refresh'
 import { failure, readBots, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
@@ -173,8 +173,7 @@ async function tick($: EngineInterface): Promise<void> {
     const changed = await stamped($, v)
     const now = await $.clock.now()
     const stale = isStale(v, looked, now)
-    // Without a named pull request, the checkout may have another one by now.
-    if (stale && v.named.length === 0) return await look($)
+    if (stale && allDue(v)) return await look($)
     const only = stale ? union(changed, due(v)) : changed
     if (only.length > 0) await look($, only)
   } finally {

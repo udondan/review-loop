@@ -4,8 +4,10 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
+use tokio::time::Instant;
 
 use super::Event;
+use super::pace::pause;
 use crate::forge::RateLimited;
 
 /// When the rate limit resets, and what to report, if `err` tells of one.
@@ -15,9 +17,14 @@ pub(super) fn limited(err: &anyhow::Error) -> Option<(Timestamp, Event)> {
     Some((until, Event::Limited { until, message }))
 }
 
-/// How long to wait until the rate limit resets at `reset`: a second more,
-/// since GitHub's clock may be a little behind.
-pub(super) fn left(reset: Timestamp) -> Duration {
-    let left = Duration::try_from(reset.duration_since(Timestamp::now()));
-    left.map_or(Duration::ZERO, |left| left + Duration::from_secs(1))
+/// Waits until the rate limit that resets at `reset` is over, if there is
+/// one; returns whether that was before the `deadline`. It waits a second
+/// more, since GitHub's clock may be a little behind.
+pub(super) async fn over(reset: Option<Timestamp>, deadline: Option<Instant>) -> bool {
+    let left = reset.map(|reset| Duration::try_from(reset.duration_since(Timestamp::now())));
+    // A reset that is past leaves a negative time, which is no `Duration`.
+    let Some(Ok(left)) = left else {
+        return true;
+    };
+    pause(left + Duration::from_secs(1), deadline).await
 }

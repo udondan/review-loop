@@ -1027,6 +1027,26 @@ test('a slow read of a pull request counts after a later one of another', async 
   await band.unmount()
 })
 
+test('a slow refresh does not bring back a pull request of the checkout that a later one found closed', async ($, on) => {
+  const closed = new Set<string>()
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  let reads = 0
+  engine(on, [], 0, { closed, hold: argv => (argv[2] === 'ready' && ++reads === 1 ? held : null) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settle()
+  expect(reads).toBe(1)
+  closed.add('owner/repo#7')
+  await $.tool.call({ tool: 'Bash', command: 'rlp merge owner/repo#7' })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Text', text: /#7/ })).toBeUndefined()
+  release()
+  await settle()
+  expect(await band.find({ type: 'Text', text: /#7/ })).toBeUndefined()
+  await band.unmount()
+})
+
 test('at the rate limit of GitHub the band keeps its state, says so and waits for the reset', async ($, on) => {
   const runs: string[][] = []
   let until: string | null = null
@@ -1053,21 +1073,22 @@ test('at the rate limit of GitHub the band keeps its state, says so and waits fo
   expect(await band.find({ type: 'Box', key: 'badge:status:1:owner/repo#72' })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /rate limit/ })).toBeUndefined()
 
-  // Until the reset the band does not grow old, and a call of rlp has it
-  // take only what rlp keeps.
+  // Until the reset the band reads nothing, also after a call of rlp.
   runs.length = 0
   await clock.advance(600_000)
   await settle()
   expect(aged(runs)).toEqual([])
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#72' })
   await settle()
-  expect(new Set(aged(runs))).toEqual(new Set([`owner/repo#72 ${ANY}`]))
+  expect(aged(runs)).toEqual([])
 
+  // Then it reads all once, since any may have changed in between.
   until = null
   runs.length = 0
   await clock.advance(605_000)
   await settle()
   expect(aged(runs)).toContain('owner/repo#72 120')
+  expect(aged(runs)).toContain(`owner/repo#71 ${ANY}`)
   expect(await band.find(told)).toBeUndefined()
   await band.unmount()
 })

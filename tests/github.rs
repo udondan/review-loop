@@ -732,6 +732,18 @@ async fn reports_missing_data_and_unreachable_hosts() {
         "unexpected answer from GitHub to resolve thread T1"
     );
 
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .respond_with(ResponseTemplate::new(201).set_body_string("{"))
+        .mount(&server)
+        .await;
+    let err = github.post_comment(&pr(), "hi").await.unwrap_err();
+    assert!(
+        err.to_string()
+            .starts_with("unexpected answer from GitHub to "),
+        "{err}"
+    );
+
     // Nothing listens on port 9 of the local host.
     let offline = GitHub::new("http://127.0.0.1:9", "t".into()).unwrap();
     let err = offline.current_user().await.unwrap_err();

@@ -26,8 +26,6 @@ export type Plan = {
   reads: string[]
   /** The one the pane shows, or would show. */
   current: string | null
-  /** How many seconds old what rlp keeps of `current` may be. */
-  maxAge: number
 }
 
 // gh asks GitHub too: not at a rate limit, nor for a part of the band.
@@ -37,9 +35,18 @@ async function checkoutOf($: EngineInterface, v: View, asks: boolean): Promise<s
   return v.named.length === 0 ? checkoutPr($) : null
 }
 
-export async function planned($: EngineInterface, v: View, now: number, only?: string[]): Promise<Plan> {
-  const waits = v.limited !== null && now < v.limited
-  const checkout = await checkoutOf($, v, only === undefined && !waits)
+// Until a rate limit resets, nothing is read: rlp asks GitHub for the
+// configuration in the repository even when it keeps all the rest. The first
+// refresh after that reads all, for what changed in between.
+function wanted(v: View, now: number, only?: string[]): string[] | undefined {
+  if (v.limited === null) return only
+
+  return now < v.limited ? [] : undefined
+}
+
+export async function planned($: EngineInterface, v: View, now: number, named?: string[]): Promise<Plan> {
+  const only = wanted(v, now, named)
+  const checkout = await checkoutOf($, v, only === undefined)
   const prs = shown({ ...v, checkout })
 
   return {
@@ -48,7 +55,6 @@ export async function planned($: EngineInterface, v: View, now: number, only?: s
     prs,
     reads: only === undefined ? prs : prs.filter(pr => only.includes(pr)),
     current: paneShows({ ...v, checkout }),
-    maxAge: waits ? ANY_AGE_S : MAX_AGE_S,
   }
 }
 
@@ -56,6 +62,13 @@ export async function planned($: EngineInterface, v: View, now: number, only?: s
 // counts as old only after the reset.
 export function isStale(v: View, looked: number, now: number): boolean {
   return v.limited === null ? now - looked >= STALE_MS : now >= v.limited
+}
+
+// Whether to read all once the band is old: without a named pull request, the
+// checkout may have another one by now, and after a rate limit, any of them
+// may have changed.
+export function allDue(v: View): boolean {
+  return v.named.length === 0 || v.limited !== null
 }
 
 // The pull requests to read once the band is old: the one the pane shows,
@@ -80,7 +93,7 @@ export async function gathered($: EngineInterface, v: View, plan: Plan, open: bo
   const results = await Promise.all(
     reads.map(async pr =>
       pr === current
-        ? readPr($, pr, { pane: open, maxAge: plan.maxAge })
+        ? readPr($, pr, { pane: open, maxAge: MAX_AGE_S })
         : readPr($, pr, { pane: false, maxAge: ANY_AGE_S }),
     ),
   )
@@ -110,10 +123,12 @@ function latest(part: string, mine: number): boolean {
   return true
 }
 
-// What the refresh `mine` read and no later one saved already.
+// What the refresh `mine` read and no later one saved already. If a later one
+// read the pull request of the checkout, it also knows whether that is closed.
 export function newest(got: Got, mine: number): Got {
   const results = got.results.filter(r => latest(r.pr, mine))
-  const checkout = got.checkout !== undefined && latest('checkout', mine) ? got.checkout : undefined
+  const outdated = got.results.some(r => r.pr === got.checkout && !results.includes(r))
+  const checkout = got.checkout !== undefined && !outdated && latest('checkout', mine) ? got.checkout : undefined
   if (latest('rest', mine)) return { ...got, results, checkout }
 
   return { results, checkout, plain: null, repos: null, cli: null }

@@ -19,7 +19,7 @@ use super::{Checked, Ctx, check_new};
 use crate::bots::{Bots, State};
 use crate::forge::{Check, Forge};
 use crate::matcher::LlmBackend;
-use pace::{next_interval, outstanding};
+use pace::{next_interval, outstanding, pause};
 
 mod checks;
 mod limit;
@@ -146,18 +146,14 @@ type SeenBot = (
 /// What a watch reported so far, so [`resume`] reports only what changed
 /// since.
 #[derive(Debug, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent facts of earlier polls, not one state"
-)]
 pub struct Seen {
     /// Whether to return after the first poll that reported something.
     pause: bool,
     head: Option<String>,
     /// The polls in a row that failed.
     errors: u32,
-    /// Whether the rate limit that holds up the polls was reported.
-    limited: bool,
+    /// When the rate limit that holds up the polls resets; it was reported.
+    limited: Option<Timestamp>,
     /// The findings checked for good.
     findings: BTreeSet<String>,
     /// The findings reported.
@@ -217,7 +213,6 @@ async fn run<F: Forge, L: LlmBackend>(
 ) -> Result<End> {
     ready::known(&ctx.config.bots, options.ready.names())?;
     let deadline = options.timeout.map(|t| Instant::now() + t);
-    let expired = || deadline.is_some_and(|d| Instant::now() >= d);
     let reported = AtomicBool::new(false);
     let mut emit = |event: &Event| {
         // A failed poll is tried again: it is no change to report.
@@ -225,18 +220,17 @@ async fn run<F: Forge, L: LlmBackend>(
         reported.fetch_or(!failed, Ordering::Relaxed);
         emit(event)
     };
-    loop {
-        let mut reset = Duration::ZERO;
+    // The limit may also be one that an earlier call with this `seen` hit.
+    while limit::over(seen.limited, deadline).await {
         match poll(ctx, llm, options, seen, &mut emit).await {
             Ok(Some(end)) => return Ok(end),
             Ok(None) => {
                 seen.errors = 0;
-                seen.limited = false;
+                seen.limited = None;
             }
             Err(err) if let Some((resets, limited)) = limit::limited(&err) => {
-                reset = limit::left(resets);
                 seen.outstanding = None;
-                if !std::mem::replace(&mut seen.limited, true) {
+                if seen.limited.replace(resets).is_none() {
                     emit(&limited)?;
                 }
             }
@@ -257,13 +251,7 @@ async fn run<F: Forge, L: LlmBackend>(
         if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
-        let interval = next_interval(options, seen.outstanding).max(reset);
-        // Past the deadline, the wait is nothing and the loop ends below.
-        let wait = deadline.map_or(interval, |d| {
-            interval.min(d.saturating_duration_since(Instant::now()))
-        });
-        tokio::time::sleep(wait).await;
-        if expired() {
+        if !pause(next_interval(options, seen.outstanding), deadline).await {
             break;
         }
     }
