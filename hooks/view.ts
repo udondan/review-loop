@@ -133,11 +133,16 @@ function endedAfter(old: View, results: Read[], { now, keep }: Moment): View['en
   return ended
 }
 
-// What is left of `before` after a read of an ended pull request: it stays
-// as it was when the read failed, since nothing of it changes any more.
+// The entry after a read of a pull request that may have ended. One that just
+// did keeps no bots and findings from before, which may lack what came last:
+// the pane reads them anew. Later, it stays as it was when a read failed,
+// since nothing of it changes any more.
 function entryOf(old: View, read: Read): Entry {
   const before = old.entries[read.pr]
   const after = entryAfter(before, read)
+  if (read.closed && !isEnded(old, read.pr)) {
+    return { ...after, list: read.bots?.list ?? null, report: read.findings?.report ?? null }
+  }
   if (!isEnded(old, read.pr) || after.ready !== null || before?.ready == null) return after
 
   return { ...after, ready: before.ready, error: before.error }

@@ -1505,6 +1505,29 @@ test('a readiness that is no JSON is shown as an error', async ($, on) => {
   await band.unmount()
 })
 
+test('the pane reads the findings anew of a pull request merged while it was closed', async ($, on) => {
+  const runs: string[][] = []
+  const closed = new Set<string>()
+  const report = { ...REPORT, open: [] as object[] }
+  const opened: string[] = []
+  engine(on, runs, 1, { closed, report, opened })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await open($)
+  await settle()
+  opened.length = 0
+  // A finding comes in, then the merge, and only the band reads.
+  report.open = [OPEN]
+  closed.add('owner/repo#42')
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  await settle()
+  await open($)
+  await settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Link', text: /c\.rs/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('a switch shows at once in the pull request it was made for', () => {
   const list = { ...LIST, bots: LIST.bots.map(bot => ({ ...bot, active: 'on' as const })) }
   const entries = { 'x/y#9': { list }, 'x/y#8': { list: null }, 'a/b#1': { list } } as never
