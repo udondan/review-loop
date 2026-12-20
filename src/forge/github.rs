@@ -12,9 +12,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::rules::{BranchRule, RequiredChecks, wanted};
 use super::{
-    Check, CheckState, Comment, CommitStatus, Forbidden, Forge, MergeMessage, MergeMethod, Merged,
-    OpenPull, Pull, RateLimited, Thread,
+    BaseRules, Check, CheckState, Comment, CommitStatus, Forbidden, Forge, MergeMessage,
+    MergeMethod, Merged, OpenPull, Pull, RateLimited, Thread,
 };
 use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
@@ -651,27 +652,6 @@ struct Distance {
     behind_by: u64,
 }
 
-/// A rule of a branch, from a ruleset.
-#[derive(Deserialize)]
-struct BranchRule {
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(default)]
-    parameters: Option<RuleParameters>,
-}
-
-#[derive(Deserialize)]
-struct RuleParameters {
-    #[serde(default)]
-    strict_required_status_checks_policy: bool,
-}
-
-/// The required checks of a branch protection.
-#[derive(Deserialize)]
-struct RequiredChecks {
-    strict: bool,
-}
-
 #[derive(Deserialize)]
 struct ComparedFile {
     filename: String,
@@ -1080,35 +1060,30 @@ impl Forge for GitHub {
         Ok(changes)
     }
 
-    async fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> Result<bool> {
+    async fn base_rules(&self, pr: &PrRef, base: &str) -> Result<BaseRules> {
         let repo = format!("repos/{}/{}", pr.owner(), pr.repo());
         let what = format!("read the rules of {base}");
         let branch = segment(base);
-        let strict_rule = |rules: Vec<BranchRule>| {
-            rules.iter().any(|r| {
-                r.kind == "required_status_checks"
-                    && r.parameters
-                        .as_ref()
-                        .is_some_and(|p| p.strict_required_status_checks_policy)
-            })
-        };
         // A branch has far fewer rules than fit on a page.
         let path = format!("{repo}/rules/branches/{branch}?per_page=100");
         let rules = self.get_optional::<Vec<BranchRule>>(&path, &what).await;
-        let mut strict = readable(rules)?.flatten().is_some_and(strict_rule);
-        if !strict {
-            // Reading the protection of a branch needs admin rights.
-            let what = format!("read the protection of {base}");
-            let path = format!("{repo}/branches/{branch}/protection/required_status_checks");
-            let checks = self.get_optional::<RequiredChecks>(&path, &what).await;
-            strict = readable(checks)?.flatten().is_some_and(|c| c.strict);
-        }
-        if !strict {
-            return Ok(false);
-        }
+        let wanted = wanted(readable(rules)?.flatten().unwrap_or_default());
+        // Reading the protection of a branch needs admin rights.
+        let what = format!("read the protection of {base}");
+        let path = format!("{repo}/branches/{branch}/protection/required_status_checks");
+        let checks = self.get_optional::<RequiredChecks>(&path, &what).await;
+        Ok(wanted.and(readable(checks)?.flatten().unwrap_or_default()))
+    }
+
+    async fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> Result<bool> {
         let what = format!("compare {sha} with {base}");
         // Only how far: the commits it lists are left out.
-        let path = format!("{repo}/compare/{branch}...{sha}?per_page=1");
+        let path = format!(
+            "repos/{}/{}/compare/{}...{sha}?per_page=1",
+            pr.owner(),
+            pr.repo(),
+            segment(base)
+        );
         let distance = self.get_optional::<Distance>(&path, &what).await?;
         Ok(distance.is_some_and(|d| d.behind_by > 0))
     }

@@ -11,7 +11,7 @@ use super::rounds::rounds;
 use super::selection::{Selection, select};
 use super::status::{OpenThread, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
-use crate::forge::{Check, CheckState, Forge};
+use crate::forge::{BaseRules, Check, CheckState, Forge, Pull};
 
 /// Whether a pull request is ready to merge, and what it waits for.
 #[derive(Debug, Serialize)]
@@ -25,7 +25,8 @@ pub struct Readiness {
     /// The required bots, by name.
     pub bots: Vec<BotReady>,
     pub open_threads: Vec<OpenThread>,
-    /// The checks that did not pass.
+    /// The checks that did not pass. A check the base branch requires that
+    /// the head does not have yet is pending, without a URL.
     pub checks: Vec<Check>,
     /// The checks that passed, or were skipped.
     pub passed: Vec<Check>,
@@ -113,6 +114,38 @@ impl Options<'_> {
             .chain(self.max_reviews.iter().map(|(bot, _)| bot))
             .chain(self.waive)
     }
+}
+
+/// What the base branch wants before a merge; nothing once `pull` is closed.
+async fn base_rules<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull) -> Result<BaseRules> {
+    if pull.open {
+        ctx.forge.base_rules(ctx.pr, &pull.base).await
+    } else {
+        Ok(BaseRules::default())
+    }
+}
+
+/// The checks that passed, and those that did not. Of the `required` ones,
+/// those not in `checks` are pending: GitHub lists a check only once
+/// something reports it, and does not merge before.
+fn split(checks: Vec<Check>, required: Vec<String>) -> (Vec<Check>, Vec<Check>) {
+    let missing: Vec<Check> = required
+        .into_iter()
+        .filter(|name| checks.iter().all(|c| c.name != *name))
+        .map(|name| Check {
+            name,
+            state: CheckState::Pending,
+            url: None,
+            report: None,
+            running: None,
+            skipped: false,
+            annotations: 0,
+        })
+        .collect();
+    checks
+        .into_iter()
+        .chain(missing)
+        .partition(|c| c.state == CheckState::Success)
 }
 
 /// Fails unless every bot in `names` is configured and enabled.
@@ -317,17 +350,16 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         .collect();
     // Without the checks, nothing is ready: some bots report only in them.
     let checks = snapshot.checks?;
-    let (passed, checks): (Vec<Check>, Vec<Check>) = if options.ignore_checks {
+    let pull = &snapshot.pull;
+    let rules = base_rules(ctx, pull).await?;
+    let (passed, checks) = if options.ignore_checks {
         (Vec::new(), Vec::new())
     } else {
-        checks
-            .into_iter()
-            .partition(|c| c.state == CheckState::Success)
+        split(checks, rules.checks)
     };
     // Without a bot, nothing has reviewed the pull request yet, unless it needs no review.
     let reviewed = (!bots.is_empty() || all_waived.is_some()) && bots.iter().all(|b| b.ready);
-    let pull = &snapshot.pull;
-    let behind = pull.open && ctx.forge.behind(ctx.pr, &pull.base, &pull.head).await?;
+    let behind = rules.up_to_date && ctx.forge.behind(ctx.pr, &pull.base, &pull.head).await?;
     let clear = status.open_threads.is_empty() && checks.is_empty() && !pull.conflict && !behind;
     Ok(Readiness {
         ready: reviewed && clear && pull.open,
