@@ -10,7 +10,7 @@ import { failure, readBots, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
 import { switchArgs } from './switch'
-import { EMPTY, flipped, paneShows, shown } from './view'
+import { EMPTY, flipped, naming, paneShows, shown } from './view'
 
 const PANE = 'rlp'
 const TITLE = 'Review loop'
@@ -65,7 +65,7 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
   const v = await read($, view)
   const plan = await planned($, v, now, only)
   if (plan.current === null || plan.reads.includes(plan.current)) looked = now
-  const open = (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
+  const open = await paneUp($)
   // The open pane shows at once which bot is on, from the configuration,
   // which rlp reads without GitHub; how they reviewed follows.
   if (open) {
@@ -75,6 +75,10 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
   const got = newest(await gathered($, v, plan, open), mine)
   await update($, view, old => applied(old, got, now))
   await keep($)
+  // The one that takes the place of a closed one in the open pane was read
+  // for the band alone until now.
+  const next = paneShows(await read($, view))
+  if (open && next !== null && got.results.some(r => r.closed && r.pr === plan.current)) await refresh($, [next])
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
@@ -132,6 +136,10 @@ async function reset($: EngineInterface): Promise<void> {
   await write($, ['reset', '--local'], 'local bot choice removed')
 }
 
+async function paneUp($: EngineInterface): Promise<boolean> {
+  return (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
+}
+
 async function openPane($: EngineInterface, pr: string | null): Promise<void> {
   if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
   await $.ui.open({ id: PANE, title: TITLE })
@@ -141,8 +149,7 @@ async function openPane($: EngineInterface, pr: string | null): Promise<void> {
 // The band's button: opens the pane on `pr`, switches an open pane to it,
 // and closes the pane when it shows `pr` already.
 async function togglePane($: EngineInterface, pr: string): Promise<void> {
-  const up = (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
-  if (up && (await read($, view)).selected === pr) return $.ui.close({ id: PANE })
+  if ((await paneUp($)) && paneShows(await read($, view)) === pr) return $.ui.close({ id: PANE })
   await openPane($, pr)
 }
 
@@ -215,14 +222,10 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const named = toolPr(e as { tool: string; command?: unknown; pr?: unknown })
     if (named !== undefined && named !== null) {
-      const pr = named
-      await update($, view, old => ({
-        ...old,
-        named: old.named.includes(pr) ? old.named : [...old.named, pr],
-        selected: pr,
-      }))
+      const up = await paneUp($)
+      await update($, view, old => naming(old, named, up))
       await keep($)
-      void look($, [pr])
+      void look($, [named])
     }
     const ran = await next(e)
     // The call's result does not wait for GitHub.

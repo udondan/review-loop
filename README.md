@@ -670,8 +670,7 @@ band looks every 1.5 seconds at the time of each pull request's stamp file,
 which asks neither `rlp` nor GitHub. As soon as any `rlp` command, such as a
 running `rlp watch`, kept something new of a pull request, its line
 refreshes from what that command read, without asking GitHub again. Only the
-pull request the pane shows, which is the one a call of `rlp` named last until
-you choose another, is also read from GitHub (`rlp ready --max-age 120`),
+pull request the pane shows is also read from GitHub (`rlp ready --max-age 120`),
 after a call of `rlp` that names it and once it is 130 seconds old. The others
 show what `rlp` keeps of them, so many open pull requests don't use up
 GitHub's rate limit. A change made without `rlp`, such as a merge on the
@@ -680,7 +679,9 @@ website, therefore shows in their lines once you choose them or a command of
 and one below them says when the band reads again.
 
 The button `↗` of a line, or `/rlp`, opens the pane. With
-several pull requests, a button for each switches between them. Its heading
+several pull requests, a button for each switches between them. The open pane
+stays on its pull request while new ones join, until you choose another or it
+is merged or closed; until you choose one, the pane opens on the newest. Its heading
 spells out what keeps the pull request from a merge and links to it. The
 pane has three tabs, each with the counts of its rows by color. **Checks** lists every check of the head (failed, running,
 passed, skipped), a failed one linked to its run. **Findings** lists every

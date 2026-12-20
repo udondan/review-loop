@@ -14,6 +14,18 @@ export function paneShows(v: View): string | null {
   return prs.at(-1) ?? null
 }
 
+// The view once a call of rlp named `pr`. What the pane shows is the user's
+// choice: an open pane (`up`) stays on its pull request while others join,
+// unless that one gives way, as the checkout's does to the first one named.
+export function naming(old: View, pr: string, up: boolean): View {
+  const named = old.named.includes(pr) ? old.named : [...old.named, pr]
+  const next = { ...old, named }
+  if (!up) return next
+  const before = paneShows(old)
+
+  return { ...next, selected: before !== null && named.includes(before) ? before : pr }
+}
+
 /** The bots rlp listed, or why it could not. */
 export type Bots = { list: BotList | null; error: string | null }
 
