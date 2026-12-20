@@ -739,3 +739,161 @@ async fn a_bot_at_its_limit_waits_for_its_threads() {
         "{text}"
     );
 }
+
+/// The result of Claude for the head, with an issue only in its summary.
+fn claude_result(id: u64) -> Value {
+    json!({ "id": id, "user": { "login": "claude[bot]" },
+            "body": format!("The loop never ends.\n\nReview result: 1 issue found in {HEAD}"),
+            "html_url": url(id), "created_at": "2026-12-11T12:40:00Z" })
+}
+
+fn says(id: u64, login: &str, body: &str, at: &str) -> Value {
+    json!({ "id": id, "user": { "login": login }, "body": body,
+            "html_url": url(id), "created_at": at })
+}
+
+fn claude_thread(resolved: bool, commit: &Value) -> Value {
+    let mut thread = thread(40, resolved);
+    let comment = &mut thread["comments"]["nodes"][0];
+    comment["author"]["login"] = json!("claude");
+    comment["originalCommit"] = commit.clone();
+    thread
+}
+
+async fn claude_is_ready(threads: Value, answers: &[Value]) -> (bool, String) {
+    let mut comments = vec![claude_result(14)];
+    comments.extend_from_slice(answers);
+    let server = serve(Pull {
+        threads,
+        comments: json!(comments),
+        reviews: json!([]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup
+        .run_out(&["ready", "octo/repo#7", "--bot", "claude"])
+        .await;
+    (result.is_ok(), text)
+}
+
+/// A result that names an issue without an inline comment on the commit is
+/// open until someone answers it.
+#[tokio::test]
+async fn a_result_without_its_findings_needs_an_answer() {
+    let open = format!(
+        "HEAD {HEAD}\n\
+         BOT claude waiting findings 1/1 {}\n\
+         OPEN 14 claude - {}\n\
+         NOT_READY\n",
+        url(14),
+        url(14)
+    );
+    let later = "2026-12-11T12:50:00Z";
+    for (threads, answers) in [
+        (json!([]), vec![]),
+        // Threads of another commit and of another bot.
+        (
+            json!([
+                claude_thread(true, &json!({ "oid": "0ld" })),
+                thread(30, true)
+            ]),
+            vec![],
+        ),
+        // An earlier comment, one of a bot, and links to other comments.
+        (
+            json!([]),
+            vec![
+                says(15, "me", &url(14), "2026-12-11T12:30:00Z"),
+                says(16, "codex", "No link.", later),
+                says(17, "chatgpt-codex-connector[bot]", &url(14), later),
+                says(18, "me", &url(141), later),
+            ],
+        ),
+    ] {
+        assert_eq!(
+            claude_is_ready(threads, &answers).await,
+            (false, open.clone())
+        );
+    }
+
+    let answer = format!("{}\n\nFixed in abc.", url(14));
+    for (threads, answers) in [
+        (
+            json!([claude_thread(true, &json!({ "oid": HEAD }))]),
+            vec![],
+        ),
+        // GitHub no longer tells the commit.
+        (json!([claude_thread(true, &Value::Null)]), vec![]),
+        (json!([]), vec![says(15, "me", &answer, later)]),
+    ] {
+        let (ready, text) = claude_is_ready(threads, &answers).await;
+        assert!(ready, "{text}");
+    }
+}
+
+/// A push does not settle it: the result of an earlier head stays open.
+#[tokio::test]
+async fn a_result_without_its_findings_stays_open_after_a_push() {
+    let mut earlier = claude_result(13);
+    earlier["body"] = json!("The loop never ends.\n\nReview result: 1 issue found in 01dc0de");
+    earlier["created_at"] = json!("2026-12-11T10:00:00Z");
+    let (ready, text) = claude_is_ready(
+        json!([claude_thread(true, &json!({ "oid": HEAD }))]),
+        &[earlier],
+    )
+    .await;
+    assert!(!ready, "{text}");
+    assert!(
+        text.contains(&format!("OPEN 13 claude - {}", url(13))),
+        "{text}"
+    );
+    assert!(!text.contains("OPEN 14"), "{text}");
+}
+
+/// An answer given on GitHub or from another machine, which the store does
+/// not know, settles it for `report` too.
+#[tokio::test]
+async fn an_answer_on_github_settles_a_result_without_its_findings() {
+    let server = serve(Pull {
+        threads: json!([]),
+        comments: json!([
+            claude_result(14),
+            says(15, "me", &url(14), "2026-12-11T12:50:00Z")
+        ]),
+        reviews: json!([]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
+    assert!(!report.contains("OPEN"), "{report}");
+}
+
+/// Such a result is listed, and answered, like any finding.
+#[tokio::test]
+async fn a_result_without_its_findings_is_a_finding() {
+    let server = serve(Pull {
+        threads: json!([]),
+        comments: json!([claude_result(14)]),
+        reviews: json!([]),
+        ..Pull::default()
+    })
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_string_contains(url(14)))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 99 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
+    assert!(report.contains("OPEN 14 claude"), "{report}");
+    setup
+        .run(&["reject", "octo/repo#7", "14", "--reason", "It ends."])
+        .await
+        .unwrap();
+    let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
+    assert!(!report.contains("OPEN"), "{report}");
+}

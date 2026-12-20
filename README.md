@@ -171,7 +171,8 @@ files, so comments in them are lost.
 
 `status` prints `HEAD <sha>`, then `BOT <bot> <state> <url>` for every bot
 that took part, then `OPEN <id> <bot or author> <path:line> <url>` for every
-open review thread. The state is the bot's latest result for the head:
+open review thread and every result comment that is a finding itself (see
+`needs_finding` in the configuration). The state is the bot's latest result for the head:
 `clean`, `findings`, `quota` (its usage limit was reached), `error` or
 `declined` (it would not review the pull request, for example because it is
 too large); it is
@@ -404,7 +405,11 @@ from `gh auth token`.
   Review result: 2 issues found in <sha of the reviewed commit>
   ```
 
-  Findings go into inline comments. The workflow
+  Findings go into inline comments. If the result names issues but Claude has
+  no inline comment on that commit, for example because posting it failed,
+  the summary comment itself is a finding: `rlp` lists it as open, and the
+  pull request is not ready until you answer it with `rlp reject` or
+  `rlp fixed`, or with a comment of your own that links to it. The workflow
   [claude-review.yml](https://github.com/udondan/review-loop/blob/main/.github/workflows/claude-review.yml)
   of this repository does that on every push. It needs the Claude GitHub App
   on the repository and a token from `claude setup-token` in the secret
@@ -856,6 +861,7 @@ fixed = "Fixed in {sha}.{note}"
 # A fix recorded with the wrong commit, corrected with `fixed --amend`.
 amended = "Correction: fixed in {sha}, not in {wrong}.{note}"
 # A reply to a comment on the conversation.
+# Keep {url}: the link shows that the comment has an answer.
 comment = "{url}\n\n{reply}"
 # A reply to one of several findings in a review or comment.
 part = "{url}\n\n> {title}\n\n{reply}"
@@ -903,7 +909,9 @@ item = '(?m)^- `(?P<path>[^`:]+):(?P<line>\d+)` (?P<text>.+)$'
 # issue_comments or checks: the completed check runs of the bot's app, as
 # text with the name, the title and the summary on one line each. A result
 # with `fallback = true` only counts while the bot has no other `clean` or
-# `findings` for the head.
+# `findings` for the head. With `needs_finding = true`, an issue comment with
+# the state findings is a finding itself if the bot opened no review thread
+# on the reviewed commit.
 # A comment or review that someone else changed last is not the bot's.
 [[bots.my-reviewer.outcome]]
 in = "issue_comments"

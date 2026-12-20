@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use serde::{Serialize, Serializer};
 
 use super::Ctx;
+use super::finding::stands_alone;
 use crate::bots::{BotSpec, Bots, ReportedIn, State, Verdict};
 use crate::forge::{Check, Comment, Forbidden, Forge, Pull, Thread};
 
@@ -78,10 +79,11 @@ impl Serialize for Progress {
     }
 }
 
-/// A review thread that is not resolved.
+/// A review thread that is not resolved, or a comment with a result that is
+/// a finding itself and has no answer.
 #[derive(Debug, Serialize)]
 pub struct OpenThread {
-    /// The ID of its first comment.
+    /// The ID of its first comment, or of the comment.
     pub id: u64,
     /// The bot that opened it, if a bot did.
     pub bot: Option<String>,
@@ -473,6 +475,22 @@ pub async fn status<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Status> {
     Ok(summarize(&ctx.config.bots, &Snapshot::read(ctx).await?))
 }
 
+/// The results on the conversation that are findings themselves and that
+/// nobody answered, whichever commit they are for: like a review thread, they
+/// stay open across pushes.
+fn unanswered(bots: Bots<'_>, snapshot: &Snapshot) -> impl Iterator<Item = OpenThread> {
+    let comments = &snapshot.comments;
+    let open = move |c: &&Comment| stands_alone(bots, c, &snapshot.threads, comments);
+    comments.iter().filter(open).map(move |comment| OpenThread {
+        id: comment.id,
+        bot: bots.author(comment).map(|(name, _)| name.to_owned()),
+        author: comment.author.clone(),
+        path: None,
+        line: None,
+        url: comment.url.clone(),
+    })
+}
+
 /// Where the review stands in `snapshot`, with the bots of `specs`.
 pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Status {
     let mut seen = Seen {
@@ -521,6 +539,7 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
     for check in snapshot.checks.iter().flatten() {
         seen.work_check(check);
     }
+    open_threads.extend(unanswered(seen.bots, snapshot));
     let bots = seen
         .tracks
         .into_iter()

@@ -76,6 +76,11 @@ pub struct Outcome {
     /// that the review is over.
     #[serde(default)]
     pub fallback: bool,
+    /// Set to true for a comment with the state `findings` whose findings
+    /// are review threads on the reviewed commit. If the bot has none there,
+    /// the comment itself is a finding that needs an answer.
+    #[serde(default)]
+    pub needs_finding: bool,
 }
 
 /// A comment, review or check run that shows that the bot reviews the head,
@@ -141,6 +146,9 @@ pub struct Verdict {
     pub commit: Option<String>,
     /// Whether it only counts without another `clean` or `findings`.
     pub fallback: bool,
+    /// Whether it is a finding itself without a review thread of the bot on
+    /// the reviewed commit.
+    pub needs_finding: bool,
 }
 
 impl Outcome {
@@ -150,6 +158,7 @@ impl Outcome {
             state: self.state,
             commit: self.commit.as_ref().and_then(|pattern| pattern.find(body)),
             fallback: self.fallback,
+            needs_finding: self.needs_finding && self.state == State::Findings,
         })
     }
 }
@@ -174,6 +183,7 @@ mod tests {
                 state: State::Clean,
                 commit: Some("abc123".into()),
                 fallback: false,
+                needs_finding: false,
             })
         );
         assert_eq!(
