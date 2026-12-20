@@ -22,3 +22,9 @@ configurable with a neutral default.
 - Tests never reach GitHub or a language model.
 - In `README.md`, every link and image uses an absolute `https://` URL,
   because crates.io renders it outside the repository.
+- Before you change how the Claude Code plugin looks (band, pane, badges,
+  buttons, texts), build a preview plugin first: a separate mod with sample
+  data, outside this repository, that shows the new look and reacts to its
+  buttons. Implement the change, and push it, only after the user accepted the
+  preview. If the look changes again later, such as after a review finding,
+  show a new preview first.
