@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Bot, BotList, Tab, View } from '../types'
 
+import { clip } from './clip'
 import { tabOf, versions } from './rows'
 import { drawChecks, drawFindings, drawTabs } from './tabs'
 import { limitLine, line, merge, prTone, row } from './text'
@@ -285,11 +286,52 @@ function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null, hei
   )
 }
 
-// The pane on one pull request: a button for each shown, if there are
-// several; its state; then a tab of its checks, its findings or its bots.
+/** Where the pane is drawn, and how many columns it has. */
+export type Room = { surface?: string; columns: number }
+
+// What a button takes beside its label: `[ ` and ` ]`.
+const CHROME = 4
+
+// A pull request in the list of the pane: its number and as much of its
+// title as fits into `columns`.
+function named(v: View, pr: string, columns: number): string {
+  const name = short(pr, v.repos)
+  const title = clip(v.entries[pr]?.ready?.title ?? '', columns - CHROME - name.length - 1)
+
+  return title === '' ? name : `${name} ${title}`
+}
+
+// The link to a pull request in the heading: its number, its title, which
+// alone gives way where the line is too narrow, and an arrow.
+function heading({ Box, Text, Link }: Elements, v: View, pr: string) {
+  const name = short(pr, v.repos)
+  const title = v.entries[pr]?.ready?.title ?? ''
+  const color = prTone(v.entries[pr])
+  const link = (key: string, text: string) => (
+    <Box key={key} flexShrink={0}>
+      <Text bold color={color}>
+        <Link href={url(pr)}>{text}</Link>
+      </Text>
+    </Box>
+  )
+  if (title === '') return [link('link', `${name} ↗`)]
+
+  return [
+    link('link', name),
+    <Box key="title" flexShrink={1} minWidth={0}>
+      <Text bold color={color} wrap="truncate-end">
+        <Link href={url(pr)}>{title}</Link>
+      </Text>
+    </Box>,
+    link('arrow', '↗'),
+  ]
+}
+
+// The pane on one pull request: a list of those shown, if there are
+// several, each a button with its title; its state; then a tab of its checks, its findings or its bots.
 // Without a pull request, the bots of the configuration.
-export function drawPane(el: Elements, v: View, act: Actions, surface?: string) {
-  const { Box, Text, Button, Link } = el
+export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
+  const { Box, Text, Button } = el
   const prs = shown(v)
   const pr = paneShows(v)
   const entry = pr === null ? v.plain : v.entries[pr]
@@ -299,11 +341,11 @@ export function drawPane(el: Elements, v: View, act: Actions, surface?: string) 
   return (
     <Box flexDirection="column">
       {prs.length > 1 && (
-        <Box flexDirection="row" gap={1}>
+        <Box flexDirection="column" alignItems="flex-start">
           {prs.map(other => (
             <Button
               key={`pr:${other}`}
-              label={short(other, v.repos)}
+              label={named(v, other, room.columns)}
               variant={other === pr ? 'primary' : 'secondary'}
               dimColor={other !== pr}
               onPress={() => act.select(other)}
@@ -316,17 +358,19 @@ export function drawPane(el: Elements, v: View, act: Actions, surface?: string) 
           <Text bold>No pull request yet</Text>
         ) : (
           [
-            ...(entry?.ready == null ? [] : merge(entry.ready, true)).map((part, i) => chip(el, `merge:${i}`, part)),
-            <Text key="link" bold color={prTone(entry)}>
-              <Link href={url(pr)}>{`${short(pr, v.repos)} ↗`}</Link>
-            </Text>,
+            ...(entry?.ready == null ? [] : merge(entry.ready, true)).map((part, i) => (
+              <Box key={`state:${i}`} flexShrink={0}>
+                {chip(el, `merge:${i}`, part)}
+              </Box>
+            )),
+            ...heading(el, v, pr),
           ]
         )}
       </Box>
       {pr !== null && drawTabs(el, entry, tab, act.tab)}
       {tab === 'checks' && drawChecks(el, entry)}
       {tab === 'findings' && drawFindings(el, entry)}
-      {tab === 'bots' && drawBotsTab(el, v, act, pr, rowHeight(surface))}
+      {tab === 'bots' && drawBotsTab(el, v, act, pr, rowHeight(room.surface))}
       {v.failed !== null && <Text dimColor>{v.failed}</Text>}
       <Box flexDirection="column" marginTop={1}>
         <Text dimColor wrap="wrap">

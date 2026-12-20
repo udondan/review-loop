@@ -97,6 +97,7 @@ mod tests {
 
     fn readiness(checks: &[CheckState], bots: &[bool]) -> Readiness {
         Readiness {
+            title: String::new(),
             ready: false,
             head: "abc".to_owned(),
             bots: bots.iter().map(|&r| bot(r)).collect(),

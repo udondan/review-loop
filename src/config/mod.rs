@@ -744,6 +744,7 @@ mod tests {
         )
         .unwrap();
         let pull = |author: Option<&str>, branch: &str, fork: bool| Pull {
+            title: String::new(),
             head: "abc".into(),
             base: "main".into(),
             base_sha: String::new(),

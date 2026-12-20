@@ -47,6 +47,9 @@ pub struct Thread {
 /// The state of a pull request that requests depend on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pull {
+    /// Its title; empty when unknown, as in what an earlier version kept.
+    #[serde(default)]
+    pub title: String,
     /// The commit at its head.
     pub head: String,
     /// The branch it is to be merged into.

@@ -727,6 +727,8 @@ struct Review {
 
 #[derive(Deserialize)]
 struct PullRequest {
+    #[serde(default)]
+    title: String,
     head: Head,
     base: Base,
     user: Option<Login>,
@@ -976,6 +978,7 @@ impl Forge for GitHub {
             _ => true,
         };
         Ok(Pull {
+            title: pull.title,
             head: pull.head.sha,
             base: pull.base.name,
             base_sha: pull.base.sha,

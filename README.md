@@ -679,10 +679,11 @@ website, therefore shows in their lines once you choose them or a command of
 and one below them says when the band reads again.
 
 The button `↗` of a line, or `/rlp`, opens the pane. With
-several pull requests, a button for each switches between them. The open pane
+several pull requests, it lists them, each a button with its number and title. The open pane
 stays on its pull request while new ones join, until you choose another or it
 is merged or closed; until you choose one, the pane opens on the newest. Its heading
-spells out what keeps the pull request from a merge and links to it. The
+spells out what keeps the pull request from a merge and links to it by its
+number and title. A title too long for the pane is cut. The
 pane has three tabs, each with the counts of its rows by color. **Checks** lists every check of the head (failed, running,
 passed, skipped), a failed one linked to its run. **Findings** lists every
 finding with its bot and place: open, fixed with its commit, rejected with

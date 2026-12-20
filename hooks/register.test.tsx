@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { clip } from './clip'
 import { columns } from './draw'
 import { failure } from './read'
 import { checkRows, findingRows, versions } from './rows'
@@ -658,6 +659,52 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   await band.press({ key: 'open:owner/repo#42' })
   expect(opened).toEqual(['rlp'])
   await band.unmount()
+})
+
+test('the pane lists the pull requests with their titles', async ($, on) => {
+  const title = 'fix: wait for required checks that have not started yet'
+  engine(on, [], 0, {
+    answer: argv =>
+      argv[2] === 'ready' && argv[3] === 'owner/repo#42'
+        ? { exitCode: 1, stdout: JSON.stringify({ ...READY, title }), stderr: '' }
+        : null,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#8' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42' })
+  await settle()
+  const mount = async (bodyColumns: number) =>
+    $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'terminal' })
+  const pane = await mount(80)
+  const label = async (ui: typeof pane, n: number) =>
+    (await ui.find({ type: 'Button', key: `pr:owner/repo#${n}` }))?.props
+  expect(await label(pane, 42)).toMatchObject({ label: `#42 ${title}`, variant: 'primary' })
+  // An older rlp tells no title.
+  expect(await label(pane, 8)).toMatchObject({ label: '#8', variant: 'secondary' })
+  // In the heading only the title gives way.
+  const href = 'https://github.com/owner/repo/pull/42'
+  expect((await pane.find({ type: 'Link', text: '#42' }))?.props).toMatchObject({ href })
+  expect((await pane.find({ type: 'Link', text: title }))?.props).toMatchObject({ href })
+  expect((await pane.find({ type: 'Text', text: title }))?.props).toMatchObject({ wrap: 'truncate-end' })
+  expect((await pane.find({ type: 'Link', text: '↗' }))?.props).toMatchObject({ href })
+  await pane.unmount()
+  const narrow = await mount(30)
+  expect(await label(narrow, 42)).toMatchObject({ label: '#42 fix: wait for require…' })
+  await narrow.unmount()
+  const tiny = await mount(8)
+  expect(await label(tiny, 42)).toMatchObject({ label: '#42' })
+  await tiny.unmount()
+})
+
+test('a text is cut to the columns there are', () => {
+  expect(clip('a title', 7)).toBe('a title')
+  expect(clip('a title', 6)).toBe('a tit…')
+  expect(clip('a title', 3)).toBe('a…')
+  expect(clip('修正標題', 8)).toBe('修正標題')
+  expect(clip('修正標題', 6)).toBe('修正…')
+  expect(clip('🔴 red', 4)).toBe('🔴…')
+  expect(clip('a title', 1)).toBe('')
+  expect(clip('a title', -3)).toBe('')
 })
 
 test('the band puts the badges of its lines in columns, a bot a line lacks as a gap', async ($, on) => {
