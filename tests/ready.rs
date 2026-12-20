@@ -832,6 +832,44 @@ async fn a_result_without_its_findings_needs_an_answer() {
     }
 }
 
+/// A push does not settle it: the result of an earlier head stays open.
+#[tokio::test]
+async fn a_result_without_its_findings_stays_open_after_a_push() {
+    let mut earlier = claude_result(13);
+    earlier["body"] = json!("The loop never ends.\n\nReview result: 1 issue found in 01dc0de");
+    earlier["created_at"] = json!("2026-12-11T10:00:00Z");
+    let (ready, text) = claude_is_ready(
+        json!([claude_thread(true, &json!({ "oid": HEAD }))]),
+        &[earlier],
+    )
+    .await;
+    assert!(!ready, "{text}");
+    assert!(
+        text.contains(&format!("OPEN 13 claude - {}", url(13))),
+        "{text}"
+    );
+    assert!(!text.contains("OPEN 14"), "{text}");
+}
+
+/// An answer given on GitHub or from another machine, which the store does
+/// not know, settles it for `report` too.
+#[tokio::test]
+async fn an_answer_on_github_settles_a_result_without_its_findings() {
+    let server = serve(Pull {
+        threads: json!([]),
+        comments: json!([
+            claude_result(14),
+            says(15, "me", &url(14), "2026-12-11T12:50:00Z")
+        ]),
+        reviews: json!([]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
+    assert!(!report.contains("OPEN"), "{report}");
+}
+
 /// Such a result is listed, and answered, like any finding.
 #[tokio::test]
 async fn a_result_without_its_findings_is_a_finding() {

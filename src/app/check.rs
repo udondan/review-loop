@@ -188,10 +188,11 @@ pub(super) async fn to_check<F: Forge>(
         return Ok(findings);
     }
     let bot = |c: &Comment| bots.author(c);
-    // A result without the findings it names is one itself.
+    // A result without the findings it names is one itself, until someone
+    // answers it, perhaps from another machine.
     let alone: BTreeSet<u64> = comments
         .iter()
-        .filter(|c| stands_alone(bots, c, &threads))
+        .filter(|c| stands_alone(bots, c, &threads, &comments))
         .map(|c| c.id)
         .collect();
     let mut findings: Vec<Finding> = threads

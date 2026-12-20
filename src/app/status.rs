@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use serde::{Serialize, Serializer};
 
 use super::Ctx;
-use super::finding::{is_answered, stands_alone};
+use super::finding::stands_alone;
 use crate::bots::{BotSpec, Bots, ReportedIn, State, Verdict};
 use crate::forge::{Check, Comment, Forbidden, Forge, Pull, Thread};
 
@@ -475,14 +475,13 @@ pub async fn status<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Status> {
     Ok(summarize(&ctx.config.bots, &Snapshot::read(ctx).await?))
 }
 
-/// The latest result `comment` of a bot, if it is a finding itself that
-/// nobody answered.
-fn unanswered(bots: Bots<'_>, comment: &Comment, snapshot: &Snapshot) -> Option<OpenThread> {
+/// The results on the conversation that are findings themselves and that
+/// nobody answered, whichever commit they are for: like a review thread, they
+/// stay open across pushes.
+fn unanswered(bots: Bots<'_>, snapshot: &Snapshot) -> impl Iterator<Item = OpenThread> {
     let comments = &snapshot.comments;
-    let open = comments.iter().any(|c| std::ptr::eq(c, comment))
-        && stands_alone(bots, comment, &snapshot.threads)
-        && !is_answered(bots, comment, comments);
-    open.then(|| OpenThread {
+    let open = move |c: &&Comment| stands_alone(bots, c, &snapshot.threads, comments);
+    comments.iter().filter(open).map(move |comment| OpenThread {
         id: comment.id,
         bot: bots.author(comment).map(|(name, _)| name.to_owned()),
         author: comment.author.clone(),
@@ -540,16 +539,12 @@ pub fn summarize(specs: &BTreeMap<String, BotSpec>, snapshot: &Snapshot) -> Stat
     for check in snapshot.checks.iter().flatten() {
         seen.work_check(check);
     }
-    let known = seen.bots;
+    open_threads.extend(unanswered(seen.bots, snapshot));
     let bots = seen
         .tracks
         .into_iter()
         .map(|(name, mut track)| {
             track.settle();
-            let open = track
-                .latest
-                .and_then(|l| unanswered(known, l.comment, snapshot));
-            open_threads.extend(open);
             BotStatus {
                 bot: name.to_owned(),
                 state: match track.latest {

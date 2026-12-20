@@ -171,7 +171,8 @@ files, so comments in them are lost.
 
 `status` prints `HEAD <sha>`, then `BOT <bot> <state> <url>` for every bot
 that took part, then `OPEN <id> <bot or author> <path:line> <url>` for every
-open review thread. The state is the bot's latest result for the head:
+open review thread and every result comment that is a finding itself (see
+`needs_finding` in the configuration). The state is the bot's latest result for the head:
 `clean`, `findings`, `quota` (its usage limit was reached), `error` or
 `declined` (it would not review the pull request, for example because it is
 too large); it is
