@@ -706,6 +706,7 @@ async fn watch(
         },
         interval: Duration::from_secs(args.interval.unwrap_or(config.watch.interval_secs)),
         settle_interval: Duration::from_secs(config.watch.settle_interval_secs),
+        events: config.watch.events,
         timeout: args.timeout.map(Duration::from_secs),
         request: args.request || config.watch.request,
         dry_run: args.dry_run,
@@ -743,6 +744,7 @@ pub(crate) async fn github(env: &Env, config: &Config, store: &Store) -> Result<
 /// GitHub with `token`, keeping what is read in `store`.
 pub(crate) fn github_as(token: String, env: &Env, config: &Config, store: &Store) -> Result<Hub> {
     let forge = GitHub::new(&config.forge.github.api_url, token)?
+        .listening_through(config.forge.github.events_command.clone())
         .keeping(store.clone())
         .retrying(env.retry_pauses);
     Ok(Kept::new(forge, store.clone()))

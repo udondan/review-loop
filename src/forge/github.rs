@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::rules::{BranchRule, RequiredChecks, wanted};
 use super::{
-    BaseRules, Check, CheckState, Comment, CommitStatus, Forbidden, Forge, MergeMessage,
+    BaseRules, Check, CheckState, Comment, CommitStatus, Forbidden, Forge, Listener, MergeMessage,
     MergeMethod, Merged, OpenPull, Pull, RateLimited, Thread,
 };
 use crate::bots::strip_bot_suffix;
@@ -23,6 +23,7 @@ use crate::store::{Answer, Store};
 use answer::{accepted, header, limited_until, names_limit, parsed, reach, reach_again};
 
 mod answer;
+mod events;
 
 /// The REST API of github.com. The account IDs in the built-in adapters are
 /// those of github.com.
@@ -124,6 +125,9 @@ pub struct GitHub {
     answers: Option<Store>,
     /// How long to wait before each further try of a read.
     pauses: &'static [Duration],
+    /// The command that listens for events where GitHub has no event
+    /// subscriptions for rlp; none if empty.
+    events_command: Vec<String>,
 }
 
 impl GitHub {
@@ -166,6 +170,7 @@ impl GitHub {
             changes: Arc::default(),
             answers: None,
             pauses: &[],
+            events_command: Vec::new(),
         })
     }
 
@@ -175,6 +180,14 @@ impl GitHub {
     #[must_use]
     pub fn retrying(mut self, pauses: &'static [Duration]) -> Self {
         self.pauses = pauses;
+        self
+    }
+
+    /// Listens for events with `command`, such as `gh event listen`, where
+    /// GitHub does not enable its event subscriptions for rlp.
+    #[must_use]
+    pub fn listening_through(mut self, command: Vec<String>) -> Self {
+        self.events_command = command;
         self
     }
 
@@ -1517,6 +1530,10 @@ impl Forge for GitHub {
             .await
             .with_context(|| format!("unexpected answer from GitHub to {what}"))?;
         Ok(Merged::Done(merged.sha))
+    }
+
+    fn listen(&self, pr: &PrRef) -> Listener {
+        events::listen(self, pr)
     }
 }
 

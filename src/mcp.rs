@@ -602,6 +602,7 @@ impl Server {
                 ready: ready_options(&query.ready, &counts),
                 interval: Duration::from_secs(interval),
                 settle_interval: Duration::from_secs(config.watch.settle_interval_secs),
+                events: config.watch.events,
                 timeout: Some(Duration::from_secs(timeout)),
                 request: query.request.unwrap_or(config.watch.request),
                 dry_run: query.dry_run,

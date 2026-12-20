@@ -83,6 +83,9 @@ pub struct GitHubConfig {
     pub api_url: String,
     /// The command that prints a token, used when the environment has none.
     pub token_command: Vec<String>,
+    /// The command that listens for the events of a pull request where
+    /// GitHub enables its event subscriptions for gh only; none if empty.
+    pub events_command: Vec<String>,
 }
 
 /// How `rlp watch` works.
@@ -96,6 +99,21 @@ pub struct WatchConfig {
     pub settle_interval_secs: u64,
     /// Whether to ask the bots for a review of each head.
     pub request: bool,
+    /// Whether to look again as soon as GitHub tells of a change.
+    pub events: EventsChoice,
+}
+
+/// Whether `rlp watch` listens for the events of the pull request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EventsChoice {
+    /// Where they are available; otherwise it only polls, without a word.
+    #[default]
+    Auto,
+    /// Like `auto`, but warns once when they are not available.
+    On,
+    /// Never: it only polls.
+    Off,
 }
 
 /// How the bots are asked for a review.

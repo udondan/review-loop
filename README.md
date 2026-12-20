@@ -314,7 +314,17 @@ the base branch, so keep the tests as required checks.
 `watch` polls the pull request every `--interval` seconds (default
 `watch.interval_secs`, 60), and every `watch.settle_interval_secs` (15, at
 most `--interval`) while at most one check or review is still outstanding
-and no finding, failed check or conflict waits for you. It prints a line for each change: `HEAD <sha>`
+and no finding, failed check or conflict waits for you. On github.com it
+also looks again about two seconds after GitHub tells of a change: a check
+suite done, a review, a push, a merge or close, or a conflict. It learns of
+them through GitHub's event subscriptions, a preview that GitHub enables
+account by account. Where GitHub turns rlp's own subscription down
+because it enables the preview for the GitHub CLI only, rlp listens through
+`gh event listen` (`forge.github.events_command`; `[]` to only poll there).
+`watch.events` sets this: `auto` (the default) uses them
+where they are available and only polls otherwise, `on` does the same but
+prints a `WARNING` when they are not available, and `off` only polls. The
+regular polls go on either way, and `--dry-run` never subscribes. It prints a line for each change: `HEAD <sha>`
 at the start and after a push, `FINDING <id> <path:line> <url>` for a new
 finding of a bot, `REPEAT` and `RULE` (or, with `--dry-run`, `WOULD_REPEAT`
 and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or

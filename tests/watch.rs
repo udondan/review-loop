@@ -850,3 +850,110 @@ async fn keeps_what_it_reads_for_other_commands() {
     let text = setup.run(&args).await.unwrap();
     assert!(text.ends_with("READY\n"), "{text}");
 }
+
+/// A pull request that waits for Codex, with nothing to answer.
+async fn serve_quiet(server: &MockServer) {
+    let pull = Pull {
+        threads: json!([]),
+        comments: json!([]),
+        ..Pull::default()
+    };
+    serve(server, pull).await;
+}
+
+/// How many times the pull request was read.
+async fn polls(server: &MockServer) -> usize {
+    let requests = server.received_requests().await.unwrap();
+    requests
+        .iter()
+        .filter(|r| r.method.as_str() == "GET" && r.url.path() == "/repos/octo/repo/pulls/7")
+        .count()
+}
+
+const WAIT: [&str; 8] = [
+    "watch",
+    "octo/repo#7",
+    "--bot",
+    "codex",
+    "--interval",
+    "60",
+    "--timeout",
+    "4",
+];
+
+#[tokio::test]
+async fn looks_again_when_github_tells_of_a_change() {
+    let server = MockServer::start().await;
+    let setup = Setup::new(&server.uri());
+    serve_quiet(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/event-subscriptions"))
+        .and(body_string_contains("https://github.com/octo/repo/pull/7"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": "s1" })))
+        .mount(&server)
+        .await;
+    let events = ": heartbeat\n\nevent: com.github.pull_request.review.submitted.v1\ndata: {}\n\n";
+    Mock::given(method("GET"))
+        .and(path("/event-subscriptions/s1/events"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(events, "text/event-stream"))
+        .mount(&server)
+        .await;
+    let (result, text) = setup.run_out(&WAIT).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(text.ends_with("TIMEOUT\n"), "{text}");
+    // Each poll reads it twice. Without the events, the next poll would
+    // come after a minute.
+    assert!(polls(&server).await >= 4);
+}
+
+#[tokio::test]
+async fn warns_when_github_tells_of_no_changes_only_if_asked() {
+    let server = MockServer::start().await;
+    let setup = Setup::new(&server.uri());
+    serve_quiet(&server).await;
+    let refusal = json!({ "message": "Event subscriptions are not enabled for this account" });
+    Mock::given(method("POST"))
+        .and(path("/event-subscriptions"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(refusal))
+        .mount(&server)
+        .await;
+    let (_, text) = setup.run_out(&WAIT).await;
+    assert!(!text.contains("WARNING"), "{text}");
+    setup.configure("watch.events = \"on\"\n");
+    let (_, text) = setup.run_out(&WAIT).await;
+    assert!(
+        text.contains(
+            "WARNING watch only polls: GitHub's event subscriptions are not enabled for this account"
+        ),
+        "{text}"
+    );
+    assert!(text.matches("WARNING").count() == 1, "{text}");
+}
+
+#[tokio::test]
+async fn listens_for_no_changes_when_switched_off() {
+    let server = MockServer::start().await;
+    let setup = Setup::new(&server.uri());
+    serve_quiet(&server).await;
+    setup.configure("watch.events = \"off\"\n");
+    let args = [
+        "watch",
+        "octo/repo#7",
+        "--bot",
+        "codex",
+        "--interval",
+        "60",
+        "--timeout",
+        "1",
+    ];
+    let (result, _) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    let requests = server.received_requests().await.unwrap();
+    assert!(
+        requests
+            .iter()
+            .all(|r| r.url.path() != "/event-subscriptions")
+    );
+    // Each poll reads it twice.
+    assert_eq!(polls(&server).await, 2);
+}

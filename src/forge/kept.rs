@@ -23,8 +23,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BaseRules, Check, Comment, CommitStatus, Forge, MergeMessage, MergeMethod, Merged, OpenPull,
-    Pull, Thread,
+    BaseRules, Check, Comment, CommitStatus, Forge, Listener, MergeMessage, MergeMethod, Merged,
+    OpenPull, Pull, Thread,
 };
 use crate::pr_ref::PrRef;
 use crate::store::Store;
@@ -392,6 +392,10 @@ impl<F: Forge> Forge for Kept<F> {
         let done = self.inner.merge(pr, sha, method, message).await;
         self.forget(pr, PULL);
         done
+    }
+
+    fn listen(&self, pr: &PrRef) -> Listener {
+        self.inner.listen(pr)
     }
 }
 

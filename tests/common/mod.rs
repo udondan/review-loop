@@ -130,7 +130,7 @@ impl Setup {
     pub fn new(api_url: &str) -> Self {
         let dir = TempDir::new().unwrap();
         let config = format!(
-            "store.dir = {:?}\nforge.github.api_url = {api_url:?}\nforge.github.token_command = []\n",
+            "store.dir = {:?}\nforge.github.api_url = {api_url:?}\nforge.github.token_command = []\nforge.github.events_command = []\n",
             dir.path().join("store")
         );
         fs::write(dir.path().join("config.toml"), config).unwrap();

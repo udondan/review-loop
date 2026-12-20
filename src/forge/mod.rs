@@ -3,6 +3,7 @@
 
 pub mod github;
 pub mod kept;
+mod listen;
 mod rules;
 
 use std::future::Future;
@@ -12,6 +13,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::pr_ref::PrRef;
+pub use listen::Listener;
 
 /// A comment on a pull request: in a review thread or on the conversation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -329,4 +331,7 @@ pub trait Forge {
         method: MergeMethod,
         message: MergeMessage<'_>,
     ) -> impl Future<Output = Result<Merged>>;
+    /// Starts to listen for changes of the pull request, where the forge
+    /// tells of them.
+    fn listen(&self, pr: &PrRef) -> Listener;
 }
