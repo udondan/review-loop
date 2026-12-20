@@ -9,7 +9,7 @@ zizmor = "1.33.1"
 # The tdqs job of the PR test workflow lints the MCP tool descriptions with
 # these. mcp-tdqs is published by Glama, which scores the server. It has few
 # downloads so far, which mise only installs when allowed.
-node = "26.15.0"
+node = "26.15.1"
 "npm:mcp-tdqs" = { version = "0.2.0", allow_low_downloads = true }
 
 [tasks.docker-build]
