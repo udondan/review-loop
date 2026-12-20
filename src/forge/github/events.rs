@@ -16,15 +16,16 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::GitHub;
-use super::answer::{header, limited_until};
+use super::answer::{header, limited_until, names_limit};
 use crate::forge::Listener;
 use crate::pr_ref::PrRef;
 use stream::{End, read};
 
+mod gh;
 mod stream;
 
 /// The events that wake `watch` up.
-const EVENT_TYPES: [&str; 5] = [
+pub(super) const EVENT_TYPES: [&str; 5] = [
     "com.github.pull_request.check_suite.status.changed.v1",
     "com.github.pull_request.review.submitted.v1",
     "com.github.pull_request.head.changed.v1",
@@ -52,7 +53,12 @@ enum Failure {
     Again(Duration),
     /// There is no such subscription, or no such pull request.
     Gone,
+    /// The account has no event subscriptions.
+    NotEnabled,
 }
+
+/// Why there are no events when the account has no event subscriptions.
+const NOT_ENABLED: &str = "GitHub's event subscriptions are not enabled for this account";
 
 /// Whether the REST API at `api_url` has event subscriptions: github.com
 /// has them, GitHub Enterprise Server and GHE.com don't. A local address
@@ -81,18 +87,21 @@ async fn failure(response: Response) -> Failure {
         let seconds = until.as_second() - Timestamp::now().as_second();
         Duration::from_secs(seconds.try_into().unwrap_or_default())
     });
-    let limited = header(headers, "x-ratelimit-remaining") == Some("0");
+    // A secondary rate limit may leave the primary one, and name itself in
+    // the message only.
+    let spent = headers.contains_key("retry-after")
+        || header(headers, "x-ratelimit-remaining") == Some("0");
     if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
         return Failure::Again(wait);
     }
     if status == StatusCode::NOT_FOUND {
         return Failure::Gone;
     }
-    if status == StatusCode::FORBIDDEN && limited {
-        return Failure::Again(wait);
-    }
     let body: Value = response.json().await.unwrap_or_default();
     let message = body["message"].as_str().unwrap_or("no message");
+    if status == StatusCode::FORBIDDEN && (spent || names_limit(message)) {
+        return Failure::Again(wait);
+    }
     let not_enabled = body["errors"].as_array().is_some_and(|errors| {
         errors
             .iter()
@@ -101,9 +110,7 @@ async fn failure(response: Response) -> Failure {
         .to_ascii_lowercase()
         .contains("event subscriptions are not enabled for this account");
     if not_enabled {
-        return Failure::Final(
-            "GitHub's event subscriptions are not enabled for this account".to_owned(),
-        );
+        return Failure::NotEnabled;
     }
     Failure::Final(format!(
         "GitHub refused the event subscription: {status}: {message}"
@@ -170,6 +177,16 @@ impl GitHub {
         Ok(response)
     }
 
+    /// Listens through the events command where the account has no event
+    /// subscriptions; why that stopped.
+    async fn instead(&self, resource: &str, wake: &Notify) -> String {
+        if self.events_command.is_empty() {
+            return NOT_ENABLED.to_owned();
+        }
+        let why = gh::follow(&self.events_command, resource, &self.token, wake).await;
+        format!("{NOT_ENABLED}, and {why}")
+    }
+
     /// Wakes `wake` up at each event of the pull request at `resource`,
     /// and after each attach of the stream, as changes made while it was
     /// not attached are not sent. Returns why it stopped for good.
@@ -188,6 +205,7 @@ impl GitHub {
                     Err(Failure::Gone) => {
                         return "GitHub has no events of the pull request".to_owned();
                     }
+                    Err(Failure::NotEnabled) => return self.instead(resource, wake).await,
                     Err(Failure::Final(reason)) => return reason,
                 },
             };
@@ -203,14 +221,13 @@ impl GitHub {
                     delay = backoff(delay, after).await;
                     continue;
                 }
+                Err(Failure::NotEnabled) => return self.instead(resource, wake).await,
                 Err(Failure::Final(reason)) => return reason,
             };
             wake.notify_one();
             let (end, delivered) = read(response, wake).await;
-            match end {
-                End::Stop(reason) => return reason,
-                End::Resubscribe => subscription = None,
-                End::Again => {}
+            if end == End::Resubscribe {
+                subscription = None;
             }
             // A stream that is closed right away is not attached again
             // every second.
@@ -259,15 +276,23 @@ mod tests {
         assert_eq!(failure_of(ResponseTemplate::new(404)).await, Failure::Gone);
         let limited = ResponseTemplate::new(403).insert_header("x-ratelimit-remaining", "0");
         assert_eq!(failure_of(limited).await, Failure::Again(Duration::ZERO));
+        let secondary = ResponseTemplate::new(403).insert_header("retry-after", "3");
+        assert_eq!(
+            failure_of(secondary).await,
+            Failure::Again(Duration::from_secs(3))
+        );
+        let named = json!({ "message": "You have exceeded a secondary rate limit" });
+        assert_eq!(
+            failure_of(ResponseTemplate::new(403).set_body_json(named)).await,
+            Failure::Again(Duration::ZERO)
+        );
         let item = json!({ "message": "Forbidden",
             "errors": [{ "resource": "EventSubscription", "code": "not_enabled" }] });
         let message = json!({ "message": "Event subscriptions are not enabled for this account" });
         for body in [item, message] {
             assert_eq!(
                 failure_of(ResponseTemplate::new(403).set_body_json(body)).await,
-                Failure::Final(
-                    "GitHub's event subscriptions are not enabled for this account".to_owned()
-                )
+                Failure::NotEnabled
             );
         }
         let limit = json!({ "message": "Validation Failed" });
@@ -337,7 +362,13 @@ mod tests {
     }
 
     async fn stops(server: &MockServer) -> String {
-        let github = GitHub::new(&server.uri(), "t".to_owned()).unwrap();
+        stops_with(server, Vec::new()).await
+    }
+
+    async fn stops_with(server: &MockServer, command: Vec<String>) -> String {
+        let github = GitHub::new(&server.uri(), "t".to_owned())
+            .unwrap()
+            .listening_through(command);
         let listener = listen(&github, &pr());
         loop {
             if let Some(reason) = listener.stopped() {
@@ -362,17 +393,19 @@ mod tests {
                 stream(&end("expired")),
                 ResponseTemplate::new(404),
                 stream(&end("deleted")),
+                ResponseTemplate::new(403),
             ],
         )
         .await;
         assert_eq!(
             stops(&server).await,
-            "GitHub ended the event stream: subscription_ended (deleted)"
+            "GitHub refused the event subscription: 403 Forbidden: no message"
         );
         let requests = server.received_requests().await.unwrap();
         let subscribed = requests.iter().filter(|r| r.method == Method::POST).count();
-        // At the start, after it expired, and after it was gone.
-        assert_eq!(subscribed, 3);
+        // At the start, after it expired, after it was gone and after it
+        // was deleted.
+        assert_eq!(subscribed, 4);
     }
 
     #[tokio::test]
@@ -406,6 +439,33 @@ mod tests {
         serve_subscription(&server, vec![created()]).await;
         serve_stream(&server, vec![ResponseTemplate::new(403)]).await;
         assert!(stops(&server).await.contains("403"));
+    }
+
+    #[tokio::test]
+    async fn listens_through_the_command_where_the_account_has_no_subscriptions() {
+        let refused = || {
+            let body = json!({ "message": "Event subscriptions are not enabled for this account" });
+            ResponseTemplate::new(403).set_body_json(body)
+        };
+        let server = MockServer::start().await;
+        serve_subscription(&server, vec![refused()]).await;
+        assert_eq!(stops(&server).await, NOT_ENABLED);
+        let command = vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            "echo gone >&2; exit 1".to_owned(),
+        ];
+        assert_eq!(
+            stops_with(&server, command.clone()).await,
+            format!("{NOT_ENABLED}, and sh ended: gone")
+        );
+        let server = MockServer::start().await;
+        serve_subscription(&server, vec![created()]).await;
+        serve_stream(&server, vec![refused()]).await;
+        assert_eq!(
+            stops_with(&server, command).await,
+            format!("{NOT_ENABLED}, and sh ended: gone")
+        );
     }
 
     #[tokio::test]

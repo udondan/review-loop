@@ -744,6 +744,7 @@ pub(crate) async fn github(env: &Env, config: &Config, store: &Store) -> Result<
 /// GitHub with `token`, keeping what is read in `store`.
 pub(crate) fn github_as(token: String, env: &Env, config: &Config, store: &Store) -> Result<Hub> {
     let forge = GitHub::new(&config.forge.github.api_url, token)?
+        .listening_through(config.forge.github.events_command.clone())
         .keeping(store.clone())
         .retrying(env.retry_pauses);
     Ok(Kept::new(forge, store.clone()))

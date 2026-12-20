@@ -318,7 +318,10 @@ and no finding, failed check or conflict waits for you. On github.com it
 also looks again about two seconds after GitHub tells of a change: a check
 suite done, a review, a push, a merge or close, or a conflict. It learns of
 them through GitHub's event subscriptions, a preview that GitHub enables
-account by account. `watch.events` sets this: `auto` (the default) uses them
+account by account. Where GitHub turns rlp's own subscription down
+because it enables the preview for the GitHub CLI only, rlp listens through
+`gh event listen` (`forge.github.events_command`; `[]` to only poll there).
+`watch.events` sets this: `auto` (the default) uses them
 where they are available and only polls otherwise, `on` does the same but
 prints a `WARNING` when they are not available, and `off` only polls. The
 regular polls go on either way, and `--dry-run` never subscribes. It prints a line for each change: `HEAD <sha>`

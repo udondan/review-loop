@@ -83,6 +83,9 @@ pub struct GitHubConfig {
     pub api_url: String,
     /// The command that prints a token, used when the environment has none.
     pub token_command: Vec<String>,
+    /// The command that listens for the events of a pull request where
+    /// GitHub enables its event subscriptions for gh only; none if empty.
+    pub events_command: Vec<String>,
 }
 
 /// How `rlp watch` works.

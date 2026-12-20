@@ -9,6 +9,10 @@ api_url = "https://api.github.com"
 # Prints the token when GH_TOKEN and GITHUB_TOKEN are not set. For GitHub
 # Enterprise: ["gh", "auth", "token", "--hostname", "host"]
 token_command = ["gh", "auth", "token"]
+# Listens for the events of a pull request where GitHub enables its event
+# subscriptions for gh only (see watch.events). rlp adds --resource, --event
+# and --follow. [] to only poll there.
+events_command = ["gh", "event", "listen"]
 
 [llm]
 # none: repeats are only found when their text is the same.

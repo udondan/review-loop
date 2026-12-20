@@ -19,10 +19,9 @@ const IDLE: Duration = Duration::from_secs(45);
 pub(super) enum End {
     /// Attach again.
     Again,
-    /// The subscription expired: subscribe again.
+    /// The subscription ended: subscribe again. Where that is refused, the
+    /// refusal tells why.
     Resubscribe,
-    /// Stop listening, for this reason.
-    Stop(String),
 }
 
 /// What the stream sent.
@@ -90,21 +89,14 @@ impl Frames {
 #[derive(Deserialize)]
 struct StreamEnd {
     outcome: String,
-    #[serde(default)]
-    reason: String,
 }
 
-/// How the stream ends with the end frame `data`.
+/// How the stream ends with the end frame `data`. Only its outcome counts:
+/// GitHub may leave out the reason, or add new ones.
 pub(super) fn ending(data: &str) -> End {
-    let Ok(end) = serde_json::from_str::<StreamEnd>(data) else {
-        return End::Again;
-    };
-    match (end.outcome.as_str(), end.reason.as_str()) {
-        ("reconnect", _) => End::Again,
-        ("subscription_ended", "expired") => End::Resubscribe,
-        (outcome, reason) => End::Stop(format!(
-            "GitHub ended the event stream: {outcome} ({reason})"
-        )),
+    match serde_json::from_str::<StreamEnd>(data) {
+        Ok(end) if end.outcome == "subscription_ended" => End::Resubscribe,
+        _ => End::Again,
     }
 }
 
@@ -170,8 +162,8 @@ mod tests {
             End::Resubscribe
         );
         assert_eq!(
-            ending(r#"{"outcome":"subscription_ended","reason":"deleted"}"#),
-            End::Stop("GitHub ended the event stream: subscription_ended (deleted)".to_owned())
+            ending(r#"{"outcome":"subscription_ended"}"#),
+            End::Resubscribe
         );
         assert_eq!(ending("not json"), End::Again);
     }
