@@ -150,6 +150,7 @@ impl Setup {
             data_dir: Some(self.dir.path().join("data")),
             path: self.dir.path().join("bin").into(),
             agent_timeout: review_loop::cli::AGENT_TIMEOUT,
+            retry_pauses: &[],
             heal: true,
         }
     }
