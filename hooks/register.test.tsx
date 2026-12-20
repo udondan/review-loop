@@ -491,7 +491,8 @@ test('a call of rlp adds the pull request it names', async ($, on) => {
 
 test('the open pane stays on its pull request while others join', async ($, on) => {
   const closed = new Set<string>()
-  engine(on, [], 0, { closed })
+  const runs: string[][] = []
+  engine(on, runs, 0, { closed })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const call = async (pr: string) => {
     await $.tool.call({ tool: 'Bash', command: `rlp watch ${pr}` })
@@ -514,8 +515,13 @@ test('the open pane stays on its pull request while others join', async ($, on) 
   await shows(5)
   // Only once it is merged or closed, another takes its place, and stays.
   closed.add('owner/repo#5')
+  const report = ['rlp', '--json', 'report', 'owner/repo#8']
+  const reported = () => runs.some(argv => report.every((arg, i) => argv[i] === arg))
+  expect(reported()).toBe(false)
   await call('owner/repo#5')
   await shows(8)
+  // Its findings, which the band did not need, are read at once.
+  expect(reported()).toBe(true)
   await call('owner/repo#9')
   await shows(8)
   await ui.unmount()

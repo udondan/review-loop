@@ -75,6 +75,10 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
   const got = newest(await gathered($, v, plan, open), mine)
   await update($, view, old => applied(old, got, now))
   await keep($)
+  // The one that takes the place of a closed one in the open pane was read
+  // for the band alone until now.
+  const next = paneShows(await read($, view))
+  if (open && next !== null && got.results.some(r => r.closed && r.pr === plan.current)) await refresh($, [next])
 }
 
 // Runs a switch; its failure stays shown until a switch succeeds.
