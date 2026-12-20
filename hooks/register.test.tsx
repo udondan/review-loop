@@ -294,10 +294,27 @@ test('without a pull request, the pane still lists the bots', async ($, on) => {
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /No pull request/ }))?.text).toBe(
-    'No pull request yet',
+  expect((await ui.find({ type: 'Text', text: /pull request in this session/ }))?.text).toBe(
+    'No active pull request in this session',
   )
   expect(runs).toContainEqual(['rlp', '--json', 'bots'])
+  expect(await ui.find({ type: 'Button', key: 'legend' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a button unfolds what the signs in the pane mean', async ($, on) => {
+  engine(on, [], 0)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const meaning = () => ui.find({ type: 'Text', text: 'behind its base' })
+  expect(await meaning()).toBeUndefined()
+  await ui.press({ key: 'legend' })
+  expect(await meaning()).toBeDefined()
+  expect((await ui.find({ type: 'Button', key: 'legend' }))?.text).toBe('▾ legend')
+  await ui.press({ key: 'legend' })
+  expect(await meaning()).toBeUndefined()
   await ui.unmount()
 })
 
@@ -645,7 +662,6 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   expect((await pane.find({ type: 'Link', text: /↗/ }))?.props).toMatchObject({ href: 'https://github.com/owner/repo/pull/42' })
   // The heading spells out what the band says by its signs.
   expect(await pane.find({ type: 'Text', text: '💬 1 open thread' })).toBeDefined()
-  expect(await pane.find({ type: 'Text', text: /🔴 failed, open/ })).toBeDefined()
   await pane.press({ key: 'pr:other/repo#5' })
   expect(await button('other/repo#5')).toMatchObject({ dimColor: false })
   await pane.unmount()
@@ -805,8 +821,8 @@ test('when every pull request is closed, the pane still lists the bots', async (
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await open($)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /No pull request/ }))?.text).toBe(
-    'No pull request yet',
+  expect((await ui.find({ type: 'Text', text: /pull request in this session/ }))?.text).toBe(
+    'No active pull request in this session',
   )
   expect(runs).toContainEqual(['rlp', '--json', 'bots'])
   expect(await ui.find({ type: 'Button', key: 'codex' })).toBeDefined()

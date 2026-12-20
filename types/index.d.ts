@@ -146,6 +146,8 @@ export type View = {
   busy: string | null
   /** Whether the pane lists the bots that are off. */
   offOpen: boolean
+  /** Whether the pane shows what the signs mean. */
+  legendOpen: boolean
   /** The tab of the pane the user chose; null until they chose one. */
   tab: Tab | null
   /** The version of rlp, null if `rlp --version` failed; null until read. */

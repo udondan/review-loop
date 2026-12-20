@@ -18,6 +18,8 @@ export type Actions = {
   reset: () => unknown
   /** Shows or hides the bots that are off. */
   fold: () => unknown
+  /** Shows or hides what the signs mean. */
+  legend: () => unknown
   /** Shows a tab. */
   tab: (tab: Tab) => unknown
 }
@@ -55,24 +57,24 @@ function chip({ Box, Text }: Elements, key: string, part: Part) {
   )
 }
 
-// What the signs of the band and the tabs mean: the last lines of the pane,
+// What the signs of the band and the tabs mean: behind a button of the pane,
 // since VS Code shows no tooltip on hover.
-export const LEGEND = [
-  '🔴 failed, open',
-  '🟡 running, waiting',
-  '🟢 passed, fixed',
-  '⚪ rejected, unknown',
-  '✓ done, passed',
-  '✗ findings, failed',
-  '⏳ waiting, running',
-  '👀 reviewing',
-  '? unknown',
-  '⏸ over quota',
-  '❗ failed',
-  '🚫 declined',
-  '💥 conflict with its base',
-  '⏬ behind its base',
-  '💬 open threads of people',
+export const LEGEND: [string, string][] = [
+  ['🔴', 'failed, open'],
+  ['🟡', 'running, waiting'],
+  ['🟢', 'passed, fixed'],
+  ['⚪', 'rejected, unknown'],
+  ['✓', 'done, passed'],
+  ['✗', 'findings, failed'],
+  ['⏳', 'waiting, running'],
+  ['👀', 'reviewing'],
+  ['?', 'unknown'],
+  ['⏸', 'over quota'],
+  ['❗', 'failed'],
+  ['🚫', 'declined'],
+  ['💥', 'conflict with its base'],
+  ['⏬', 'behind its base'],
+  ['💬', 'open threads of people'],
 ]
 
 // A pull request's page on GitHub.
@@ -355,7 +357,7 @@ export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
       )}
       <Box flexDirection="row" gap={1} alignItems="center" marginTop={prs.length > 1 ? 1 : 0}>
         {pr === null ? (
-          <Text bold>No pull request yet</Text>
+          <Text bold>No active pull request in this session</Text>
         ) : (
           [
             ...(entry?.ready == null ? [] : merge(entry.ready, true)).map((part, i) => (
@@ -373,14 +375,32 @@ export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
       {tab === 'bots' && drawBotsTab(el, v, act, pr, rowHeight(room.surface))}
       {v.failed !== null && <Text dimColor>{v.failed}</Text>}
       <Box flexDirection="column" marginTop={1}>
-        <Text dimColor wrap="wrap">
-          {LEGEND.join('  ·  ')}
-        </Text>
-        <Box marginTop={1}>
+        <Box flexDirection="row" gap={2} alignItems="center">
           <Text color={footer.color} dimColor={footer.color === 'subtle'}>
             {footer.text}
           </Text>
+          {pr !== null && (
+            <Button key="legend" label={`${v.legendOpen ? '▾' : '▸'} legend`} dimColor onPress={() => act.legend()} />
+          )}
         </Box>
+        {pr !== null && v.legendOpen && (
+          <Box flexDirection="row" gap={1} marginTop={1}>
+            <Box flexDirection="column" alignItems="center" flexShrink={0}>
+              {LEGEND.map(([sign]) => (
+                <Text key={`sign:${sign}`} dimColor>
+                  {sign}
+                </Text>
+              ))}
+            </Box>
+            <Box flexDirection="column">
+              {LEGEND.map(([sign, meaning]) => (
+                <Text key={`meaning:${sign}`} dimColor>
+                  {meaning}
+                </Text>
+              ))}
+            </Box>
+          </Box>
+        )}
       </Box>
     </Box>
   )
