@@ -130,7 +130,8 @@ export type Entry = {
  * checkout, used while no call named one; the bots of each; the bots without
  * a pull request; the pull request the pane shows; why the last switch failed;
  * the repositories of the checkout's remotes, lowercased owner/repo; the bot
- * a press is switching right now.
+ * a press is switching right now; when GitHub's rate limit resets, in ms,
+ * while it is used up.
  */
 export type View = {
   named: string[]
@@ -147,6 +148,7 @@ export type View = {
   tab: Tab | null
   /** The version of rlp, null if `rlp --version` failed; null until read. */
   cli: { version: string | null } | null
+  limited: number | null
 }
 
 declare module 'claude-code' {

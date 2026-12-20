@@ -231,7 +231,11 @@ after `rlp bots on|off` the answer changes without asking GitHub. A status
 line or an editor can show the pull request every few seconds while a
 `watch` polls it, without asking GitHub twice. A command that changes the
 pull request (a reply, a resolved thread, a comment, a label, a merge)
-drops the parts it changed. `merge` always asks GitHub. Each time a command
+drops the parts it changed. `merge` always asks GitHub.
+
+The store also keeps the answers of GitHub's REST API with their `ETag`.
+When a part is read anew, `rlp` asks only whether the answer changed; GitHub
+doesn't count an unchanged one against the rate limit. Each time a command
 keeps or drops a part of a pull request, it writes the stamp file of that
 pull request anew; `rlp --json ready` names the file as `stamp`. Whatever
 shows the pull request can watch the file's time and read again as soon as
@@ -307,11 +311,13 @@ they change (a check that passes again shows as `success`), `THREAD`, like
 `OPEN`, for a review thread a person opened, `CONFLICT` when the pull
 request comes to conflict with its base branch, `BEHIND` when it falls behind
 a base branch that wants it up to date, `WARNING` when the language
-model failed, and `ERROR` when a poll failed. It ends with `READY` (exit code
+model failed, `ERROR` when a poll failed, and `LIMITED` with the time of the
+reset when GitHub's rate limit is used up: the watch then waits for the reset
+and goes on by itself, unless `--timeout` ends it first. It ends with `READY` (exit code
 0), `DECLINED <bot> <url>` when a required bot that is not waived declined
 the head, `CLOSED` when the pull request was closed or merged, or `TIMEOUT`
 after `--timeout` seconds (all three exit code 1). After five failed polls in a row it
-gives up with exit code 2. With `--request` (or `watch.request = true`), it
+gives up with exit code 2; polls at the rate limit don't count. With `--request` (or `watch.request = true`), it
 asks each bot once for each head, like `request`, and again after each
 result while it has fewer than its `clean_streak` (a bot asked by label
 keeps its label and isn't asked again). It
@@ -651,10 +657,16 @@ until one does, the line is the pull request of `gh pr view` in its folder. A
 merged or closed pull request leaves the band. In an interactive session, the
 band looks every 1.5 seconds at the time of each pull request's stamp file,
 which asks neither `rlp` nor GitHub. As soon as any `rlp` command, such as a
-running `rlp watch`, kept something new of the pull request, the lines
-refresh with `rlp ready --max-age 120`, which takes what that command read
-and doesn't ask GitHub again. Without a change, they refresh after every
-call of `rlp` and once what they show is 130 seconds old.
+running `rlp watch`, kept something new of a pull request, its line
+refreshes from what that command read, without asking GitHub again. Only the
+pull request the pane shows, which is the one a call of `rlp` named last until
+you choose another, is also read from GitHub (`rlp ready --max-age 120`),
+after a call of `rlp` that names it and once it is 130 seconds old. The others
+show what `rlp` keeps of them, so many open pull requests don't use up
+GitHub's rate limit. A change made without `rlp`, such as a merge on the
+website, therefore shows in their lines once you choose them or a command of
+`rlp` reads them. When the rate limit is used up, the lines keep their state,
+and one below them says when the band reads again.
 
 The button `↗` of a line, or `/rlp`, opens the pane. With
 several pull requests, a button for each switches between them. Its heading

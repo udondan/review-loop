@@ -5,11 +5,12 @@ import type { Bot, BotList, View } from '../types'
 
 import { KEPT, kept, restored, union } from './kept'
 import { toolPr } from './pr'
-import { MAX_AGE_S, checkoutPr, checkoutRepos, failure, readBots, readPr, readVersion, rlp, switchScope } from './read'
+import { applied, due, gathered, isStale, newest, planned } from './refresh'
+import { failure, readBots, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
 import { switchArgs } from './switch'
-import { EMPTY, flipped, merged, paneShows, shown } from './view'
+import { EMPTY, flipped, paneShows, shown } from './view'
 
 const PANE = 'rlp'
 const TITLE = 'Review loop'
@@ -17,9 +18,6 @@ const COMMAND = 'rlp'
 // How often the band looks whether rlp changed what it keeps of a pull
 // request: a look at a file's time, which asks neither rlp nor GitHub.
 const TICK_MS = 1_500
-// How long the band shows what it read when nothing changed: a little over
-// MAX_AGE_S, so the parts it read last are old enough to be read anew.
-const STALE_MS = (MAX_AGE_S + 10) * 1_000
 
 const view = atom(
   { plugin: 'review-loop', key: 'view' } as const,
@@ -35,8 +33,9 @@ const view = atom(
     offOpen: false,
     tab: null,
     cli: null,
+    limited: null,
   } as View,
-  { shape: 'view-9' },
+  { shape: 'view-10' },
 )
 
 // Keeps the named pull requests of the session for a resume, when they
@@ -47,25 +46,25 @@ async function keep($: EngineInterface): Promise<void> {
   if (next !== null) await $.store.set(KEPT, next)
 }
 
-// Each refresh has a number. One saves what it read unless a later one
-// already did, so a slow one can't bring back an older state, and a new one
-// never throws away what an earlier one finished.
-let started = 0
-let saved = 0
-// When the last refresh started, by the session's clock.
+// When the last refresh of the pull request the pane shows started, by the
+// session's clock.
 let looked = Number.NEGATIVE_INFINITY
+let started = 0
 let ticking = false
 
-// rlp takes what any rlp command, a running watch above all, read of a pull
-// request lately, so a refresh asks GitHub only for what nobody read then.
+// Reads the pull requests `only`, by default all shown. rlp takes what any
+// rlp command, a running watch above all, read of a pull request. Only the
+// one the pane shows is read from GitHub again when that is old; of the
+// others, the band shows what rlp keeps, however old, so many pull requests
+// cost nothing while nobody works on them.
 // The bots and findings of a pull request, which take more calls to GitHub,
 // are read only for an open pane.
-async function refresh($: EngineInterface): Promise<void> {
+async function refresh($: EngineInterface, only?: string[]): Promise<void> {
   const mine = ++started
-  looked = await $.clock.now()
+  const now = await $.clock.now()
   const v = await read($, view)
-  const checkout = v.named.length === 0 ? await checkoutPr($) : null
-  const prs = shown({ ...v, checkout })
+  const plan = await planned($, v, now, only)
+  if (plan.current === null || plan.reads.includes(plan.current)) looked = now
   const open = (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
   // The open pane shows at once which bot is on, from the configuration,
   // which rlp reads without GitHub; how they reviewed follows.
@@ -73,19 +72,8 @@ async function refresh($: EngineInterface): Promise<void> {
     const fast = await readBots($, null)
     if (fast.list !== null) await update($, view, old => ({ ...old, plain: { ...old.plain, list: fast.list } }))
   }
-  const pane = open ? paneShows({ ...v, checkout }) : null
-  const results = await Promise.all(prs.map(async pr => readPr($, pr, { pane: pr === pane })))
-  // The bots of the configuration alone, which rlp reads without GitHub: the
-  // open pane shows from them which bot is on, and without an open pull
-  // request it still lists them.
-  const plain = open || results.every(r => r.closed) ? await readBots($, null) : null
-  const repos = (await checkoutRepos($)) ?? v.repos
-  // The open pane tells the version of rlp; once read, it stays, unless rlp
-  // did not run.
-  const cli = open && v.cli?.version == null ? { version: await readVersion($) } : null
-  if (mine < saved) return
-  saved = mine
-  await update($, view, old => ({ ...merged(old, results, checkout, plain), repos, cli: cli ?? old.cli }))
+  const got = newest(await gathered($, v, plan, open), mine)
+  await update($, view, old => applied(old, got, now))
   await keep($)
 }
 
@@ -113,7 +101,7 @@ async function write($: EngineInterface, argv: string[], done: string, flip?: { 
     entries: switched === null ? old.entries : flipped(old.entries, switched),
   }))
   // A press has a few seconds; reading GitHub again may take longer.
-  void refresh($)
+  void refresh($, flip?.pr == null ? undefined : [flip.pr])
 }
 
 // While the pane shows a pull request, a bot is switched for it alone, with
@@ -147,7 +135,7 @@ async function reset($: EngineInterface): Promise<void> {
 async function openPane($: EngineInterface, pr: string | null): Promise<void> {
   if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
   await $.ui.open({ id: PANE, title: TITLE })
-  void refresh($)
+  void refresh($, pr === null ? undefined : [pr])
 }
 
 // The band's button: opens the pane on `pr`, switches an open pane to it,
@@ -160,7 +148,7 @@ async function togglePane($: EngineInterface, pr: string): Promise<void> {
 
 async function select($: EngineInterface, pr: string): Promise<void> {
   await update($, view, old => ({ ...old, selected: pr }))
-  void refresh($)
+  void refresh($, [pr])
 }
 
 // Asks GitHub only while a surface draws the session: a terminal, VS Code,
@@ -168,19 +156,27 @@ async function select($: EngineInterface, pr: string): Promise<void> {
 // none and asks nothing. The SDK, as VS Code uses it, starts a session that
 // is not interactive and attaches its surface later, so this is asked each
 // time and not once at the start.
-async function look($: EngineInterface): Promise<void> {
-  if ((await $.session.surfaces()).length > 0) await refresh($)
+async function look($: EngineInterface, only?: string[]): Promise<void> {
+  if ((await $.session.surfaces()).length > 0) await refresh($, only)
 }
 
-// Refreshes as soon as any rlp command, a watch above all, changed what it
-// keeps of a shown pull request, and once what the band shows is older than
-// STALE_MS, for the parts no command read since.
+// Refreshes a pull request as soon as any rlp command, a watch above all,
+// changed what it keeps of it. The one the pane shows is also read again once
+// what the band shows is over two minutes old, for the parts no command read
+// since, and with it those not read yet. At a rate limit, that waits for the
+// reset.
 async function tick($: EngineInterface): Promise<void> {
   if (ticking) return
   ticking = true
   try {
-    const changed = await stamped($, await read($, view))
-    if (changed || (await $.clock.now()) - looked >= STALE_MS) await look($)
+    const v = await read($, view)
+    const changed = await stamped($, v)
+    const now = await $.clock.now()
+    const stale = isStale(v, looked, now)
+    // Without a named pull request, the checkout may have another one by now.
+    if (stale && v.named.length === 0) return await look($)
+    const only = stale ? union(changed, due(v)) : changed
+    if (only.length > 0) await look($, only)
   } finally {
     ticking = false
   }
@@ -227,11 +223,12 @@ export const register: Register = on => {
         selected: pr,
       }))
       await keep($)
-      void look($)
+      void look($, [pr])
     }
     const ran = await next(e)
     // The call's result does not wait for GitHub.
-    if (named !== undefined) void look($)
+    // One without a pull request, such as a switch of a bot, may concern all.
+    if (named !== undefined) void look($, named === null ? undefined : [named])
 
     return ran
   })

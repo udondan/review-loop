@@ -31,47 +31,46 @@ export type Read = {
   error: string | null
   bots: Bots | null
   findings: Findings | null
-  /** Whether rlp did not start, so nothing was read at all. */
-  unstarted: boolean
+  /** Whether rlp did not start or GitHub's rate limit is used up, so nothing was read at all. */
+  unread: boolean
+  /** When GitHub's rate limit resets, in ms, if it kept something from being read. */
+  limited: number | null
 }
 
 export const EMPTY: Entry = { ready: null, error: null, list: null, listError: null, report: null, reportError: null }
 
-// The view after a refresh: merged and closed pull requests leave it. One
-// whose bots or findings were not read, or could not be, keeps those read
-// before, but
-// never an old readiness, which would claim a state the head may no longer
-// have, unless rlp did not start at all. A pull request named while the
-// refresh ran keeps its entry.
+// The entry of a pull request after it was read. One whose bots or findings
+// were not read, or could not be, keeps those read before, but never an old
+// readiness, which would claim a state the head may no longer have, unless
+// nothing could be read at all.
+function entryAfter(kept: Entry | undefined, read: Read): Entry {
+  const before = kept ?? EMPTY
+  // A pull request shown before keeps what was read of it when rlp did not
+  // start, for a moment such as a removed working directory; only one never
+  // read shows why. The band tells of a rate limit by itself.
+  if (read.unread && (read.limited !== null || kept !== undefined)) return before
+  const { ready, error, bots, findings } = read
+
+  return {
+    ready,
+    error,
+    list: bots?.list ?? before.list,
+    listError: bots === null ? before.listError : bots.error,
+    report: findings?.report ?? before.report,
+    reportError: findings === null ? before.reportError : findings.error,
+  }
+}
+
+// The view after a refresh: merged and closed pull requests leave it. A pull
+// request the refresh did not read, such as one named while it ran, keeps its
+// entry.
 export function merged(old: View, results: Read[], checkout: string | null, plain: Bots | null): View {
   const closed = new Set(results.filter(r => r.closed).map(r => r.pr))
-  const entries: Record<string, Entry> = {}
-  for (const pr of old.named) {
-    const kept = old.entries[pr]
-    if (kept !== undefined) entries[pr] = kept
-  }
-  for (const { pr, ready, error, bots, findings, unstarted } of results) {
-    if (closed.has(pr)) {
-      delete entries[pr]
-      continue
-    }
-    // A pull request shown before keeps what was read of it when rlp did
-    // not start, for a moment such as a removed working directory; only
-    // one never read shows why.
-    const before = old.entries[pr] ?? EMPTY
-    if (unstarted && old.entries[pr] !== undefined) {
-      entries[pr] = before
-      continue
-    }
-    entries[pr] = {
-      ready,
-      error,
-      list: bots?.list ?? before.list,
-      listError: bots === null ? before.listError : bots.error,
-      report: findings?.report ?? before.report,
-      reportError: findings === null ? before.reportError : findings.error,
-    }
-  }
+  const stays = (pr: string) => !closed.has(pr) && (pr === checkout || old.named.includes(pr))
+  const entries = Object.fromEntries([
+    ...Object.entries(old.entries).filter(([pr]) => stays(pr)),
+    ...results.filter(r => !r.closed).map(r => [r.pr, entryAfter(old.entries[r.pr], r)] as const),
+  ])
 
   return {
     ...old,

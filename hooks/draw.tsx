@@ -4,7 +4,7 @@ import type { Bot, BotList, Tab, View } from '../types'
 
 import { tabOf, versions } from './rows'
 import { drawChecks, drawFindings, drawTabs } from './tabs'
-import { line, merge, prTone, row } from './text'
+import { limitLine, line, merge, prTone, row } from './text'
 import type { Part } from './text'
 import { paneList, paneShows, shown } from './view'
 
@@ -112,7 +112,8 @@ function rowHeight(surface: string | undefined): number {
 // off the terminal the text is proportional and spaces line nothing up: the
 // names, the badges of one slot and the buttons each stand in a column, as
 // wide as its widest cell, every badge filling it; a badge a line lacks
-// leaves a gap.
+// leaves a gap. While GitHub's rate limit is used up, a line under them says
+// so, since they may be out of date.
 export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, surface?: string) {
   const { Box, Text, Button, Link } = el
   const prs = shown(v)
@@ -137,27 +138,30 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, s
   }
 
   return (
-    <Box flexDirection="row" gap={1}>
-      <Box flexDirection="column" flexShrink={0}>
-        {prs.map(pr =>
-          cell(
-            `name:${pr}`,
-            <Text bold color={prTone(v.entries[pr])}>
-              <Link href={url(pr)}>{short(pr, v.repos)}</Link>
-            </Text>,
-          ),
-        )}
-      </Box>
-      {columns([...lines.values()]).map(slot => (
-        <Box key={`slot:${slot}`} flexDirection="column" alignItems="stretch" flexShrink={0}>
-          {prs.map(pr => cell(`${slot}:${pr}`, badge(`${slot}:${pr}`, lines.get(pr)?.find(p => p.slot === slot))))}
+    <Box flexDirection="column">
+      <Box flexDirection="row" gap={1}>
+        <Box flexDirection="column" flexShrink={0}>
+          {prs.map(pr =>
+            cell(
+              `name:${pr}`,
+              <Text bold color={prTone(v.entries[pr])}>
+                <Link href={url(pr)}>{short(pr, v.repos)}</Link>
+              </Text>,
+            ),
+          )}
         </Box>
-      ))}
-      <Box flexDirection="column" flexShrink={0}>
-        {prs.map(pr =>
-          cell(`open:${pr}`, <Button key={`open:${pr}`} plain label="↗" onPress={() => open(pr)} />),
-        )}
+        {columns([...lines.values()]).map(slot => (
+          <Box key={`slot:${slot}`} flexDirection="column" alignItems="stretch" flexShrink={0}>
+            {prs.map(pr => cell(`${slot}:${pr}`, badge(`${slot}:${pr}`, lines.get(pr)?.find(p => p.slot === slot))))}
+          </Box>
+        ))}
+        <Box flexDirection="column" flexShrink={0}>
+          {prs.map(pr =>
+            cell(`open:${pr}`, <Button key={`open:${pr}`} plain label="↗" onPress={() => open(pr)} />),
+          )}
+        </Box>
       </Box>
+      {v.limited !== null && <Text color="warning">{limitLine(v.limited)}</Text>}
     </Box>
   )
 }
