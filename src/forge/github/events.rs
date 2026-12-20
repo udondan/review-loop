@@ -79,11 +79,14 @@ async fn backoff(delay: Duration, after: Duration) -> Duration {
     (delay * 2).min(MAX_DELAY)
 }
 
+/// How long to wait out a rate limit when GitHub does not say.
+const LIMIT_WAIT: Duration = Duration::from_secs(60);
+
 /// Why GitHub refused, from its answer.
 async fn failure(response: Response) -> Failure {
     let status = response.status();
     let headers = response.headers();
-    let wait = limited_until(headers).map_or(Duration::ZERO, |until| {
+    let until = limited_until(headers).map(|until| {
         let seconds = until.as_second() - Timestamp::now().as_second();
         Duration::from_secs(seconds.try_into().unwrap_or_default())
     });
@@ -91,8 +94,11 @@ async fn failure(response: Response) -> Failure {
     // the message only.
     let spent = headers.contains_key("retry-after")
         || header(headers, "x-ratelimit-remaining") == Some("0");
-    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
-        return Failure::Again(wait);
+    if status.is_server_error() {
+        return Failure::Again(until.unwrap_or_default());
+    }
+    if status == StatusCode::TOO_MANY_REQUESTS {
+        return Failure::Again(until.unwrap_or(LIMIT_WAIT));
     }
     if status == StatusCode::NOT_FOUND {
         return Failure::Gone;
@@ -100,7 +106,7 @@ async fn failure(response: Response) -> Failure {
     let body: Value = response.json().await.unwrap_or_default();
     let message = body["message"].as_str().unwrap_or("no message");
     if status == StatusCode::FORBIDDEN && (spent || names_limit(message)) {
-        return Failure::Again(wait);
+        return Failure::Again(until.unwrap_or(LIMIT_WAIT));
     }
     let not_enabled = body["errors"].as_array().is_some_and(|errors| {
         errors
@@ -271,11 +277,11 @@ mod tests {
         assert_eq!(again, Failure::Again(Duration::from_secs(5)));
         assert_eq!(
             failure_of(ResponseTemplate::new(429)).await,
-            Failure::Again(Duration::ZERO)
+            Failure::Again(LIMIT_WAIT)
         );
         assert_eq!(failure_of(ResponseTemplate::new(404)).await, Failure::Gone);
         let limited = ResponseTemplate::new(403).insert_header("x-ratelimit-remaining", "0");
-        assert_eq!(failure_of(limited).await, Failure::Again(Duration::ZERO));
+        assert_eq!(failure_of(limited).await, Failure::Again(LIMIT_WAIT));
         let secondary = ResponseTemplate::new(403).insert_header("retry-after", "3");
         assert_eq!(
             failure_of(secondary).await,
@@ -284,7 +290,7 @@ mod tests {
         let named = json!({ "message": "You have exceeded a secondary rate limit" });
         assert_eq!(
             failure_of(ResponseTemplate::new(403).set_body_json(named)).await,
-            Failure::Again(Duration::ZERO)
+            Failure::Again(LIMIT_WAIT)
         );
         let item = json!({ "message": "Forbidden",
             "errors": [{ "resource": "EventSubscription", "code": "not_enabled" }] });

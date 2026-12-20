@@ -264,7 +264,9 @@ async fn run<F: Forge, L: LlmBackend>(
         if seen.pause && reported.load(Ordering::Relaxed) {
             return Ok(End::Paused);
         }
-        let wake = seen.listener.as_ref().map(Listener::wake);
+        // After a failed poll, an event does not cut the wait short.
+        let wake = seen.listener.as_ref().filter(|_| seen.errors == 0);
+        let wake = wake.map(Listener::wake);
         if !pause(next_interval(options, seen.outstanding), deadline, wake).await {
             break;
         }
