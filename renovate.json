@@ -1,22 +1,3 @@
 {
-  "extends": ["github>udondan/renovate-config"],
-  "packageRules": [
-    {
-      "description": "The gate runs the action of this repository from its moving major tag on purpose, so it always tests the latest release; don't pin it, but do propose the next major tag",
-      "matchManagers": ["github-actions"],
-      "matchPackageNames": ["udondan/review-loop"],
-      "pinDigests": false
-    }
-  ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Pin of the release-please-dedupe-changelog checkout in the Release Please workflow",
-      "managerFilePatterns": ["/^\\.github/workflows/release-please\\.yml$/"],
-      "matchStrings": [
-        "repository: (?<depName>udondan/release-please-dedupe-changelog)\\s+ref: (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v\\S+)"
-      ],
-      "datasourceTemplate": "github-tags"
-    }
-  ]
+  "extends": ["github>udondan/renovate-config"]
 }
