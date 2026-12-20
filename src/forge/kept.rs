@@ -23,7 +23,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Check, Comment, CommitStatus, Forge, MergeMessage, MergeMethod, Merged, OpenPull, Pull, Thread,
+    BaseRules, Check, Comment, CommitStatus, Forge, MergeMessage, MergeMethod, Merged, OpenPull,
+    Pull, Thread,
 };
 use crate::pr_ref::PrRef;
 use crate::store::Store;
@@ -365,6 +366,11 @@ impl<F: Forge> Forge for Kept<F> {
         let done = self.inner.set_status(pr, sha, status).await;
         self.forget(pr, &checks_of(sha));
         done
+    }
+
+    async fn base_rules(&self, pr: &PrRef, base: &str) -> Result<BaseRules> {
+        let name = format!("rules-{}", branch(base));
+        self.part(pr, &name, self.inner.base_rules(pr, base)).await
     }
 
     async fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> Result<bool> {

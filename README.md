@@ -200,15 +200,16 @@ answered; a bot asked by label is still skipped while it has the label.
 `ready` prints `HEAD <sha>`, then `BOT <bot> ready|waiting|waived <state>
 <passes>/<needed> <url>` for every required bot, the `OPEN` lines of
 `status`, `CHECK <state> <name> <url>` for every check run or commit status
-of the head that is `pending` or a `failure`, `CONFLICT` if the pull request
+of the head that is `pending` or a `failure`, or `pending` with `-` as its URL
+if the base branch requires it and nothing has reported it yet, `CONFLICT` if the pull request
 conflicts with its base branch, `BEHIND` if it is behind a base branch whose
 rules want branches up to date before merging, `CLOSED` if it was closed or
 merged, and finally `READY` or `NOT_READY`. A pull request is ready when it is open,
 every required bot has at least `needed` results of `clean` or `findings`
 for the head and no open thread, no review thread is open, every check
 passed, it has no conflict and it is not `BEHIND`. Where the token may not
-read the rules of the base branch, `ready` does not check whether it is
-behind. While GitHub has not
+read the rules of the base branch, `ready` checks neither whether it is
+behind nor whether a required check is missing. While GitHub has not
 computed yet whether it conflicts, `ready` counts it as without conflict. The required bots are the
 ones given with `--bot`, or else the
 [active bots](https://github.com/udondan/review-loop#choosing-the-bots), or

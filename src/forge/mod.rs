@@ -3,6 +3,7 @@
 
 pub mod github;
 pub mod kept;
+mod rules;
 
 use std::future::Future;
 
@@ -96,6 +97,15 @@ pub struct Check {
     /// How many annotations the check run has.
     #[serde(skip)]
     pub annotations: u32,
+}
+
+/// What a branch wants of a pull request before a merge.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BaseRules {
+    /// Whether it has to be up to date with the branch.
+    pub up_to_date: bool,
+    /// The names of the checks that have to pass.
+    pub checks: Vec<String>,
 }
 
 /// Whether a check passed.
@@ -299,10 +309,10 @@ pub trait Forge {
         sha: &str,
         status: &CommitStatus,
     ) -> impl Future<Output = Result<()>>;
-    /// Whether the commit `sha` lacks commits of the branch `base` that must
-    /// be merged in first: the rules or protection of `base` want branches
-    /// to be up to date before a merge. False where the token may not read
-    /// them.
+    /// What the rules and the protection of the branch `base` want before a
+    /// merge, as far as the token may read them.
+    fn base_rules(&self, pr: &PrRef, base: &str) -> impl Future<Output = Result<BaseRules>>;
+    /// Whether the commit `sha` lacks commits of the branch `base`.
     fn behind(&self, pr: &PrRef, base: &str, sha: &str) -> impl Future<Output = Result<bool>>;
     /// The merge methods the repository of the pull request allows, in the
     /// order of [`MergeMethod::ALL`].
