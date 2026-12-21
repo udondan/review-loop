@@ -206,7 +206,14 @@ function drawRows(el: Elements, bots: Bot[], { v, act, list, height, ended }: Ro
     return { bot, parts: [name, { text: origin(bot, list), color: 'subtle' as const }, ...rest] }
   })
   const column = (at: string, i: number, last = false) => (
-    <Box key={at} flexDirection="column" alignItems={i === 2 ? 'center' : undefined} flexShrink={last ? 1 : 0}>
+    <Box
+      key={at}
+      flexDirection="column"
+      alignItems={i === 2 ? 'center' : undefined}
+      flexShrink={last ? 1 : 0}
+      minWidth={last ? 0 : undefined}
+      overflow={last ? 'hidden' : undefined}
+    >
       {rows.map(({ bot, parts: cells }) => {
         const part = cells[i]
 
@@ -222,7 +229,7 @@ function drawRows(el: Elements, bots: Bot[], { v, act, list, height, ended }: Ro
   )
 
   return (
-    <Box flexDirection="row" gap={2}>
+    <Box key={`table:${bots[0]?.bot}`} flexDirection="row" flexWrap="nowrap" gap={2}>
       {column('name', 0)}
       {column('origin', 1)}
       {column('sign', 2)}
@@ -257,7 +264,7 @@ function origin(bot: Bot, list: BotList): string {
 // The bots that are off show only when unfolded; those that never reviewed
 // share one line. Of a pull request that ended, only the active ones show.
 function drawBots(el: Elements, rows: Rows) {
-  const { v, act, list, ended } = rows
+  const { v, act, list, height, ended } = rows
   const { Box, Text, Button } = el
   const on = list.bots.filter(bot => bot.active !== 'off')
   const off = ended ? [] : list.bots.filter(bot => bot.active === 'off')
@@ -267,17 +274,25 @@ function drawBots(el: Elements, rows: Rows) {
   return (
     <Box flexDirection="column" marginTop={1}>
       {(on.length > 0 || list.source === 'local') && (
-        <Box flexDirection="row" gap={1}>
-          <Text bold dimColor>ACTIVE</Text>
-          {list.source === 'local' && <Text dimColor>(this checkout only)</Text>}
+        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+          <Box {...centered(height)}>
+            <Text bold dimColor>ACTIVE</Text>
+          </Box>
           {list.source === 'local' && (
-            <Button key="reset" label="↺ reset" dimColor onPress={() => act.reset()} />
+            <Box {...centered(height)}>
+              <Text dimColor>(this checkout only)</Text>
+            </Box>
+          )}
+          {list.source === 'local' && (
+            <Box {...centered(height)}>
+              <Button key="reset" label="↺ reset" dimColor onPress={() => act.reset()} />
+            </Box>
           )}
         </Box>
       )}
       {drawRows(el, on, rows)}
       {off.length > 0 && (
-        <Box marginTop={on.length > 0 ? 1 : 0}>
+        <Box marginTop={on.length > 0 ? 1 : 0} {...centered(height)}>
           <Button key="fold" label={`${v.offOpen ? '▾' : '▸'} off (${off.length})`} dimColor onPress={() => act.fold()} />
         </Box>
       )}
@@ -285,7 +300,9 @@ function drawBots(el: Elements, rows: Rows) {
       {v.offOpen && quiet.length > 0 && (
         <Box flexDirection="row" gap={1} flexWrap="wrap" marginTop={1}>
           {quiet.map(bot => (
-            <Button key={bot.bot} label={`+ ${bot.bot}`} dimColor onPress={() => act.toggle(bot, list)} />
+            <Box key={`quiet:${bot.bot}`} {...centered(height)}>
+              <Button key={bot.bot} label={`+ ${bot.bot}`} dimColor onPress={() => act.toggle(bot, list)} />
+            </Box>
           ))}
         </Box>
       )}
@@ -317,6 +334,14 @@ function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null, hei
 
 /** Where the pane is drawn, and how many columns it has. */
 export type Room = { surface?: string; columns: number }
+
+// The props of a Box of a fixed height with its content in the middle. A
+// button in a row stays at the top there, whatever `alignItems` says, so the
+// Box is a column. VS Code draws the buttons of a pane flatter once its content
+// no longer fits, except in such a Box, so without it the pane would jump.
+function centered(height: number) {
+  return { height, flexDirection: 'column', justifyContent: 'center' } as const
+}
 
 // What a button takes beside its label: `[ ` and ` ]`.
 const CHROME = 4
@@ -420,11 +445,12 @@ export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
   const entry = pr === null ? v.plain : v.entries[pr]
   const tab = pr === null ? 'bots' : tabOf(v, entry, isEnded(v, pr))
   const footer = versions(v.cli)
+  const height = rowHeight(room.surface)
   const listed = prs.length > 1 || prs.some(one => isEnded(v, one))
 
   return (
     <Box flexDirection="column">
-      {listed && drawList(el, v, act, room.columns, rowHeight(room.surface))}
+      {listed && drawList(el, v, act, room.columns, height)}
       <Box flexDirection="row" flexWrap="nowrap" gap={1} alignItems="center" marginTop={listed ? 1 : 0}>
         {pr === null ? (
           <Text bold>No active pull request in this session</Text>
@@ -439,18 +465,22 @@ export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
           ]
         )}
       </Box>
-      {pr !== null && drawTabs(el, entry, tab, act.tab)}
+      {pr !== null && drawTabs(el, entry, tab, act.tab, height)}
       {tab === 'checks' && drawChecks(el, entry)}
       {tab === 'findings' && drawFindings(el, entry)}
-      {tab === 'bots' && drawBotsTab(el, v, act, pr, rowHeight(room.surface))}
+      {tab === 'bots' && drawBotsTab(el, v, act, pr, height)}
       {v.failed !== null && <Text dimColor>{v.failed}</Text>}
       <Box flexDirection="column" marginTop={1}>
-        <Box flexDirection="row" gap={2} alignItems="center">
-          <Text color={footer.color} dimColor={footer.color === 'subtle'}>
-            {footer.text}
-          </Text>
+        <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+          <Box {...centered(height)}>
+            <Text color={footer.color} dimColor={footer.color === 'subtle'}>
+              {footer.text}
+            </Text>
+          </Box>
           {pr !== null && (
-            <Button key="legend" label={`${v.legendOpen ? '▾' : '▸'} legend`} dimColor onPress={() => act.legend()} />
+            <Box {...centered(height)}>
+              <Button key="legend" label={`${v.legendOpen ? '▾' : '▸'} legend`} dimColor onPress={() => act.legend()} />
+            </Box>
           )}
         </Box>
         {pr !== null && v.legendOpen && (

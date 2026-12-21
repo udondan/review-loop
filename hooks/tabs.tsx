@@ -40,48 +40,75 @@ function names(entry: Entry | undefined): Record<Tab, string> {
 }
 
 // A button per tab: the one shown is the primary one, the others dim.
-export function drawTabs(el: Elements, entry: Entry | undefined, shown: Tab, choose: (tab: Tab) => unknown) {
+// Each stands in a Box of a fixed `height`: VS Code draws the buttons of a pane
+// flatter once its content no longer fits, except in such a Box, so the tabs
+// would jump as the list below them grows.
+export function drawTabs(
+  el: Elements,
+  entry: Entry | undefined,
+  shown: Tab,
+  choose: (tab: Tab) => unknown,
+  height: number,
+) {
   const { Box, Button } = el
   const label = names(entry)
 
   return (
-    <Box flexDirection="row" gap={1} marginTop={1}>
+    <Box flexDirection="row" flexWrap="wrap" columnGap={1} marginTop={1}>
       {(['checks', 'findings', 'bots'] as const).map(tab => (
-        <Button
-          key={`tab:${tab}`}
-          label={label[tab]}
-          variant={tab === shown ? 'primary' : 'secondary'}
-          dimColor={tab !== shown}
-          onPress={() => choose(tab)}
-        />
+        <Box key={`cell:${tab}`} height={height} flexShrink={0} flexDirection="column" justifyContent="center">
+          <Button
+            key={`tab:${tab}`}
+            label={label[tab]}
+            variant={tab === shown ? 'primary' : 'secondary'}
+            dimColor={tab !== shown}
+            onPress={() => choose(tab)}
+          />
+        </Box>
       ))}
     </Box>
   )
 }
 
+// The least a column that gives way keeps, in columns: of a note a commit, of
+// a name a few letters.
+const COMMIT = 7
+const NAME = 4
+
+// How long the longest text of a column is.
+function longest(rows: Row[], i: number): number {
+  return Math.max(0, ...rows.map(row => row.cells[i]?.text.length ?? 0))
+}
+
+// How a column gives way where the pane is narrow: the one at `shrink` does,
+// and the `note` sooner, each down to its least; the others keep their width.
+function giving(rows: Row[], i: number, shrink: number, note?: number) {
+  if (i !== shrink && i !== note) return { flexShrink: 0 }
+  const [flexShrink, least] = i === note ? [3, COMMIT] : [1, NAME]
+
+  return { flexShrink, minWidth: Math.min(least, longest(rows, i)), overflow: 'hidden' } as const
+}
+
 // Rows in columns, a Box per column: off the terminal the text is
 // proportional, and spaces would line nothing up. The first column holds
-// the signs, centered; a row with a page links one cell to it; the last
-// column takes the room that is left and cuts what does not fit, or VS Code
-// would wrap the whole column below the others.
-// The column at `shrink` holds the long texts: it shrinks and cuts them
-// when the pane is narrow, so the others, such as a link, keep their place.
-function drawTable(el: Elements, rows: Row[], at: string, shrink?: number) {
+// the signs, centered; a row with a page links one cell to it. The columns do
+// not wrap, or VS Code would move them below each other where the pane is
+// narrow. Instead the column at `shrink`, which holds the long texts, gives
+// way and cuts them, and so does the `note` at the end, sooner, but never
+// below the room of a commit.
+function drawTable(el: Elements, rows: Row[], at: string, shrink: number, note?: number) {
   const { Box, Text, Link } = el
   const count = Math.max(0, ...rows.map(row => row.cells.length))
-  const cut = shrink ?? count - 1
 
   return (
-    <Box flexDirection="row" gap={2} marginTop={1}>
+    <Box key={`${at}:table`} flexDirection="row" flexWrap="nowrap" gap={2} marginTop={1}>
       {[...Array(count).keys()].map(i => (
         <Box
           key={`${at}:col:${i}`}
           flexDirection="column"
           alignItems={i === 0 ? 'center' : undefined}
-          flexShrink={i === cut ? 1 : 0}
+          {...giving(rows, i, shrink, note)}
           flexGrow={i === count - 1 ? 1 : 0}
-          minWidth={i === cut ? 0 : undefined}
-          overflow={i === cut ? 'hidden' : undefined}
         >
           {rows.map((row, n) => {
             const cell = row.cells[i]
@@ -123,7 +150,7 @@ export function drawFindings(el: Elements, entry: Entry | undefined) {
   return (
     <Box flexDirection="column">
       {error}
-      {rows.length > 0 && drawTable(el, rows, 'finding')}
+      {rows.length > 0 && drawTable(el, rows, 'finding', 3, 4)}
       {rows.length === 0 && entry?.report != null && <Text dimColor>no findings</Text>}
     </Box>
   )

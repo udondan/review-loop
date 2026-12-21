@@ -142,7 +142,7 @@ export async function readVersion($: EngineInterface): Promise<string | null> {
 export type Want = { pane: boolean; maxAge: number }
 
 /** Takes what is known of a pull request once its readiness is read, before its bots and findings. */
-export type Early = (read: Read) => Promise<void>
+export type Early = (read: Read) => Promise<unknown>
 
 export async function readPr($: EngineInterface, pr: string, { pane, maxAge }: Want, early: Early): Promise<Read> {
   // One after the other: the bots and findings then come from what the
