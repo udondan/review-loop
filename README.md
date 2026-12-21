@@ -709,15 +709,16 @@ website, therefore shows in their lines once you choose them or a command of
 `rlp` reads them. When the rate limit is used up, the lines keep their state,
 and one below them says when the band reads again.
 
-The button `➜]` at the end of a line, or `/rlp`, opens the pane. With
-several pull requests, it lists them, each a button with its number and title. The open pane
+The button `➜]` at the end of a line, or `/rlp`, opens the pane. It lists the
+pull requests, each a button with its number and title that shows it in the
+pane, and next to it `↗`, which opens it on GitHub. A title too long for the
+pane is cut. The open pane
 stays on its pull request while new ones join, also once it is merged or
 closed, until you choose another or remove it; until you choose one, the pane
 opens on the newest. Merged and closed ones come last in the list, each with a
 button `✕` that removes it from the band and the pane. Their findings and bots
-stay to look at, but their bots can't be switched. Its heading
-spells out what keeps the pull request from a merge and links to it by its
-number and title. A title too long for the pane is cut. The
+stay to look at, but their bots can't be switched. Below the list, badges
+spell out what keeps the pull request from a merge. The
 pane has three tabs, each with the counts of its rows by color. **Checks** lists every check of the head (failed, running,
 passed, skipped), a failed one linked to its run. **Findings** lists every
 finding with its bot and place: open, fixed with its commit, rejected with

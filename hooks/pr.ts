@@ -52,3 +52,18 @@ export function toolPr(e: { tool: string; command?: unknown; pr?: unknown }): st
 
   return undefined
 }
+
+// A pull request's page on GitHub.
+export function url(pr: string): string {
+  const [repo, number] = pr.split('#')
+
+  return `https://github.com/${repo}/pull/${number}`
+}
+
+// How the band names a pull request: by its number alone when it belongs to
+// a remote of the checkout, else with its repository.
+export function short(pr: string, repos: string[]): string {
+  const [repo, number] = pr.split('#')
+
+  return repos.includes(repo?.toLowerCase() ?? '') ? `#${number}` : pr
+}
