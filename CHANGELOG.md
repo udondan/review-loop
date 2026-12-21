@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.3](https://github.com/udondan/review-loop/compare/v0.3.2...v0.3.3) (2026-12-21)
+
+
+### Features
+
+* show the titles of the pull requests in the band ([#179](https://github.com/udondan/review-loop/issues/179)) ([c93beaa](https://github.com/udondan/review-loop/commit/c93beaabe37c6b3a0b557a52b5f4bbe7553eb36c))
+* wake rlp watch on GitHub events ([#180](https://github.com/udondan/review-loop/issues/180)) ([009e7b3](https://github.com/udondan/review-loop/commit/009e7b3d8a0c3d2673659821b362d414c725d30f))
+
+
+### Bug Fixes
+
+* keep the remove button of the pane beside its pull request ([#176](https://github.com/udondan/review-loop/issues/176)) ([a4526bb](https://github.com/udondan/review-loop/commit/a4526bba2e010f5dfcad075c0e10fccbc5889006))
+
+
+### Dependencies
+
+* **deps:** update rust crate rmcp to v3.16.0 ([#178](https://github.com/udondan/review-loop/issues/178)) ([280dfdc](https://github.com/udondan/review-loop/commit/280dfdcb9b33991f67799531365a9d8ff6c893f5))
+
 ## [0.3.2](https://github.com/udondan/review-loop/compare/v0.3.1...v0.3.2) (2026-12-20)
 
 
