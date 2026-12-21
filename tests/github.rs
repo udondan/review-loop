@@ -104,6 +104,41 @@ async fn reads_again_after_an_outage() {
     assert!(err(github.review_threads(&pr()).await).contains("503 Service"));
 }
 
+/// A read is tried again while no connection is made, and fails like before
+/// if none is made up to the last pause.
+#[tokio::test]
+async fn reads_again_after_a_connection_error() {
+    const PAUSES: [Duration; 100] = [Duration::from_millis(50); 100];
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let github = GitHub::new(&format!("http://127.0.0.1:{port}"), "secret".into()).unwrap();
+
+    let error = err(github.clone().retrying(&PAUSES[..2]).current_user().await);
+    assert!(
+        error.starts_with("can't reach GitHub to read the current user: "),
+        "{error}"
+    );
+
+    let late = async {
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let server = MockServer::builder().listener(listener).start().await;
+        Mock::given(method("GET"))
+            .and(path("/user"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "login": "me", "id": 1 })),
+            )
+            .mount(&server)
+            .await;
+        server
+    };
+    let github = github.retrying(&PAUSES);
+    let (_server, user) = tokio::join!(late, github.current_user());
+    user.unwrap();
+}
+
 fn err<T>(result: anyhow::Result<T>) -> String {
     format!("{:#}", result.err().unwrap())
 }

@@ -51,16 +51,31 @@ impl RateLimited {
     }
 }
 
+/// What to say if no answer came to `what`.
+fn unreached(what: &str) -> String {
+    format!("can't reach GitHub to {what}")
+}
+
 /// Sends `request`.
 pub(super) async fn reach(request: RequestBuilder, what: &str) -> Result<Response> {
-    request
-        .send()
-        .await
-        .with_context(|| format!("can't reach GitHub to {what}"))
+    request.send().await.with_context(|| unreached(what))
+}
+
+/// Whether GitHub can't answer for the moment, or can't be reached at all, so
+/// that another try may help.
+fn passing(sent: &reqwest::Result<Response>) -> bool {
+    match sent {
+        Ok(response) => matches!(
+            response.status(),
+            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+        ),
+        // A try that ran into the time limit took long already.
+        Err(error) => error.is_connect() && !error.is_timeout(),
+    }
 }
 
 /// Sends `request`, and again after each of `pauses` while GitHub can't
-/// answer for the moment.
+/// answer for the moment or no connection to it is made.
 pub(super) async fn reach_again(
     request: RequestBuilder,
     what: &str,
@@ -68,12 +83,9 @@ pub(super) async fn reach_again(
 ) -> Result<Response> {
     for pause in pauses {
         let again = request.try_clone().expect("a body in memory");
-        let response = reach(again, what).await?;
-        if !matches!(
-            response.status(),
-            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
-        ) {
-            return Ok(response);
+        let sent = again.send().await;
+        if !passing(&sent) {
+            return sent.with_context(|| unreached(what));
         }
         tokio::time::sleep(*pause).await;
     }
