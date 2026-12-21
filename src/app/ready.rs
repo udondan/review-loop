@@ -7,6 +7,7 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 
 use super::Ctx;
+use super::missing;
 use super::rounds::rounds;
 use super::selection::{Selection, select};
 use super::status::{OpenThread, Progress, Snapshot, Status, summarize};
@@ -48,7 +49,7 @@ pub struct Readiness {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiver: Option<String>,
     /// Labels that switch nothing, and bots switched off that it would wait
-    /// for otherwise.
+    /// for otherwise, and review checks that are done without a result.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
@@ -354,6 +355,7 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
             bot
         })
         .collect();
+    let missing = missing::results(specs, &snapshot, &status, &bots);
     // Without the checks, nothing is ready: some bots report only in them.
     let checks = snapshot.checks?;
     let pull = &snapshot.pull;
@@ -380,6 +382,6 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         open_threads: status.open_threads,
         checks,
         passed,
-        warnings: selection.warnings,
+        warnings: [selection.warnings, missing].concat(),
     })
 }

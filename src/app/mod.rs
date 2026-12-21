@@ -8,6 +8,7 @@ pub mod gate;
 mod local;
 mod matching;
 pub mod merge;
+mod missing;
 pub mod ready;
 pub mod report;
 pub mod request;

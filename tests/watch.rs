@@ -957,3 +957,33 @@ async fn listens_for_no_changes_when_switched_off() {
     // Each poll reads it twice.
     assert_eq!(polls(&server).await, 2);
 }
+
+/// A review check that is done without a result is reported once, not at
+/// every poll.
+#[tokio::test]
+async fn warns_once_of_a_check_without_a_result() {
+    let server = MockServer::start().await;
+    let mut job = run("Claude review", "completed", Some("success"));
+    job["id"] = json!(40);
+    job["completed_at"] = json!("2026-12-11T12:30:00Z");
+    job["app"] = json!({ "slug": "github-actions" });
+    serve(
+        &server,
+        Pull {
+            runs: json!([job]),
+            ..Pull::default()
+        },
+    )
+    .await;
+    let setup = Setup::new(&server.uri());
+    setup.configure("watch.interval_secs = 0\n");
+    let args = ["watch", "octo/repo#7", "--bot", "claude", "--timeout", "1"];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.is_err());
+    let warning = format!(
+        "WARNING claude: check \"Claude review\" is done, but there is no result for {HEAD}\n"
+    );
+    assert_eq!(text.matches(&warning).count(), 1, "{text}");
+    assert!(polls(&server).await > 1);
+    assert!(text.ends_with("TIMEOUT\n"), "{text}");
+}
