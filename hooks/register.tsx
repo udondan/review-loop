@@ -6,12 +6,13 @@ import type { Bot, BotList, View } from '../types'
 import { expired, keepOf } from './ended'
 import { KEPT, kept, restored, union } from './kept'
 import { toolPr } from './pr'
-import { allDue, applied, due, gathered, isStale, newest, planned } from './refresh'
+import { allDue, applied, appliedEarly, due, gathered, isStale, newest, planned } from './refresh'
 import { failure, readBots, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import { stamped } from './stamp'
 import { switchArgs } from './switch'
 import { EMPTY, flipped, isComplete, isEnded, naming, paneShows, shown, without } from './view'
+import type { Read } from './view'
 
 const PANE = 'rlp'
 const TITLE = 'Review loop'
@@ -78,8 +79,10 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
     const fast = await readBots($, null)
     if (fast.list !== null) await update($, view, old => ({ ...old, plain: { ...old.plain, list: fast.list } }))
   }
-  const got = newest(await gathered($, v, plan, open), mine)
-  await update($, view, old => applied(old, got, { now, keep: stay, up: open }))
+  const at = { now, keep: stay, up: open }
+  const early = (one: Read) => update($, view, old => appliedEarly(old, one, mine, at))
+  const got = newest(await gathered($, v, plan, open, early), mine)
+  await update($, view, old => applied(old, got, at))
   await keep($)
   // The one that takes the place of a closed one in the open pane was read
   // for the band alone until now.

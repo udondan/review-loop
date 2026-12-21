@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { View } from '../types'
 
 import { ANY_AGE_S, MAX_AGE_S, checkoutPr, checkoutRepos, readBots, readPr, readVersion } from './read'
+import type { Early } from './read'
 import { active, endedOf, isComplete, isDone, merged, paneShows } from './view'
 import type { Bots, Moment, Read } from './view'
 
@@ -100,13 +101,13 @@ export type Got = {
   cli: View['cli']
 }
 
-export async function gathered($: EngineInterface, v: View, plan: Plan, open: boolean): Promise<Got> {
+export async function gathered($: EngineInterface, v: View, plan: Plan, open: boolean, early: Early): Promise<Got> {
   const { reads, current } = plan
   const results = await Promise.all(
     reads.map(async pr =>
       pr === current
-        ? readPr($, pr, { pane: open, maxAge: MAX_AGE_S })
-        : readPr($, pr, { pane: false, maxAge: ANY_AGE_S }),
+        ? readPr($, pr, { pane: open, maxAge: MAX_AGE_S }, early)
+        : readPr($, pr, { pane: false, maxAge: ANY_AGE_S }, early),
     ),
   )
   // The bots of the configuration alone, which rlp reads without GitHub: the
@@ -144,6 +145,13 @@ export function newest(got: Got, mine: number): Got {
   if (latest('rest', mine)) return { ...got, results, checkout }
 
   return { results, checkout, plain: null, repos: null, cli: null }
+}
+
+// The view with a pull request whose readiness the refresh `mine` just read,
+// while it still reads the rest: a merge shows without waiting for the bots
+// and findings of the open pane, or for other pull requests.
+export function appliedEarly(old: View, read: Read, mine: number, at: Moment): View {
+  return latest(read.pr, mine) ? merged(old, [read], old.checkout, null, at) : old
 }
 
 // When the rate limit resets that `results` tell of, or one known before

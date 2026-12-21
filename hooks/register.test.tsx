@@ -869,6 +869,61 @@ test('a merged pull request stays until it is removed', async ($, on) => {
   await at.unmount()
 })
 
+// Holds back the bots and findings of pull requests from `start` on.
+function heldRest() {
+  let release = () => {}
+  let held: Promise<void> | null = null
+
+  return {
+    hold: (argv: readonly string[]) => (argv[3] !== undefined && argv[2] !== 'ready' ? held : null),
+    start: () => (held = new Promise<void>(resolve => (release = resolve))),
+    release: () => release(),
+  }
+}
+
+test('a merge shows before the bots and findings of the open pane are read', async ($, on) => {
+  const rest = heldRest()
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'], { hold: rest.hold })
+  rest.start()
+  await at.end('owner/repo#6')
+  expect(await at.band.find({ type: 'Text', text: 'merged' })).toBeDefined()
+  expect(await at.label(6)).toBe('#6 merged')
+  // The findings follow, read anew.
+  expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeUndefined()
+  rest.release()
+  await settle()
+  expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeDefined()
+  expect(await at.label(6)).toBe('#6 merged')
+  await at.unmount()
+})
+
+test('an open pull request keeps its bots while they are read again', async ($, on) => {
+  const rest = heldRest()
+  const at = await ended($, on, ['owner/repo#6'], { hold: rest.hold })
+  await at.ui.press({ key: 'tab:bots' })
+  rest.start()
+  await at.call('owner/repo#6')
+  expect(await at.ui.find({ type: 'Text', text: '4 reviews · 1 pending · 3 findings, 1 open' })).toBeDefined()
+  rest.release()
+  await settle()
+  await at.unmount()
+})
+
+test('a merged pull request that does not stay gives way at once', { options: { keepMerged: '0' } }, async ($, on) => {
+  const rest = heldRest()
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'], { hold: rest.hold })
+  rest.start()
+  await at.end('owner/repo#6')
+  expect(await at.inBand(6)).toBe(false)
+  expect(await at.heading()).toMatch(/#5 ↗$/)
+  rest.release()
+  await settle()
+  expect(await at.inBand(6)).toBe(false)
+  // The one that took its place is read in full.
+  expect(at.runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#5', '--max-age', '120'])
+  await at.unmount()
+})
+
 test('the last pull request can be removed too', async ($, on) => {
   const at = await ended($, on, ['owner/repo#5'])
   // Alone, it is listed only once it ended.
