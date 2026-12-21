@@ -35,7 +35,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          # The head itself, with the history that the diff needs.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       # Claude reads the newest diff, so a rerun for an older commit would
@@ -49,7 +51,16 @@ jobs:
           sha=$(gh pr view "$PR_URL" --json headRefOid --jq .headRefOid)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
+      # `gh pr diff` fails for more than 300 files. The file is outside the
+      # checkout, so no file of the pull request can take its place.
+      - name: Write the diff to a file
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git diff "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/pull-request.diff"
+
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        id: claude
         if: steps.head.outputs.sha == github.event.pull_request.head.sha
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -61,7 +72,8 @@ jobs:
           prompt: |
             Review pull request #${{ github.event.pull_request.number }} of
             ${{ github.repository }} at commit ${{ github.event.pull_request.head.sha }}.
-            Read the diff with `gh pr diff ${{ github.event.pull_request.number }}`
+            Read the whole diff, in parts if it is long, from the file
+            ${{ runner.temp }}/pull-request.diff
             and the earlier discussion with
             `gh pr view ${{ github.event.pull_request.number }} --comments`
             and, for the review threads with their replies, exactly
@@ -88,5 +100,23 @@ jobs:
             "mcp__github_inline_comment__create_inline_comment"
             "Bash(gh pr comment ${{ github.event.pull_request.number }} --body:*)"
             "Bash(gh api --paginate repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments)"
-            "Bash(gh pr diff ${{ github.event.pull_request.number }})"
+            "Read(/${{ runner.temp }}/pull-request.diff)"
             "Bash(gh pr view ${{ github.event.pull_request.number }} --comments)"
+
+      # Without its result line, nobody would notice that Claude gave up. It
+      # has no execution file when the action skipped the review.
+      - name: Check that Claude wrote its result
+        if: steps.claude.outputs.execution_file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+        run: |
+          results=$(gh api --paginate "$COMMENTS" --jq '
+            .[] | select(.user.login == "claude[bot]") | .body
+            | capture("(^|\n)(?<line>Review result: (no issues|[1-9][0-9]* issues?) found in " + env.HEAD_SHA + ")\\s*$").line')
+          if [[ -z $results ]]; then
+            echo "::error::Claude ended without a review result for $HEAD_SHA"
+            exit 1
+          fi
+          echo "$results"
