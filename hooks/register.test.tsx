@@ -1662,7 +1662,7 @@ test('the pane opens on a failed check, and then on the tab the user chose', asy
   expect((await ui.find({ type: 'Button', key: 'tab:findings' }))?.props).toMatchObject({ label: 'Findings  🔴 1  🟢 1  ⚪ 2', dimColor: true })
   expect((await ui.find({ type: 'Link', text: 'failed' }))?.props).toMatchObject({ href: 'https://run/1' })
   // A long name is cut before the link to the run.
-  expect((await ui.find({ type: 'Box', key: 'check:col:1' }))?.props).toMatchObject({ flexShrink: 1, minWidth: 0 })
+  expect((await ui.find({ type: 'Box', key: 'check:col:1' }))?.props).toMatchObject({ flexShrink: 1, minWidth: 4, overflow: 'hidden' })
   expect((await ui.find({ type: 'Box', key: 'check:col:2' }))?.props).toMatchObject({ flexShrink: 0 })
   expect((await ui.find({ type: 'Text', text: /lint/ }))?.props).toMatchObject({ color: 'success' })
   expect((await ui.find({ type: 'Text', text: /skipped/ }))?.props).toMatchObject({ color: 'subtle' })
@@ -1693,6 +1693,39 @@ test('the pane opens on the findings while one is open', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: '⏳' })).toBeDefined()
   await ui.unmount()
 })
+
+test('the columns of the tables never wrap below each other', async ($, on) => {
+  engine(on, [], 0, { report: { ...REPORT, open: [OPEN] } })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await open($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  const box = async (key: string) => (await ui.find({ type: 'Box', key }))?.props
+  expect(await box('finding:table')).toMatchObject({ flexWrap: 'nowrap' })
+  // The path gives way, and the note sooner, though a commit always fits.
+  expect(await box('finding:col:2')).toMatchObject({ flexShrink: 0 })
+  expect(await box('finding:col:3')).toMatchObject({ flexShrink: 1, minWidth: 4, overflow: 'hidden' })
+  expect(await box('finding:col:4')).toMatchObject({ flexShrink: 3, minWidth: 7, overflow: 'hidden' })
+  await ui.press({ key: 'tab:checks' })
+  expect(await box('check:table')).toMatchObject({ flexWrap: 'nowrap' })
+  await ui.press({ key: 'tab:bots' })
+  expect(await box('table:codex')).toMatchObject({ flexWrap: 'nowrap' })
+  await ui.unmount()
+})
+
+for (const [surface, height] of [['terminal', 1], ['vscode', 1.6]] as const) {
+  test(`the buttons of the pane keep their height however long the list is (${surface})`, async ($, on) => {
+    engine(on, [])
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+    await open($)
+
+    const ui = await $.ui.mount({ ...PANE, surface })
+    for (const tab of ['checks', 'findings', 'bots']) {
+      expect((await ui.find({ type: 'Box', key: `cell:${tab}` }))?.props).toMatchObject({ height, flexShrink: 0 })
+    }
+    await ui.unmount()
+  })
+}
 
 test('a tab says what it could not read', async ($, on) => {
   const runs: string[][] = []
