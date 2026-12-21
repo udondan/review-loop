@@ -141,7 +141,10 @@ export async function readVersion($: EngineInterface): Promise<string | null> {
  */
 export type Want = { pane: boolean; maxAge: number }
 
-export async function readPr($: EngineInterface, pr: string, { pane, maxAge }: Want): Promise<Read> {
+/** Takes what is known of a pull request once its readiness is read, before its bots and findings. */
+export type Early = (read: Read) => Promise<void>
+
+export async function readPr($: EngineInterface, pr: string, { pane, maxAge }: Want, early: Early): Promise<Read> {
   // One after the other: the bots and findings then come from what the
   // readiness just read, without asking GitHub a second time.
   const ready = await readReady($, pr, maxAge)
@@ -149,19 +152,17 @@ export async function readPr($: EngineInterface, pr: string, { pane, maxAge }: W
   const unread = ready.unstarted || limited !== null
   // rlp would not start, or GitHub not answer, for the bots and findings either.
   if (unread) return { pr, closed: false, ready: null, error: ready.error, bots: null, findings: null, unread, limited }
+  const known = { pr, closed: ready.value?.closed === true, ready: ready.value, error: ready.error, unread, limited }
+  await early({ ...known, bots: null, findings: null })
   const bots = pane ? await readBots($, pr, maxAge) : null
   const findings = pane ? await readReport($, pr, maxAge) : null
   const limits = [limitOf(bots?.error ?? null), limitOf(findings?.error ?? null)]
 
   return {
-    pr,
-    closed: ready.value?.closed === true,
-    ready: ready.value,
-    error: ready.error,
+    ...known,
     // What a rate limit kept from being read stays as it was.
     bots: limits[0] === null ? bots : null,
     findings: limits[1] === null ? findings : null,
-    unread,
     limited: limits.find(limit => limit !== null) ?? null,
   }
 }
