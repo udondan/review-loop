@@ -875,7 +875,7 @@ function heldRest() {
   let held: Promise<void> | null = null
 
   return {
-    hold: (argv: readonly string[]) => (argv[3] !== undefined && argv[2] !== 'ready' ? held : null),
+    hold: (argv: readonly string[]) => (argv[0] === 'rlp' && argv[3] !== undefined && argv[2] !== 'ready' ? held : null),
     start: () => (held = new Promise<void>(resolve => (release = resolve))),
     release: () => release(),
   }
@@ -922,6 +922,23 @@ test('a merged pull request that does not stay gives way at once', { options: { 
   // The one that took its place is read in full.
   expect(at.runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#5', '--max-age', '120'])
   await at.unmount()
+})
+
+test('a pull request just found for the checkout shows before its bots are read', async ($, on) => {
+  const rest = heldRest()
+  engine(on, [], 0, { checkout: ['7', '8'], hold: rest.hold })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  rest.start()
+  const opening = $.command.run({ command: 'rlp', args: '' } as never)
+  await settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#8 ↗$/)
+  rest.release()
+  await opening
+  await settle()
+  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#8 ↗$/)
+  await ui.unmount()
 })
 
 test('the last pull request can be removed too', async ($, on) => {

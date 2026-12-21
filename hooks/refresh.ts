@@ -150,8 +150,12 @@ export function newest(got: Got, mine: number): Got {
 // The view with a pull request whose readiness the refresh `mine` just read,
 // while it still reads the rest: a merge shows without waiting for the bots
 // and findings of the open pane, or for other pull requests.
-export function appliedEarly(old: View, read: Read, mine: number, at: Moment): View {
-  return latest(read.pr, mine) ? merged(old, [read], old.checkout, null, at) : old
+export function appliedEarly(old: View, read: Read, plan: Plan, mine: number, at: Moment): View {
+  if (!latest(read.pr, mine)) return old
+  // One just found for the checkout shows too, unless a later refresh looked.
+  const found = plan.all && read.pr === plan.checkout && latest('checkout', mine)
+
+  return merged(old, [read], found ? plan.checkout : old.checkout, null, at)
 }
 
 // When the rate limit resets that `results` tell of, or one known before

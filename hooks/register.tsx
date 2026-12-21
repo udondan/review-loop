@@ -80,7 +80,7 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
     if (fast.list !== null) await update($, view, old => ({ ...old, plain: { ...old.plain, list: fast.list } }))
   }
   const at = { now, keep: stay, up: open }
-  const early = (one: Read) => update($, view, old => appliedEarly(old, one, mine, at))
+  const early = (one: Read) => update($, view, old => appliedEarly(old, one, plan, mine, at))
   const got = newest(await gathered($, v, plan, open, early), mine)
   await update($, view, old => applied(old, got, at))
   await keep($)
