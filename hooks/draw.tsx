@@ -1,8 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Bot, BotList, Tab, View } from '../types'
+import type { Bot, BotList, Entry, Tab, View } from '../types'
 
-import { clip } from './clip'
+import { centered, rowHeight } from './layout'
+import type { Room } from './layout'
+import { drawList } from './list'
+import { short, url } from './pr'
 import { tabOf, versions } from './rows'
 import { drawChecks, drawFindings, drawTabs } from './tabs'
 import { limitLine, line, merge, prTone, row } from './text'
@@ -79,21 +82,6 @@ export const LEGEND: [string, string][] = [
   ['💬', 'open threads of people'],
 ]
 
-// A pull request's page on GitHub.
-function url(pr: string): string {
-  const [repo, number] = pr.split('#')
-
-  return `https://github.com/${repo}/pull/${number}`
-}
-
-// How the band names a pull request: by its number alone when it belongs to
-// a remote of the checkout, else with its repository.
-export function short(pr: string, repos: string[]): string {
-  const [repo, number] = pr.split('#')
-
-  return repos.includes(repo?.toLowerCase() ?? '') ? `#${number}` : pr
-}
-
 // The columns of the band: every slot of its lines, so a slot one line
 // lacks keeps its place in the others. The badges of what keeps a pull
 // request waiting come first, by their place in the line, then the bots in
@@ -103,13 +91,6 @@ export function columns(lines: Part[][]): string[] {
   const rank = (slot: string) => (slot.startsWith('status:') ? Number(slot.slice(7)) : Infinity)
 
   return slots.sort((a, b) => rank(a) - rank(b))
-}
-
-// How high a line of the band is, in lines: off the terminal a button is
-// taller than a line of text, and every cell of a line takes its height, so
-// the cells of the columns stay in line.
-function rowHeight(surface: string | undefined): number {
-  return surface === undefined || surface === 'terminal' ? 1 : 1.6
 }
 
 // What the name column of the band keeps beside the longest number: a space
@@ -332,139 +313,40 @@ function drawBotsTab(el: Elements, v: View, act: Actions, pr: string | null, hei
   )
 }
 
-/** Where the pane is drawn, and how many columns it has. */
-export type Room = { surface?: string; columns: number }
-
-// The props of a Box of a fixed height with its content in the middle. A
-// button in a row stays at the top there, whatever `alignItems` says, so the
-// Box is a column. VS Code draws the buttons of a pane flatter once its content
-// no longer fits, except in such a Box, so without it the pane would jump.
-function centered(height: number) {
-  return { height, flexDirection: 'column', justifyContent: 'center' } as const
-}
-
-// What a button takes beside its label: `[ ` and ` ]`.
-const CHROME = 4
-
-// What the button that removes a pull request takes: a gap, its sign and its
-// frame.
-const REMOVE = 6
-
-// A pull request in the list of the pane: its number, whether it was merged
-// or closed, and as much of its title as fits into `columns`.
-function named(v: View, pr: string, columns: number): string {
-  const name = short(pr, v.repos)
-  const ready = v.entries[pr]?.ready
-  const lead = ready?.closed === true ? `${name} ${ready.merged === true ? 'merged' : 'closed'} ·` : name
-  const room = columns - CHROME - (isEnded(v, pr) ? REMOVE : 0)
-  const title = clip(ready?.title ?? '', room - lead.length - 1)
-
-  return title === '' ? lead.replace(/ ·$/, '') : `${lead} ${title}`
-}
-
-// The pull requests of the pane, each a button with its title in a line of
-// its own; an ended one has a button that removes it at the end of its line.
-// The line does not wrap, and the title gives way where it is too narrow, so
-// that button stays beside its own pull request: VS Code would otherwise move
-// it below, and a button is never narrower than its label there.
-function drawList(el: Elements, v: View, act: Actions, columns: number, height: number) {
-  const { Box, Text, Button } = el
-  const pr = paneShows(v)
+// What there is to say about whether the pull request can be merged, a badge
+// each; nothing for one that ended, since the list says so.
+function drawState(el: Elements, entry: Entry | undefined, height: number) {
+  const { Box } = el
+  const ready = entry?.ready
+  const parts = ready == null || ready.closed ? [] : merge(ready, true)
+  if (parts.length === 0) return null
 
   return (
-    <Box flexDirection="column">
-      {shown(v).map(other => {
-        const label = named(v, other, columns)
-
-        return (
-          <Box
-            key={`line:${other}`}
-            flexDirection="row"
-            flexWrap="nowrap"
-            gap={1}
-            height={height}
-            alignItems="center"
-          >
-            <Box flexShrink={1} minWidth={0} overflow="hidden">
-              <Button
-                key={`pr:${other}`}
-                label={label}
-                variant={other === pr ? 'primary' : 'secondary'}
-                dimColor={other !== pr}
-                onPress={() => act.select(other)}
-              >
-                <Text wrap="truncate-end">{label}</Text>
-              </Button>
-            </Box>
-            {isEnded(v, other) && (
-              <Box flexShrink={0}>
-                <Button key={`remove:${other}`} label="✕" dimColor onPress={() => act.remove(other)} />
-              </Box>
-            )}
-          </Box>
-        )
-      })}
+    <Box flexDirection="row" flexWrap="wrap" columnGap={1} marginTop={1}>
+      {parts.map((part, i) => (
+        <Box key={`state:${i}`} {...centered(height)} flexShrink={0}>
+          {chip(el, `merge:${i}`, part)}
+        </Box>
+      ))}
     </Box>
   )
 }
 
-// The link to a pull request in the heading: its number, its title, which
-// alone gives way where the line is too narrow, and an arrow. The line does
-// not wrap, or VS Code would set each part below the other.
-function heading({ Box, Text, Link }: Elements, v: View, pr: string) {
-  const name = short(pr, v.repos)
-  const title = v.entries[pr]?.ready?.title ?? ''
-  const color = prTone(v.entries[pr])
-  const link = (key: string, text: string) => (
-    <Box key={key} flexShrink={0}>
-      <Text bold color={color}>
-        <Link href={url(pr)}>{text}</Link>
-      </Text>
-    </Box>
-  )
-  if (title === '') return [link('link', `${name} ↗`)]
-
-  return [
-    link('link', name),
-    <Box key="title" flexShrink={1} minWidth={0}>
-      <Text bold color={color} wrap="truncate-end">
-        <Link href={url(pr)}>{title}</Link>
-      </Text>
-    </Box>,
-    link('arrow', '↗'),
-  ]
-}
-
-// The pane on one pull request: a list of those shown, if there are
-// several or one that ended; its state; then a tab of its checks, its findings or its bots.
+// The pane on one pull request: a list of those shown; its state, if there
+// is something to say; then a tab of its checks, its findings or its bots.
 // Without a pull request, the bots of the configuration.
 export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
   const { Box, Text, Button } = el
-  const prs = shown(v)
   const pr = paneShows(v)
   const entry = pr === null ? v.plain : v.entries[pr]
   const tab = pr === null ? 'bots' : tabOf(v, entry, isEnded(v, pr))
   const footer = versions(v.cli)
   const height = rowHeight(room.surface)
-  const listed = prs.length > 1 || prs.some(one => isEnded(v, one))
 
   return (
     <Box flexDirection="column">
-      {listed && drawList(el, v, act, room.columns, height)}
-      <Box flexDirection="row" flexWrap="nowrap" gap={1} alignItems="center" marginTop={listed ? 1 : 0}>
-        {pr === null ? (
-          <Text bold>No active pull request in this session</Text>
-        ) : (
-          [
-            ...(entry?.ready == null ? [] : merge(entry.ready, true)).map((part, i) => (
-              <Box key={`state:${i}`} flexShrink={0}>
-                {chip(el, `merge:${i}`, part)}
-              </Box>
-            )),
-            ...heading(el, v, pr),
-          ]
-        )}
-      </Box>
+      {pr === null ? <Text bold>No active pull request in this session</Text> : drawList(el, v, act, room)}
+      {pr !== null && drawState(el, entry, height)}
       {pr !== null && drawTabs(el, entry, tab, act.tab, height)}
       {tab === 'checks' && drawChecks(el, entry)}
       {tab === 'findings' && drawFindings(el, entry)}

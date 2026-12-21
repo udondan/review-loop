@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { clip } from './clip'
+import { clip, width } from './clip'
 import { columns } from './draw'
 import { keepOf } from './ended'
 import { failure } from './read'
@@ -211,6 +211,16 @@ async function open($: any) {
   await settle()
 }
 
+// The labels of the pane's buttons for pull requests are filled up with spaces.
+const trimmed = (label: unknown) => (typeof label === 'string' ? label.replace(/\u00a0+$/, '') : undefined)
+
+// The pull request the pane shows: the one whose button is primary.
+async function shownIn(ui: any): Promise<string | undefined> {
+  const buttons: any[] = await ui.findAll({ type: 'Button' })
+
+  return buttons.find(one => one.key?.startsWith('pr:') && one.props.variant === 'primary')?.key.slice('pr:'.length)
+}
+
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`the pane lists the bots of the pull request (${surface})`, async ($, on) => {
     const runs: string[][] = []
@@ -220,8 +230,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await $.tool.call({ tool: 'Bash', command: 'rlp watch owner/repo#42 --request' })
 
     const ui = await $.ui.mount({ ...PANE, surface })
-    // A pull request of a remote of the checkout is named by its number alone.
-    expect((await ui.find({ type: 'Link', text: /#42/ }))?.text).toMatch(/#42 ↗$/)
+    expect(await shownIn(ui)).toBe('owner/repo#42')
     // A choice for the checkout alone says so, by the button that undoes it.
     expect((await ui.find({ type: 'Text', text: /checkout/ }))?.text).toBe('(this checkout only)')
     expect((await ui.find({ type: 'Button', key: 'reset' }))?.props).toMatchObject({ label: '↺ reset' })
@@ -285,7 +294,7 @@ test('without a call of rlp, the pull request of the checkout counts', async ($,
   await open($)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Link', text: /#7/ }))?.text).toMatch(/#7 ↗$/)
+  expect(await shownIn(ui)).toBe('owner/repo#7')
   await ui.unmount()
 })
 
@@ -484,7 +493,7 @@ test('a call of rlp adds the pull request it names', async ($, on) => {
     tool: 'Bash',
     command: 'rlp reject owner/repo#42 1 --reason "fixed in https://github.com/owner/repo/pull/9"',
   })
-  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#42 ↗$/)
+  expect(await shownIn(ui)).toBe('owner/repo#42')
   await $.tool.call({
     tool: 'Bash',
     command: 'rlp status a/b#1 && ~/.cargo/bin/rlp ready https://github.com/c/d/pull/2; echo a/b#3',
@@ -523,8 +532,7 @@ test('the open pane stays on its pull request while others join', { options: { k
   // Nothing was chosen yet: the pane opens on the one named last.
   await open($)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const shows = async (n: number) =>
-    expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(new RegExp(`#${n} ↗$`))
+  const shows = async (n: number) => expect(await shownIn(ui)).toBe(`owner/repo#${n}`)
   await shows(6)
   // It stays there, whether the user chose it or not.
   await call('owner/repo#7')
@@ -554,7 +562,7 @@ test('without a call of rlp, the pull request follows the checkout', async ($, o
   await $.command.run({ command: 'rlp', args: '' } as never)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#8 ↗$/)
+  expect(await shownIn(ui)).toBe('owner/repo#8')
   await ui.unmount()
 })
 
@@ -612,7 +620,7 @@ test('a running rlp call already shows its pull request', async ($, on) => {
   await new Promise<void>(resolve => setTimeout(resolve, 20))
   expect(runs).toContainEqual(['rlp', '--json', 'bots', 'owner/repo#9', '--max-age', '120'])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Link', text: /#9/ }))?.text).toMatch(/#9 ↗$/)
+  expect(await shownIn(ui)).toBe('owner/repo#9')
   done()
   await call
   await ui.unmount()
@@ -657,12 +665,19 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   expect(opened).toEqual(['rlp'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // The buttons name the pull requests as the band does; the one shown is
-  // primary, and the heading links to it.
-  const button = async (pr: string) => (await pane.find({ type: 'Button', key: `pr:${pr}` }))?.props
+  // primary, and each has a link to its page.
+  const button = async (pr: string) => {
+    const props = (await pane.find({ type: 'Button', key: `pr:${pr}` }))?.props
+
+    return { ...props, label: trimmed(props?.label) }
+  }
   expect(await button('owner/repo#42')).toMatchObject({ label: '#42', dimColor: false, variant: 'primary' })
   expect(await button('other/repo#5')).toMatchObject({ label: 'other/repo#5', dimColor: true, variant: 'secondary' })
-  expect((await pane.find({ type: 'Link', text: /↗/ }))?.props).toMatchObject({ href: 'https://github.com/owner/repo/pull/42' })
-  // The heading spells out what the band says by its signs.
+  expect((await pane.findAll({ type: 'Link', text: /↗/ })).map(link => link.props.href).sort()).toEqual([
+    'https://github.com/other/repo/pull/5',
+    'https://github.com/owner/repo/pull/42',
+  ])
+  // Below the list, badges spell out what the band says by its signs.
   expect(await pane.find({ type: 'Text', text: '💬 1 open thread' })).toBeDefined()
   await pane.press({ key: 'pr:other/repo#5' })
   expect(await button('other/repo#5')).toMatchObject({ dimColor: false })
@@ -694,20 +709,20 @@ test('the pane lists the pull requests with their titles', async ($, on) => {
   const mount = async (bodyColumns: number) =>
     $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'terminal' })
   const pane = await mount(80)
-  const label = async (ui: typeof pane, n: number) =>
-    (await ui.find({ type: 'Button', key: `pr:owner/repo#${n}` }))?.props
+  const label = async (ui: typeof pane, n: number) => {
+    const props = (await ui.find({ type: 'Button', key: `pr:owner/repo#${n}` }))?.props
+
+    return { ...props, label: trimmed(props?.label) }
+  }
   expect(await label(pane, 42)).toMatchObject({ label: `#42 ${title}`, variant: 'primary' })
   // An older rlp tells no title.
   expect(await label(pane, 8)).toMatchObject({ label: '#8', variant: 'secondary' })
-  // In the heading only the title gives way.
-  const href = 'https://github.com/owner/repo/pull/42'
-  expect((await pane.find({ type: 'Link', text: '#42' }))?.props).toMatchObject({ href })
-  expect((await pane.find({ type: 'Link', text: title }))?.props).toMatchObject({ href })
-  expect((await pane.find({ type: 'Text', text: title }))?.props).toMatchObject({ wrap: 'truncate-end' })
-  expect((await pane.find({ type: 'Link', text: '↗' }))?.props).toMatchObject({ href })
+  // The title stands in the list alone.
+  expect(await pane.findAll({ text: title, type: 'Text' })).toEqual([])
+  expect(await pane.findAll({ text: title, type: 'Link' })).toEqual([])
   await pane.unmount()
   const narrow = await mount(30)
-  expect(await label(narrow, 42)).toMatchObject({ label: '#42 fix: wait for require…' })
+  expect(await label(narrow, 42)).toMatchObject({ label: '#42 fix: wait for r…' })
   await narrow.unmount()
   const tiny = await mount(8)
   expect(await label(tiny, 42)).toMatchObject({ label: '#42' })
@@ -733,6 +748,11 @@ test('a text is cut to the columns there are', () => {
   expect(clip('🔴 red', 4)).toBe('🔴…')
   expect(clip('a title', 1)).toBe('')
   expect(clip('a title', -3)).toBe('')
+  // In the font of an app, narrow characters leave room for more of them.
+  expect(clip('illicit fill', 7, true)).toBe('illicit fill')
+  expect(clip('illicit fill', 7)).toBe('illici…')
+  expect(clip('MMMMMM', 7, true)).toBe('MMMM…')
+  expect(clip('修正標題', 6, true)).toBe('修正…')
 })
 
 test('the band puts the badges of its lines in columns, a bot a line lacks as a gap', async ($, on) => {
@@ -801,6 +821,67 @@ test('a merged pull request leaves the band', { options: { keepMerged: '0' } }, 
   await band.unmount()
 })
 
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`the pull requests of the pane line up (${surface})`, async ($, on) => {
+    const closed = new Set<string>()
+    const titles: Record<string, string> = { 'owner/repo#5': 'fix: 修正標題', 'owner/repo#42': 'feat: a title that is longer '.repeat(5) }
+    engine(on, [], 0, {
+      closed,
+      answer: argv =>
+        argv[2] === 'ready' && titles[argv[3] ?? ''] !== undefined && !closed.has(argv[3] ?? '')
+          ? { exitCode: 1, stdout: JSON.stringify({ ...READY, title: titles[argv[3] ?? ''] }), stderr: '' }
+          : null,
+    })
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+    const prs = ['owner/repo#8', 'owner/repo#5', 'owner/repo#42']
+    const call = async (pr: string) => {
+      await $.tool.call({ tool: 'Bash', command: `rlp status ${pr}` })
+      await settle()
+    }
+    for (const pr of prs) await call(pr)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const labels = async () =>
+      Promise.all(prs.map(async pr => String((await ui.find({ type: 'Button', key: `pr:${pr}` }))?.props.label)))
+    // In a terminal the buttons are exactly as wide as their column; in an
+    // app the Box around them cuts what is too much.
+    const column = async (columns: number) => {
+      const widths = (await labels()).map(label => width(label, surface === 'desktop'))
+      if (surface === 'terminal') expect(widths).toEqual([columns, columns, columns])
+      else expect(widths.every(one => one > columns)).toBe(true)
+    }
+    await column(surface === 'terminal' ? 70 : 72)
+    const cells = async (pr: string) => (await ui.find({ key: `line:${pr}` }))?.children.length
+    // While nothing can be removed, no column stands empty for it.
+    for (const pr of prs) expect(await cells(pr)).toBe(2)
+    closed.add('owner/repo#8')
+    await call('owner/repo#8')
+    await column(surface === 'terminal' ? 64 : 67)
+    for (const pr of prs) {
+      expect(await cells(pr)).toBe(3)
+      const line = (await ui.find({ key: `line:${pr}` }))?.text ?? ''
+      expect(line).toMatch(/↗/)
+      expect(line.includes('✕')).toBe(pr === 'owner/repo#8')
+    }
+    await ui.unmount()
+  })
+}
+
+test('badges below the list say only what there is to say', async ($, on) => {
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#42'], {
+    answer: (argv: readonly string[]) =>
+      argv[2] === 'ready' && argv[3] === 'owner/repo#42'
+        ? { exitCode: 1, stdout: JSON.stringify(READY), stderr: '' }
+        : null,
+  })
+  expect(await at.ui.find({ key: 'state:0' })).toBeDefined()
+  // An ended one is named so by the list.
+  await at.end('owner/repo#5')
+  await at.ui.press({ key: 'pr:owner/repo#5' })
+  expect(await at.showing()).toBe('owner/repo#5')
+  expect(await at.ui.find({ key: 'state:0' })).toBeUndefined()
+  await at.unmount()
+})
+
 // A session in which rlp named `prs`, with the pane open on the last one;
 // pull requests in `closed` are merged, those in `dropped` closed without.
 async function ended($: any, on: any, prs: string[], extra: object = {}) {
@@ -822,15 +903,16 @@ async function ended($: any, on: any, prs: string[], extra: object = {}) {
   }
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const label = async (n: number) => (await ui.find({ type: 'Button', key: `pr:owner/repo#${n}` }))?.props.label
-  const heading = async () => (await ui.find({ type: 'Link', text: /↗/ }))?.text
+  const label = async (n: number) =>
+    trimmed((await ui.find({ type: 'Button', key: `pr:owner/repo#${n}` }))?.props.label)
+  const showing = async () => shownIn(ui)
   const inBand = async (n: number) => (await band.find({ type: 'Link', text: `#${n}` })) !== undefined
   const unmount = async () => {
     await ui.unmount()
     await band.unmount()
   }
 
-  return { runs, closed, dropped, clock, call, end, ui, band, label, heading, inBand, unmount }
+  return { runs, closed, dropped, clock, call, end, ui, band, label, showing, inBand, unmount }
 }
 
 test('a merged pull request stays until it is removed', async ($, on) => {
@@ -841,7 +923,7 @@ test('a merged pull request stays until it is removed', async ($, on) => {
   expect((await at.band.find({ type: 'Text', text: 'merged' }))?.props).toMatchObject({ bold: true })
   expect(await at.inBand(6)).toBe(true)
   // The open pane stays on it, on its findings, and lists it last.
-  expect(await at.heading()).toMatch(/#6 ↗$/)
+  expect(await at.showing()).toBe('owner/repo#6')
   expect(await at.label(6)).toBe('#6 merged')
   // Its button to remove it stands in its own line, not in that of the open one.
   expect((await at.ui.find({ key: 'line:owner/repo#6' }))?.text).toMatch(/✕/)
@@ -862,7 +944,7 @@ test('a merged pull request stays until it is removed', async ($, on) => {
   await at.ui.press({ key: 'remove:owner/repo#6' })
   await settle()
   expect(await at.inBand(6)).toBe(false)
-  expect(await at.heading()).toMatch(/#5 ↗$/)
+  expect(await at.showing()).toBe('owner/repo#5')
   await at.call('owner/repo#6')
   expect(await at.inBand(6)).toBe(false)
   expect(await at.label(6)).toBeUndefined()
@@ -915,7 +997,7 @@ test('a merged pull request that does not stay gives way at once', { options: { 
   rest.start()
   await at.end('owner/repo#6')
   expect(await at.inBand(6)).toBe(false)
-  expect(await at.heading()).toMatch(/#5 ↗$/)
+  expect(await at.showing()).toBe('owner/repo#5')
   rest.release()
   await settle()
   expect(await at.inBand(6)).toBe(false)
@@ -933,18 +1015,18 @@ test('a pull request just found for the checkout shows before its bots are read'
   const opening = $.command.run({ command: 'rlp', args: '' } as never)
   await settle()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#8 ↗$/)
+  expect(await shownIn(ui)).toBe('owner/repo#8')
   rest.release()
   await opening
   await settle()
-  expect((await ui.find({ type: 'Link', text: /↗/ }))?.text).toMatch(/#8 ↗$/)
+  expect(await shownIn(ui)).toBe('owner/repo#8')
   await ui.unmount()
 })
 
 test('the last pull request can be removed too', async ($, on) => {
   const at = await ended($, on, ['owner/repo#5'])
-  // Alone, it is listed only once it ended.
-  expect(await at.label(5)).toBeUndefined()
+  // Alone, it is listed too.
+  expect(await at.label(5)).toBe('#5')
   await at.end('owner/repo#5', at.dropped)
   expect(await at.label(5)).toBe('#5 closed')
   await at.ui.press({ key: 'remove:owner/repo#5' })
@@ -962,7 +1044,7 @@ test('a merged pull request leaves after the minutes set', { options: { keepMerg
   await at.clock.advance(61_500)
   await settle()
   expect(await at.inBand(6)).toBe(false)
-  expect(await at.heading()).toMatch(/#5 ↗$/)
+  expect(await at.showing()).toBe('owner/repo#5')
   // A later call of rlp does not bring it back.
   await at.call('owner/repo#6')
   expect(await at.inBand(6)).toBe(false)
@@ -1016,7 +1098,7 @@ test('the open pane reads the findings of a merged pull request again after that
   fails = false
   await at.clock.advance(3 * 60_000)
   await settle()
-  expect(await at.heading()).toMatch(/#6 ↗$/)
+  expect(await at.showing()).toBe('owner/repo#6')
   expect(await at.ui.find({ type: 'Text', text: 'rlp: no answer' })).toBeUndefined()
   expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeDefined()
   // Once read, it is left alone.
