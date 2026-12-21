@@ -2,13 +2,15 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use common::{Setup, serve_behind, serve_editors, threads_page};
 use review_loop::cli::NotReady;
 use review_loop::pr_ref::PrRef;
 use review_loop::store::{Entry, Kind, Source, VERSION};
 use serde_json::{Value, json};
 use wiremock::matchers::{body_json, body_string_contains, method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 const HEAD: &str = "abc123def";
 
@@ -751,10 +753,23 @@ async fn stops_when_a_bot_declines() {
 }
 
 /// A bot that does not answer is asked again after `request.retry_secs`.
+/// The pull request is closed at the third poll, so a slow machine has as many
+/// polls as a fast one.
 #[tokio::test]
 async fn asks_again_after_the_retry() {
     let server = MockServer::start().await;
     let setup = Setup::new(&server.uri());
+    // With `--request`, each poll reads the pull request twice.
+    let reads = AtomicUsize::new(0);
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .and(move |_: &Request| reads.fetch_add(1, Ordering::Relaxed) >= 4)
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "state": "closed", "head": { "sha": HEAD }, "base": { "ref": "main" },
+        })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
     serve_waiting(&server, &setup, &[]).await;
     add_rule(&setup);
     setup.configure("request.retry_secs = 1\n");
@@ -767,8 +782,6 @@ async fn asks_again_after_the_retry() {
         "--dry-run",
         "--interval",
         "1",
-        "--timeout",
-        "3",
     ];
     let (result, text) = setup.run_out(&args).await;
     assert!(result.unwrap_err().is::<NotReady>());
@@ -776,7 +789,8 @@ async fn asks_again_after_the_retry() {
         .lines()
         .filter(|l| *l == "WOULD_REQUEST codex comment @codex review")
         .count();
-    assert!(asked >= 2, "{text}");
+    assert_eq!(asked, 2, "{text}");
+    assert!(text.ends_with("CLOSED\n"), "{text}");
 }
 
 /// A bot under its clean streak is asked once per new result, not again
