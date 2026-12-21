@@ -225,6 +225,13 @@ its author or branch waives every bot.
 `--clean-streak <bot>=<n>` overrides how many results a bot needs. Exit
 code 2 means an error.
 
+If the review check of a bot (`checks` of its adapter) passed for the head
+but the bot posted no result for it within a minute, no review is coming.
+`ready` then prints `WARNING <bot>: check "<name>" is done, but there is no
+result for <sha>` after the `HEAD` line, and `watch` prints it once. The bot
+still counts as not done, since it reviewed nothing: look at the log of the
+check, then run it again, or waive the bot.
+
 Every `rlp` command keeps each part of a pull request it reads from GitHub
 in the store, with the time it read it: the pull request's state, its review
 threads, comments, reviews and the checks of a commit. `ready`, `status` and
@@ -333,7 +340,7 @@ they change (a check that passes again shows as `success`), `THREAD`, like
 `OPEN`, for a review thread a person opened, `CONFLICT` when the pull
 request comes to conflict with its base branch, `BEHIND` when it falls behind
 a base branch that wants it up to date, `WARNING` when the language
-model failed, `ERROR` when a poll failed, and `LIMITED` with the time of the
+model failed or the check of a bot is done without a result, `ERROR` when a poll failed, and `LIMITED` with the time of the
 reset when GitHub's rate limit is used up: the watch then waits for the reset
 and goes on by itself, unless `--timeout` ends it first. It ends with `READY` (exit code
 0), `DECLINED <bot> <url>` when a required bot that is not waived declined

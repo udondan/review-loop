@@ -924,3 +924,136 @@ async fn a_result_without_its_findings_is_a_finding() {
     let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
     assert!(!report.contains("OPEN"), "{report}");
 }
+
+/// The job that runs Claude's review of the head.
+fn claude_job(id: u64, conclusion: &str, completed: &str) -> Value {
+    json!({ "id": id, "name": "Claude review", "status": "completed", "conclusion": conclusion,
+            "html_url": url(id), "started_at": "2026-12-11T12:20:00Z", "completed_at": completed,
+            "app": { "slug": "github-actions" },
+            "output": { "title": null, "summary": null, "annotations_count": 0 } })
+}
+
+/// The lines about Claude, with the jobs `runs` and `comments`.
+async fn claude_lines(runs: Value, comments: Value, more: &[&str]) -> Vec<String> {
+    let server = serve(Pull {
+        comments,
+        reviews: json!([]),
+        runs,
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let args = [&["ready", "octo/repo#7", "--bot", "claude"], more].concat();
+    let (_, text) = setup.run_out(&args).await;
+    text.lines()
+        .filter(|line| line.starts_with("WARNING") || line.starts_with("BOT"))
+        .map(str::to_owned)
+        .collect()
+}
+
+const JOB_DONE: &str = "2026-12-11T12:30:00Z";
+
+fn no_result() -> String {
+    format!("WARNING claude: check \"Claude review\" is done, but there is no result for {HEAD}")
+}
+
+/// A review job that passed without a result brings none any more, and the
+/// bot is not done.
+#[tokio::test]
+async fn warns_of_a_check_without_a_result() {
+    let waiting = "BOT claude waiting waiting 0/1 -";
+    let job = claude_job(40, "success", JOB_DONE);
+    let lines = claude_lines(json!([job]), json!([]), &[]).await;
+    assert_eq!(lines, [no_result(), waiting.into()]);
+
+    // A result for an earlier commit is none for the head.
+    let earlier = says(
+        14,
+        "claude[bot]",
+        "Review result: no issues found in 1234567",
+        "2026-12-11T12:10:00Z",
+    );
+    let lines = claude_lines(json!([job]), json!([earlier]), &[]).await;
+    assert_eq!(lines, [no_result(), waiting.into()]);
+
+    // The comment of a review that never got further.
+    let working = says(
+        14,
+        "claude[bot]",
+        "Claude is working…",
+        "2026-12-11T12:21:00Z",
+    );
+    let lines = claude_lines(json!([job]), json!([working]), &[]).await;
+    assert_eq!(lines[0], no_result());
+
+    // A job that failed first and passed when it ran again.
+    let failed = claude_job(39, "failure", "2026-12-11T12:25:00Z");
+    let lines = claude_lines(json!([failed, job]), json!([]), &[]).await;
+    assert_eq!(lines[0], no_result());
+}
+
+/// Nothing to warn of while the result can still come, or without one to
+/// wait for.
+#[tokio::test]
+async fn does_not_warn_while_a_result_may_come() {
+    let job = claude_job(40, "success", JOB_DONE);
+    let now = jiff::Timestamp::now().to_string();
+    let mut running = claude_job(41, "success", JOB_DONE);
+    running["status"] = json!("in_progress");
+    running["conclusion"] = Value::Null;
+    running["completed_at"] = Value::Null;
+    let mut build = job.clone();
+    build["name"] = json!("build");
+    let later = says(
+        14,
+        "claude[bot]",
+        "Claude is working…",
+        "2026-12-11T12:31:00Z",
+    );
+    for (case, runs, comments, more) in [
+        // The result may be posted right after the job.
+        (
+            "just done",
+            json!([claude_job(40, "success", &now)]),
+            json!([]),
+            &[][..],
+        ),
+        ("runs again", json!([job, running]), json!([]), &[]),
+        (
+            "failed",
+            json!([claude_job(40, "failure", JOB_DONE)]),
+            json!([]),
+            &[],
+        ),
+        (
+            "skipped",
+            json!([claude_job(40, "skipped", JOB_DONE)]),
+            json!([]),
+            &[],
+        ),
+        ("no job of the bot", json!([build]), json!([]), &[]),
+        ("a review since", json!([job]), json!([later]), &[]),
+        ("a result", json!([job]), json!([claude_result(14)]), &[]),
+        ("waived", json!([job]), json!([]), &["--waive", "claude"]),
+    ] {
+        let lines = claude_lines(runs, comments, more).await;
+        assert_eq!(lines.len(), 1, "{case}: {lines:?}");
+        assert!(lines[0].starts_with("BOT claude "), "{case}: {lines:?}");
+    }
+}
+
+/// A closed pull request waits for nothing.
+#[tokio::test]
+async fn does_not_warn_once_closed() {
+    let server = serve(Pull {
+        state: json!("closed"),
+        runs: json!([claude_job(40, "success", JOB_DONE)]),
+        ..Pull::default()
+    })
+    .await;
+    let setup = Setup::new(&server.uri());
+    let (_, text) = setup
+        .run_out(&["ready", "octo/repo#7", "--bot", "claude"])
+        .await;
+    assert!(!text.contains("WARNING"), "{text}");
+}

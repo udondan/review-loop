@@ -179,7 +179,7 @@ pub struct Seen {
     awaited: usize,
     /// The polls in a row that held back `READY` for them.
     held: u32,
-    /// The warnings about the bots chosen, each reported once.
+    /// The warnings about the bots, each reported once.
     warned: BTreeSet<String>,
     /// The labels reported as they would be added.
     would_label: BTreeSet<String>,
@@ -315,6 +315,7 @@ async fn poll<F: Forge, L: LlmBackend>(
     seen.outstanding = outstanding(&readiness, |name| {
         bots.claimer(name).map(|(bot, _)| bot.to_owned())
     });
+    warn(&readiness.warnings, seen, emit)?;
     let declined: Vec<Event> = readiness
         .bots
         .iter()
@@ -415,7 +416,7 @@ async fn labels<F: Forge>(
     seen: &mut Seen,
     emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
 ) -> Result<()> {
-    let (labeled, mut warnings) = selection.apply(ctx, dry_run).await;
+    let (labeled, warnings) = selection.apply(ctx, dry_run).await;
     let mut events: Vec<Event> = labeled
         .into_iter()
         .map(|label| Event::Labeled { label })
@@ -430,14 +431,24 @@ async fn labels<F: Forge>(
             label: label.clone(),
         }));
     }
-    warnings.retain(|message| seen.warned.insert(message.clone()));
-    let warnings = warnings
-        .into_iter()
-        .map(|message| Event::Warning { message });
-    events
-        .into_iter()
-        .chain(warnings)
-        .try_for_each(|event| emit(&event))
+    events.iter().try_for_each(&mut *emit)?;
+    warn(&warnings, seen, emit)
+}
+
+/// Reports each of `warnings` that was not reported yet.
+fn warn(
+    warnings: &[String],
+    seen: &mut Seen,
+    emit: &mut (dyn FnMut(&Event) -> Result<()> + Send),
+) -> Result<()> {
+    warnings
+        .iter()
+        .filter(|message| seen.warned.insert((*message).clone()))
+        .try_for_each(|message| {
+            emit(&Event::Warning {
+                message: message.clone(),
+            })
+        })
 }
 
 /// Asks the bots that were not asked for the head yet.
