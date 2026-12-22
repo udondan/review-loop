@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.4](https://github.com/udondan/review-loop/compare/v0.3.3...v0.3.4) (2026-12-22)
+
+
+### Features
+
+* line up the pull requests of the pane ([#195](https://github.com/udondan/review-loop/issues/195)) ([8986aff](https://github.com/udondan/review-loop/commit/8986affc272d3933d72e8a3988baea6ea76c0273))
+* warn when a review check is done without a result ([#190](https://github.com/udondan/review-loop/issues/190)) ([a6bab18](https://github.com/udondan/review-loop/commit/a6bab18d44a2cbbbcc4a9d59cf2f040e071c57dd))
+
+
+### Bug Fixes
+
+* keep the tables and tabs of the pane in place ([#193](https://github.com/udondan/review-loop/issues/193)) ([fb519eb](https://github.com/udondan/review-loop/commit/fb519ebd8a0d8d115b2529b2a24a145a98314aa3))
+* read again when no connection to GitHub is made ([#194](https://github.com/udondan/review-loop/issues/194)) ([3478acf](https://github.com/udondan/review-loop/commit/3478acfcd03490ece941ccdfb09b71f26b9efe71))
+* show a merge before the bots and findings of the pane are read ([#189](https://github.com/udondan/review-loop/issues/189)) ([cb15724](https://github.com/udondan/review-loop/commit/cb15724ac643feb6c1caac457fff2b62ea1d1be1))
+
 ## [0.3.3](https://github.com/udondan/review-loop/compare/v0.3.2...v0.3.3) (2026-12-21)
 
 
