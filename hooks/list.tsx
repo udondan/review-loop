@@ -6,6 +6,7 @@ import { clip, width } from './clip'
 import { centered, rowHeight } from './layout'
 import type { Room } from './layout'
 import { short, url } from './pr'
+import { drawRemove, drawSign, removeWidth } from './remove'
 import { isEnded, paneShows, shown } from './view'
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
@@ -13,14 +14,16 @@ type Elements = ReturnType<EngineInterface['ui']['resolve']>
 /** What a press in the list does. */
 type ListActions = {
   select: (pr: string) => unknown
+  /** Opens the page of a pull request in the browser; null where only a link can. */
+  browse: ((pr: string) => unknown) | null
   /** Removes a merged or closed pull request from the band and the pane. */
   remove: (pr: string) => unknown
 }
 
 // What a button takes beside its label, in columns: `[ ` and ` ]`, or the
-// padding of an app's button; and what one with a single sign takes.
-const TERMINAL = { chrome: 4, sign: 5 }
-const APP = { chrome: 3, sign: 4 }
+// padding of an app's button; and what the sign takes that opens the page.
+const TERMINAL = { chrome: 4, sign: 3 }
+const APP = { chrome: 3, sign: 3 }
 
 // How high a frame is that is drawn as a Box in an app, so it is as high as
 // the button of one line beside it.
@@ -72,13 +75,14 @@ function framed({ Box }: Elements, button: RenderChildren) {
 // keeps an empty place for the button that removes it.
 export function drawList(el: Elements, v: View, act: ListActions, room: Room) {
   const { Box, Button, Link, Text } = el
+  const { browse } = act
   const pr = paneShows(v)
   const prs = shown(v)
   const app = rowHeight(room.surface) > 1
   const height = rowHeight(room.surface)
   const removable = prs.some(one => isEnded(v, one))
   const { chrome, sign } = app ? APP : TERMINAL
-  const wide = Math.max(0, room.columns - chrome - (sign + 1) * (removable ? 2 : 1))
+  const wide = Math.max(0, room.columns - chrome - (sign + 1) - (removable ? removeWidth(app) + 1 : 0))
   const button = (other: string) => (
     <Button
       key={`pr:${other}`}
@@ -96,32 +100,18 @@ export function drawList(el: Elements, v: View, act: ListActions, room: Room) {
           <Box {...centered(height)} flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
             {app ? framed(el, button(other)) : button(other)}
           </Box>
-          <Box {...centered(height)} flexShrink={0} width={sign}>
-            {app ? (
-              <Box
-                borderStyle="round"
-                height={FRAME}
-                flexDirection="column"
-                alignItems="center"
-                justifyContent="center"
-              >
-                <Box flexShrink={0} height={1}>
-                  <Text>
-                    <Link href={url(other)}>{'\u00a0↗\u00a0'}</Link>
-                  </Text>
-                </Box>
-              </Box>
+          <Box {...centered(height)} alignItems={app ? 'center' : undefined} flexShrink={0} width={sign}>
+            {app && browse !== null ? (
+              drawSign(el, `browse:${other}`, '↗', () => browse(other))
             ) : (
               <Text>
-                <Link href={url(other)}>[ ↗ ]</Link>
+                <Link href={url(other)}>{'\u00a0↗\u00a0'}</Link>
               </Text>
             )}
           </Box>
           {removable && (
-            <Box {...centered(height)} flexShrink={0} width={sign}>
-              {isEnded(v, other) && (
-                <Button key={`remove:${other}`} label="✕" dimColor onPress={() => act.remove(other)} />
-              )}
+            <Box {...centered(height)} flexShrink={0} width={removeWidth(app)}>
+              {isEnded(v, other) && drawRemove(el, other, app, act.remove)}
             </Box>
           )}
         </Box>

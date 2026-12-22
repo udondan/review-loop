@@ -3,12 +3,14 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Bot, BotList, View } from '../types'
 
+import { browse, openerFor } from './browse'
 import { expired, keepOf } from './ended'
 import { KEPT, kept, restored, union } from './kept'
-import { toolPr } from './pr'
+import { toolPr, url } from './pr'
 import { allDue, applied, appliedEarly, due, gathered, isStale, newest, planned } from './refresh'
 import { failure, readBots, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
+import type { Actions, BandActions } from './draw'
 import { stamped } from './stamp'
 import { switchArgs } from './switch'
 import { EMPTY, flipped, isComplete, isEnded, naming, paneShows, shown, without } from './view'
@@ -224,6 +226,26 @@ async function take($: EngineInterface, pr: string): Promise<void> {
   void look($, [pr])
 }
 
+// What the buttons of the band do.
+function bandActions($: EngineInterface): BandActions {
+  return { open: pr => togglePane($, pr), remove: pr => drop($, [pr]) }
+}
+
+// What the buttons of the pane do; `opener` is the program that opens a page
+// in the browser, if there is one.
+function paneActions($: EngineInterface, opener: string[] | null): Actions {
+  return {
+    select: pr => select($, pr),
+    browse: opener === null ? null : pr => browse($, opener, url(pr)),
+    toggle: (bot, list) => toggle($, bot, list),
+    reset: () => reset($),
+    fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
+    remove: pr => drop($, [pr]),
+    legend: () => update($, view, old => ({ ...old, legendOpen: !old.legendOpen })),
+    tab: tab => update($, view, old => ({ ...old, tab })),
+  }
+}
+
 export const register: Register = (on, options) => {
   stay = keepOf(options.keepMerged)
 
@@ -274,22 +296,17 @@ export const register: Register = (on, options) => {
   })
 
   // A line per pull request above the prompt, each with a button that opens
-  // the pane on it.
+  // the pane on it, and an ended one with a button that removes it.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const v = await read($, view)
     const hidden = e.props.hasSurvey || shown(v).length === 0
 
-    return hidden ? next(e) : drawBand($.ui.resolve(e), v, pr => togglePane($, pr), e.surface)
+    return hidden ? next(e) : drawBand($.ui.resolve(e), v, bandActions($), e.surface)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) =>
-    drawPane($.ui.resolve(e), await read($, view), {
-      select: pr => select($, pr),
-      toggle: (bot, list) => toggle($, bot, list),
-      reset: () => reset($),
-      fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
-      remove: pr => drop($, [pr]),
-      legend: () => update($, view, old => ({ ...old, legendOpen: !old.legendOpen })),
-      tab: tab => update($, view, old => ({ ...old, tab })),
-    }, { surface: e.surface, columns: e.props.bodyColumns }))
+    drawPane($.ui.resolve(e), await read($, view), paneActions($, await openerFor($, e.surface)), {
+      surface: e.surface,
+      columns: e.props.bodyColumns,
+    }))
 }
