@@ -97,6 +97,8 @@ type Run = { argv: readonly string[] }
 
 type Answer = { exitCode: number; stdout: string; stderr: string }
 
+const DONE: Answer = { exitCode: 0, stdout: '', stderr: '' }
+
 // Stands for the engine under the plugin: rlp answers with `list`, unless
 // `answer` answers for it, gh with the pull request of the checkout, the
 // first of `checkout` each time, or with MERGED for a pull request in
@@ -124,9 +126,14 @@ function engine(
     stats = new Map<string, number>(),
     store = new Map<string, unknown>(),
     session = 's1',
+    info = { platform: 'macos' } as object,
+    env = {} as Record<string, string>,
+    toasts = [] as string[],
   } = {},
 ) {
   on('session.surfaces', () => ({ value: [...surfaces] }))
+  on('session.info', () => ({ value: { transcriptPath: '', ...info } }))
+  on('env.get', (_: unknown, e: { name: string }) => ({ value: env[e.name] }))
   on('session.id', () => ({ value: session }))
   on('store.get', (_: unknown, e: { key: string }) => ({ value: store.get(e.key) }))
   on('store.set', (_: unknown, e: { key: string; value: unknown }) => {
@@ -145,7 +152,11 @@ function engine(
 
     return { value: undefined }
   })
-  on('ui.toast', () => ({ value: undefined }))
+  on('ui.toast', (_: unknown, e: { text: string }) => {
+    toasts.push(e.text)
+
+    return { value: undefined }
+  })
   on('ui.panes', () => ({
     value: opened.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
   }))
@@ -348,6 +359,8 @@ test('an error of rlp is shown', async ($, on) => {
   mock.clock(on)
   on('session.surfaces', () => ({ value: ['terminal'] }))
   on('session.id', () => ({ value: 's1' }))
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos' } }))
+  on('env.get', () => ({ value: undefined }))
   on('store.get', () => ({ value: undefined }))
   on('store.set', () => ({ value: undefined }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -722,7 +735,7 @@ test('the pane lists the pull requests with their titles', async ($, on) => {
   expect(await pane.findAll({ text: title, type: 'Link' })).toEqual([])
   await pane.unmount()
   const narrow = await mount(30)
-  expect(await label(narrow, 42)).toMatchObject({ label: '#42 fix: wait for r…' })
+  expect(await label(narrow, 42)).toMatchObject({ label: '#42 fix: wait for req…' })
   await narrow.unmount()
   const tiny = await mount(8)
   expect(await label(tiny, 42)).toMatchObject({ label: '#42' })
@@ -849,18 +862,18 @@ for (const surface of ['terminal', 'desktop'] as const) {
       if (surface === 'terminal') expect(widths).toEqual([columns, columns, columns])
       else expect(widths.every(one => one > columns)).toBe(true)
     }
-    await column(surface === 'terminal' ? 70 : 72)
+    await column(surface === 'terminal' ? 72 : 73)
     const cells = async (pr: string) => (await ui.find({ key: `line:${pr}` }))?.children.length
     // While nothing can be removed, no column stands empty for it.
     for (const pr of prs) expect(await cells(pr)).toBe(2)
     closed.add('owner/repo#8')
     await call('owner/repo#8')
-    await column(surface === 'terminal' ? 64 : 67)
+    await column(surface === 'terminal' ? 70 : 68)
     for (const pr of prs) {
       expect(await cells(pr)).toBe(3)
       const line = (await ui.find({ key: `line:${pr}` }))?.text ?? ''
       expect(line).toMatch(/↗/)
-      expect(line.includes('✕')).toBe(pr === 'owner/repo#8')
+      expect(line.includes(surface === 'terminal' ? '✕' : '❌')).toBe(pr === 'owner/repo#8')
     }
     await ui.unmount()
   })
@@ -926,8 +939,8 @@ test('a merged pull request stays until it is removed', async ($, on) => {
   expect(await at.showing()).toBe('owner/repo#6')
   expect(await at.label(6)).toBe('#6 merged')
   // Its button to remove it stands in its own line, not in that of the open one.
-  expect((await at.ui.find({ key: 'line:owner/repo#6' }))?.text).toMatch(/✕/)
-  expect((await at.ui.find({ key: 'line:owner/repo#5' }))?.text).not.toMatch(/✕/)
+  expect((await at.ui.find({ key: 'line:owner/repo#6' }))?.text).toMatch(/❌/)
+  expect((await at.ui.find({ key: 'line:owner/repo#5' }))?.text).not.toMatch(/❌/)
   expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeDefined()
   // Its bots have no switches.
   await at.ui.press({ key: 'tab:bots' })
@@ -950,6 +963,98 @@ test('a merged pull request stays until it is removed', async ($, on) => {
   expect(await at.label(6)).toBeUndefined()
   await at.unmount()
 })
+
+test('the band removes a merged pull request too', async ($, on) => {
+  const at = await ended($, on, ['owner/repo#5', 'owner/repo#6'])
+  // While nothing can be removed, no column stands empty for it.
+  expect(await at.band.find({ key: 'remove' })).toBeUndefined()
+  await at.end('owner/repo#6')
+  expect((await at.band.find({ key: 'remove' }))?.children.length).toBe(2)
+  expect((await at.band.find({ type: 'Button', key: 'remove:owner/repo#6' }))?.props).toMatchObject({ label: '❌', plain: true })
+  expect(await at.band.find({ type: 'Button', key: 'remove:owner/repo#5' })).toBeUndefined()
+  // It leaves the pane as well, which goes on to the next.
+  expect(await at.showing()).toBe('owner/repo#6')
+  await at.band.press({ key: 'remove:owner/repo#6' })
+  await settle()
+  expect(await at.inBand(6)).toBe(false)
+  expect(await at.label(6)).toBeUndefined()
+  expect(await at.showing()).toBe('owner/repo#5')
+  expect(await at.band.find({ key: 'remove' })).toBeUndefined()
+  await at.unmount()
+})
+
+test('a terminal draws the sign that removes in its own red', async ($, on) => {
+  engine(on, [], 0, { closed: new Set(['owner/repo#42']) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Button', key: 'remove:owner/repo#42' }))?.props).toMatchObject({ plain: true })
+  expect((await band.find({ type: 'Text', text: '✕' }))?.props).toMatchObject({ color: 'error' })
+  await band.press({ key: 'remove:owner/repo#42' })
+  await settle()
+  expect(await band.find({ type: 'Link', text: '#42' })).toBeUndefined()
+  await band.unmount()
+})
+
+const PAGE = 'https://github.com/owner/repo/pull/7'
+
+for (const [platform, env, argv] of [
+  ['macos', {}, ['open']],
+  ['linux', { DISPLAY: ':0' }, ['xdg-open']],
+  ['linux', { WAYLAND_DISPLAY: 'wayland-0' }, ['xdg-open']],
+  ['windows', {}, ['rundll32', 'url.dll,FileProtocolHandler']],
+  ['wsl', {}, ['rundll32.exe', 'url.dll,FileProtocolHandler']],
+] as [string, Record<string, string>, string[]][]) {
+  test(`an app opens the page of a pull request in the browser (${platform} ${Object.keys(env)})`, async ($, on) => {
+    const runs: string[][] = []
+    const toasts: string[] = []
+    engine(on, runs, 0, { info: { platform }, env, toasts, answer: ([program]) => (program === argv[0] ? DONE : null) })
+    await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+    await open($)
+    const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+    await ui.press({ key: 'browse:owner/repo#7' })
+    expect(runs).toContainEqual([...argv, PAGE])
+    expect(toasts).toEqual([])
+    await ui.unmount()
+  })
+}
+
+for (const [how, answer] of [
+  ['fails', { exitCode: 1, stdout: '', stderr: '' }],
+  ['does not start', { deny: 'no such program' }],
+] as [string, Answer | { deny: string }][]) {
+  test(`a page shows its address when its program ${how}`, async ($, on) => {
+    const toasts: string[] = []
+    engine(on, [], 0, { toasts, answer: ([program]) => (program === 'open' ? answer : null) })
+    await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+    await open($)
+    const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+    await ui.press({ key: 'browse:owner/repo#7' })
+    expect(toasts).toEqual([PAGE])
+    await ui.unmount()
+  })
+}
+
+for (const [where, surface, info, env] of [
+  ['over SSH', 'vscode', { platform: 'macos' }, { SSH_CONNECTION: '10.0.0.2 1 10.0.0.1 22' }],
+  ['without a screen', 'vscode', { platform: 'linux' }, {}],
+  ['on a hosted server', 'desktop', { platform: 'linux', isHosted: true }, { DISPLAY: ':0' }],
+  ['of a workspace elsewhere', 'desktop', { platform: 'macos', isWorkspaceRemote: true }, {}],
+  ['on an unknown system', 'vscode', { platform: 'unknown' }, {}],
+  ['on a system not told', 'vscode', {}, {}],
+  ['on a phone', 'mobile', { platform: 'macos' }, {}],
+] as [string, 'vscode' | 'desktop' | 'mobile', object, Record<string, string>][]) {
+  test(`a session ${where} links to the page of a pull request`, async ($, on) => {
+    engine(on, [], 0, { info, env })
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+    await open($)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(await ui.find({ type: 'Button', key: 'browse:owner/repo#7' })).toBeUndefined()
+    expect((await ui.find({ type: 'Link', text: /↗/ }))?.props).toMatchObject({ href: PAGE })
+    await ui.unmount()
+  })
+}
 
 // Holds back the bots and findings of pull requests from `start` on.
 function heldRest() {
@@ -1069,7 +1174,8 @@ test('a pull request that is open again counts as open', async ($, on) => {
   await at.call('owner/repo#5')
   expect(await at.label(6)).toBe('#6')
   expect(await at.label(5)).toBe('#5')
-  expect(await at.ui.find({ type: 'Button', text: '✕' })).toBeUndefined()
+  expect(await at.ui.find({ type: 'Button', key: 'remove:owner/repo#5' })).toBeUndefined()
+  expect(await at.ui.find({ type: 'Button', key: 'remove:owner/repo#6' })).toBeUndefined()
   await at.unmount()
 })
 

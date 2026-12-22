@@ -6,6 +6,7 @@ import { centered, rowHeight } from './layout'
 import type { Room } from './layout'
 import { drawList } from './list'
 import { short, url } from './pr'
+import { drawRemove, drawSign, removeWidth } from './remove'
 import { tabOf, versions } from './rows'
 import { drawChecks, drawFindings, drawTabs } from './tabs'
 import { limitLine, line, merge, prTone, row } from './text'
@@ -17,6 +18,8 @@ type Elements = ReturnType<EngineInterface['ui']['resolve']>
 /** What a press in the pane does. */
 export type Actions = {
   select: (pr: string) => unknown
+  /** Opens the page of a pull request in the browser; null where only a link can. */
+  browse: ((pr: string) => unknown) | null
   toggle: (bot: Bot, list: BotList) => unknown
   reset: () => unknown
   /** Shows or hides the bots that are off. */
@@ -28,6 +31,18 @@ export type Actions = {
   /** Shows a tab. */
   tab: (tab: Tab) => unknown
 }
+
+/** What a press in the band does. */
+export type BandActions = {
+  /** Opens the pane on a pull request. */
+  open: (pr: string) => unknown
+  /** Removes a merged or closed pull request from the band and the pane. */
+  remove: (pr: string) => unknown
+}
+
+// How far the sign that removes a pull request moves down in an app's band, in
+// lines: the bracket of `➜]` beside it hangs lower than its arrow.
+const LOWER = 0.18
 
 // A badge: its text on its color. What its signs mean shows under it on
 // hover, where the surface draws hover (VS Code does not yet).
@@ -122,7 +137,7 @@ function bandName({ Text, Link }: Elements, v: View, pr: string) {
 // Code would move them below every line, away from their pull requests; it
 // cuts them at the edge instead. While GitHub's rate limit is used up, a line
 // under them says so, since they may be out of date.
-export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, surface?: string) {
+export function drawBand(el: Elements, v: View, act: BandActions, surface?: string) {
   const { Box, Text, Button, Link } = el
   const prs = shown(v)
   const lines = new Map(prs.map(pr => [pr, line(v.entries[pr])]))
@@ -164,9 +179,23 @@ export function drawBand(el: Elements, v: View, open: (pr: string) => unknown, s
         ))}
         <Box flexDirection="column" flexShrink={0}>
           {prs.map(pr =>
-            cell(`open:${pr}`, <Button key={`open:${pr}`} plain label="➜]" onPress={() => open(pr)} />),
+            cell(
+              `open:${pr}`,
+              height > 1 ? (
+                drawSign(el, `open:${pr}`, '➜]', () => act.open(pr))
+              ) : (
+                <Button key={`open:${pr}`} plain label="➜]" onPress={() => act.open(pr)} />
+              ),
+            ),
           )}
         </Box>
+        {prs.some(pr => isEnded(v, pr)) && (
+          <Box key="remove" flexDirection="column" flexShrink={0} width={removeWidth(height > 1)}>
+            {prs.map(pr =>
+              cell(`remove:${pr}`, isEnded(v, pr) ? drawRemove(el, pr, height > 1, act.remove, LOWER) : <Text> </Text>),
+            )}
+          </Box>
+        )}
       </Box>
       {v.limited !== null && <Text color="warning">{limitLine(v.limited)}</Text>}
     </Box>
