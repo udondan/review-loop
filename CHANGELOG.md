@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/udondan/review-loop/compare/v0.3.4...v0.3.5) (2026-12-22)
+
+
+### Features
+
+* remove an ended pull request from the band ([#199](https://github.com/udondan/review-loop/issues/199)) ([6bf5939](https://github.com/udondan/review-loop/commit/6bf5939bedd5a60f3546daabaa3e0f74d25cff51))
+
 ## [0.3.4](https://github.com/udondan/review-loop/compare/v0.3.3...v0.3.4) (2026-12-22)
 
 
