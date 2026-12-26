@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.6](https://github.com/udondan/review-loop/compare/v0.3.5...v0.3.6) (2026-12-26)
+
+
+### Dependencies
+
+* **deps:** update rust crate rmcp to v3.17.0 ([#207](https://github.com/udondan/review-loop/issues/207)) ([2acf657](https://github.com/udondan/review-loop/commit/2acf657ac17bce7f281add29a87e3671515b48b3))
+* **deps:** update rust crate tokio to v1.55.0 ([#204](https://github.com/udondan/review-loop/issues/204)) ([c960037](https://github.com/udondan/review-loop/commit/c960037cf8ef6c4a3d450d9ac2e409e7aa06f4f4))
+
 ## [0.3.5](https://github.com/udondan/review-loop/compare/v0.3.4...v0.3.5) (2026-12-22)
 
 
