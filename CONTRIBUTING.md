@@ -65,6 +65,16 @@ release-please turns into the changelog:
 - `build(deps):` for updates of dependencies that ship with `rlp`.
 - `chore:` for everything else: CI, tooling, dev dependencies, tests, docs.
 
+## Documentation
+
+Keep these in step with the code they describe: the
+[README](README.md)
+(commands, MCP tools, configuration, the GitHub Action),
+[SECURITY.md](SECURITY.md), the agent skill in
+[skills/pr-review-loop/SKILL.md](skills/pr-review-loop/SKILL.md) and the
+Docker Hub page in [DOCKERHUB.md](DOCKERHUB.md) (quick start, MCP tools,
+commands, variables, tags; at most 25,000 bytes, absolute links only).
+
 ## Bot adapters
 
 How a review bot is recognized and which of its comments are findings lives in
