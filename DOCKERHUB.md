@@ -137,7 +137,7 @@ The image is signed with cosign by the release workflow:
 
 ```sh
 cosign verify udondan/review-loop \
-  --certificate-identity-regexp '^https://github.com/udondan/review-loop/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)' \
+  --certificate-identity-regexp '^https://github.com/udondan/review-loop/\.github/workflows/publish\.yml@refs/(tags/v.*|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
