@@ -4,9 +4,17 @@ name: Publish
 # Started by the tags that Release Please creates for its draft releases.
 # Releases in this repository are immutable once published, so everything is
 # attached while the release is still a draft, and the release is published
-# last: the crate on crates.io, the binaries with their signed checksums and
-# the Docker image, and then the Homebrew formula and the entry in the MCP
-# Registry. The major tag of the GitHub Action moves to the release.
+# last: the crate on crates.io, the binaries with their signed checksums, the
+# Docker image and its description on Docker Hub, and then the Homebrew
+# formula and the entry in the MCP Registry. The major tag of the GitHub
+# Action moves to the release.
+#
+# A run can be started by hand for an existing tag (input "tag"), with the
+# workflow of main: it finishes a release whose run failed. Every step skips
+# what is published already: the assets of a published release, the crate on
+# crates.io, the image on Docker Hub, the version in the MCP Registry and an
+# unchanged Homebrew formula. For a release that is published completely, it
+# only sets the description on Docker Hub again.
 #
 # Pull requests that change the release build everything without uploading,
 # publishing or signing anything.
@@ -26,19 +34,60 @@ on:
       - .dockerignore
       - Dockerfile
       - release-please-config.json
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to finish, e.g. v1.2.3
+        required: true
+        type: string
 
 permissions: {}
 
 env:
   CARGO_TERM_COLOR: always
   # Empty for pull requests: nothing is uploaded or published then.
-  TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+  TAG: ${{ github.event_name != 'pull_request' && (inputs.tag || github.ref_name) || '' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  # Checks the tag of a run started by hand and whether its release is
+  # published already. It runs for pull requests too, with no output: a
+  # skipped job would also skip the jobs that need it.
+  tag:
+    name: Tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # only tokens with push access see draft releases
+    outputs:
+      published: ${{ steps.release.outputs.published }}
+    steps:
+      - name: Check the tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent
+
+      - name: Look for the release
+        id: release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          if [[ $draft != true ]]; then
+            echo "::notice::Release $TAG is published already; its assets stay as they are."
+            echo "published=true" >>"$GITHUB_OUTPUT"
+          fi
+
   # crates.io accepts the crate from this workflow in the environment
   # crates-io (Trusted Publishing), so no token is stored in the repository.
   # A version on crates.io can't be replaced, so the crate waits until the
@@ -46,7 +95,7 @@ jobs:
   crate:
     name: crates.io
     needs: checksums
-    if: github.ref_type == 'tag'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -56,16 +105,31 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - name: Look for the version on crates.io
+        id: existing
+        run: |
+          version=${TAG#v}
+          if curl -fsS https://index.crates.io/re/vi/review-loop 2>/dev/null |
+            jq -e --arg v "$version" 'select(.vers == $v)' >/dev/null; then
+            echo "::notice::review-loop $version is on crates.io already, the publish is skipped."
+            echo "published=true" >>"$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.existing.outputs.published != 'true'
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
-      - run: rustup update stable && rustup default stable
+      - if: steps.existing.outputs.published != 'true'
+        run: rustup update stable && rustup default stable
 
       - id: auth
+        if: steps.existing.outputs.published != 'true'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-      - run: bash .github/scripts/publish-crate.sh
+      - if: steps.existing.outputs.published != 'true'
+        run: bash .github/scripts/publish-crate.sh
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
@@ -88,6 +152,7 @@ jobs:
 
   binaries:
     name: Binary ${{ matrix.target }}
+    needs: tag
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +186,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - name: Install the toolchain
@@ -174,7 +240,7 @@ jobs:
           if-no-files-found: error
 
       - name: Attach to the draft release
-        if: env.TAG != ''
+        if: env.TAG != '' && needs.tag.outputs.published != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ARCHIVE: ${{ steps.pack.outputs.archive }}
@@ -187,11 +253,15 @@ jobs:
 
   checksums:
     name: Checksums
-    needs: binaries
+    needs:
+      - tag
+      - binaries
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write # attach the checksums to the draft release
+    env:
+      ATTACH: ${{ github.event_name != 'pull_request' && needs.tag.outputs.published != 'true' }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -207,7 +277,7 @@ jobs:
           [[ $(wc -l <SHA256SUMS.txt) == 5 ]]
 
       - name: Sign the checksums
-        if: env.TAG != ''
+        if: env.ATTACH == 'true'
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -220,7 +290,7 @@ jobs:
           gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
 
       - name: Attach to the draft release
-        if: env.TAG != ''
+        if: env.ATTACH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/SHA256SUMS.txt dist/SHA256SUMS.txt.asc --clobber --repo "$GITHUB_REPOSITORY"
@@ -228,19 +298,20 @@ jobs:
   # The image copies the musl binaries built above, so no Rust is compiled
   # under emulation. Docker Hub has no OIDC for personal accounts, so the push
   # uses an access token. It lives in the environment docker-hub, which only
-  # release tags can use; pull requests build the image without it.
+  # release tags and main can use; pull requests build the image without it.
   docker:
     name: Docker
     needs: binaries
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ github.ref_type == 'tag' && 'docker-hub' || '' }}
+    environment: ${{ github.event_name != 'pull_request' && 'docker-hub' || '' }}
     permissions:
       contents: read
       id-token: write # keyless cosign signature
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - uses: actions/download-artifact@v8
@@ -285,23 +356,49 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # Tag v1.2.3 → 1.2.3, 1.2 and latest.
+      - name: Version of the image
+        id: version
+        if: env.TAG != ''
+        run: |
+          version=${TAG#v}
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "minor=${version%.*}" >>"$GITHUB_OUTPUT"
+
+      # Version tags on Docker Hub are immutable. When a run is repeated after
+      # the push, the image is taken as it is and only signed and run again.
+      - name: Look for the image on Docker Hub
+        id: existing
+        if: env.TAG != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if manifest=$(docker buildx imagetools inspect "udondan/review-loop:$VERSION" --format '{{json .Manifest}}' 2>/dev/null); then
+            digest=$(jq -r .digest <<<"$manifest")
+            echo "::notice::udondan/review-loop:$VERSION exists already ($digest), the push is skipped."
+            echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          fi
+
       - id: meta
+        if: steps.existing.outputs.digest == ''
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
+          # Labels from the checkout, which is the tag when started by hand.
+          context: git
           images: udondan/review-loop
           flavor: latest=false
           tags: |
-            type=match,pattern=v(\d+\.\d+\.\d+),group=1
-            type=match,pattern=v(\d+\.\d+)\.\d+,group=1
-            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=${{ steps.version.outputs.version }},enable=${{ env.TAG != '' }}
+            type=raw,value=${{ steps.version.outputs.minor }},enable=${{ env.TAG != '' }}
+            type=raw,value=latest,enable=${{ env.TAG != '' }}
 
       - id: push
+        if: steps.existing.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           build-args: BINARY=prebuilt
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.ref_type == 'tag' }}
+          push: ${{ env.TAG != '' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max
@@ -312,17 +409,43 @@ jobs:
       - name: Sign the image
         if: env.TAG != ''
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.existing.outputs.digest || steps.push.outputs.digest }}
         run: cosign sign --yes "udondan/review-loop@${DIGEST}"
 
       - name: Run the image on both platforms
         if: env.TAG != ''
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.existing.outputs.digest || steps.push.outputs.digest }}
         run: |
           for platform in linux/amd64 linux/arm64; do
             docker run --rm --platform "$platform" "udondan/review-loop@${DIGEST}" --version
           done
+
+  # The README is larger than the 25,000 bytes Docker Hub allows, so the page
+  # has its own file. Needs a token with the Read, Write, Delete scope.
+  docker-description:
+    name: Docker Hub description
+    needs: docker
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: docker-hub
+    permissions:
+      contents: read
+    steps:
+      # The page of the workflow's revision: main when started by hand, as
+      # older tags may have no DOCKERHUB.md.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: udondan/review-loop
+          short-description: "Works through the findings of AI review bots on GitHub pull requests: CLI and MCP server."
+          readme-filepath: ./DOCKERHUB.md
 
   # Lists the image of a release in the MCP Registry as
   # io.github.udondan/review-loop. The registry checks the label
@@ -331,7 +454,7 @@ jobs:
   mcp-registry:
     name: MCP Registry
     needs: docker
-    if: github.ref_type == 'tag'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -342,11 +465,38 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
+      # Release Please keeps the version of server.json in step with the
+      # crate; the tag of the image follows it here.
+      - name: Set the image of the release
+        run: |
+          version=${TAG#v}
+          listed=$(jq -r .version server.json)
+          if [[ $listed != "$version" ]]; then
+            echo "::error::server.json lists version $listed, the release is $version."
+            exit 1
+          fi
+          jq --arg image "docker.io/udondan/review-loop:$version" '.packages[0].identifier = $image' \
+            server.json >server.release.json
+          cat server.release.json
+
+      # A version in the registry can't be published twice.
+      - name: Look for the version in the MCP Registry
+        id: existing
+        run: |
+          version=${TAG#v}
+          if curl -fsS "https://registry.modelcontextprotocol.io/v0/servers/io.github.udondan%2Freview-loop/versions/$version" >/dev/null 2>&1; then
+            echo "::notice::Version $version is in the MCP Registry already, the publish is skipped."
+            echo "published=true" >>"$GITHUB_OUTPUT"
+          fi
+
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: steps.existing.outputs.published != 'true'
 
       - name: Download and verify mcp-publisher
+        if: steps.existing.outputs.published != 'true'
         run: |
           set -euo pipefail
           os="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -364,34 +514,24 @@ jobs:
           tar xzf "$archive" mcp-publisher
           rm -f "$archive" "$archive.sigstore.json"
 
-      # Release Please keeps the version of server.json in step with the
-      # crate; the tag of the image follows it here.
-      - name: Set the image of the release
-        run: |
-          version=${TAG#v}
-          listed=$(jq -r .version server.json)
-          if [[ $listed != "$version" ]]; then
-            echo "::error::server.json lists version $listed, the release is $version."
-            exit 1
-          fi
-          jq --arg image "docker.io/udondan/review-loop:$version" '.packages[0].identifier = $image' \
-            server.json >server.release.json
-          cat server.release.json
-
       - name: Log in to the MCP Registry
+        if: steps.existing.outputs.published != 'true'
         run: ./mcp-publisher login github-oidc
 
       - name: Publish to the MCP Registry
+        if: steps.existing.outputs.published != 'true'
         run: ./mcp-publisher publish server.release.json
 
-  # Publishes the draft release once everything is attached.
+  # Publishes the draft release once everything is attached, and the Docker
+  # Hub description is set.
   release:
     name: Release
     needs:
       - crate
       - docker
+      - docker-description
       - mcp-registry
-    if: github.ref_type == 'tag'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -400,19 +540,35 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+        run: |
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          if [[ $draft != true ]]; then
+            echo "::notice::Release $TAG is published already."
+            exit 0
+          fi
+          gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
 
       # The GitHub Action is used by its major tag (v1, or v0 before 1.0), so
-      # the tag moves to every release. The workflow token may not move a tag
-      # across commits that change workflow files (no workflows permission),
-      # so this uses the personal token. No workflow runs on the major tag.
+      # the tag moves to every release, but never back to an older one. The
+      # workflow token may not move a tag across commits that change workflow
+      # files (no workflows permission), so this uses the personal token. No
+      # workflow runs on the major tag.
       - name: Move the major tag
         env:
           GH_TOKEN: ${{ secrets.OVERRIDE_TOKEN }}
         run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ $latest != "$TAG" ]]; then
+            echo "::notice::$TAG is not the latest release ($latest), the major tag stays."
+            exit 0
+          fi
           major=${TAG%%.*}
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$major" --silent 2>/dev/null; then
+          if current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$major" --jq .object.sha 2>/dev/null); then
+            if [[ $current == "$sha" ]]; then
+              echo "$major is at $sha ($TAG) already"
+              exit 0
+            fi
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" \
               -f sha="$sha" -F force=true --silent
           else
@@ -420,8 +576,9 @@ jobs:
           fi
           echo "$major is at $sha ($TAG)"
 
-  # The formula points to the archives of the published release. Pull
-  # requests print the formula without pushing it.
+  # The formula points to the archives of the published release, and takes
+  # their checksums from them. Pull requests print the formula of the archives
+  # they built, without pushing it.
   homebrew:
     name: Homebrew
     needs:
@@ -432,11 +589,13 @@ jobs:
       && (github.event_name == 'pull_request' || needs.release.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: {}
+    permissions:
+      contents: read # download the archives of the release
     steps:
       # The scripts of this repository, from this commit.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
           path: review-loop
 
@@ -445,22 +604,43 @@ jobs:
       - uses: actions/checkout@v7
         with: # zizmor: ignore[artipacked] pushes the formula to the tap repository
           repository: udondan/homebrew-software
-          token: ${{ github.ref_type == 'tag' && secrets.OVERRIDE_TOKEN || github.token }}
+          token: ${{ github.event_name != 'pull_request' && secrets.OVERRIDE_TOKEN || github.token }}
           path: tap
 
       - uses: actions/download-artifact@v8
+        if: env.TAG == ''
         with:
           pattern: binary-*
           path: dist
           merge-multiple: true
 
+      - name: Download the archives of the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'rlp-*.tar.gz' --dir dist
+
+      # The tap has one formula, for the latest release.
       - name: Update the formula
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ -n $TAG ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if [[ $latest != "$TAG" ]]; then
+              echo "::notice::$TAG is not the latest release ($latest), the formula stays."
+              exit 0
+            fi
+          fi
           version=${TAG#v}
           bash review-loop/.github/scripts/homebrew-formula.sh "${version:-0.0.0}" dist >tap/review-loop.rb
           cat tap/review-loop.rb
           cd tap
           git add review-loop.rb
+          if git diff --cached --quiet; then
+            echo "::notice::The formula of review-loop ${version:-0.0.0} is up to date."
+            exit 0
+          fi
           git -c user.name=udondan -c user.email=6443408+udondan@users.noreply.github.com \
             commit -m "review-loop ${version:-0.0.0}"
           if [[ -n $TAG ]]; then

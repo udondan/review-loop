@@ -4,3 +4,4 @@
 .qlty/
 target/
 lcov.info
+DOCKERHUB.md
