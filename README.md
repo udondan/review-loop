@@ -603,6 +603,48 @@ jobs:
       - run: "true"
 ```
 
+GitHub blocks `pull_request_target` by default in public repositories, at
+least in newly created ones: every run of the gate for this event then ends as
+a "Startup failure", and the gate only reacts to the other events. The gate
+uses the event safely, since it never checks out or runs code of the pull
+request. An Actions policy allows it for this workflow alone. The policy is an
+allowlist, so it names every event of the workflow:
+
+```sh
+gh api -X POST repos/<owner>/<repo>/actions/policies --input - <<'JSON'
+{
+  "name": "Allow pull_request_target for the review-loop gate",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": {
+      "include": [".github/workflows/review-loop-gate.yml"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "restrict_action_events",
+      "parameters": {
+        "allowed_events": [
+          "pull_request_target",
+          "issue_comment",
+          "check_run",
+          "workflow_run",
+          "schedule",
+          "workflow_dispatch"
+        ]
+      }
+    }
+  ]
+}
+JSON
+```
+
+This needs admin rights. In the web interface, policies are in the settings of
+the repository under "Actions" and "Policies". See
+[Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+for the background.
+
 Then require the status check `review-loop/ready (main)` for the branch
 `main` in branch protection or a ruleset, together with your CI checks: the
 gate doesn't count the checks, it is one itself. Until the first run, the
