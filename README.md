@@ -608,10 +608,11 @@ least in newly created ones: every run of the gate for this event then ends as
 a "Startup failure", and the gate only reacts to the other events. The gate
 uses the event safely, since it never checks out or runs code of the pull
 request. An Actions policy allows it for this workflow alone. The policy is an
-allowlist, so it names every event of the workflow:
+allowlist, so it names every event of the workflow. Run this in a clone of the
+repository, where `gh` fills in `{owner}` and `{repo}`:
 
 ```sh
-gh api -X POST repos/<owner>/<repo>/actions/policies --input - <<'JSON'
+gh api -X POST 'repos/{owner}/{repo}/actions/policies' --input - <<'JSON'
 {
   "name": "Allow pull_request_target for the review-loop gate",
   "enforcement": "active",
