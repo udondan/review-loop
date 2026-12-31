@@ -180,7 +180,7 @@ async fn reports_bots_waived_for_forks() {
 }
 
 /// Your configuration may waive every bot for an author; a checkout's
-/// `ready` is left out, as only the gate reads it.
+/// `ready` is left out, as only that of the base branch counts.
 #[tokio::test]
 async fn reports_why_every_bot_is_waived() {
     let server = serve(json!({

@@ -287,7 +287,7 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let selection = selection(ctx, options, &snapshot).await?;
     let names = required(ctx, &selection, &status);
     let required: Vec<&str> = names.iter().map(String::as_str).collect();
-    let all_waived = ctx.config.ready.waiver(&snapshot.pull);
+    let all_waived = selection.waiver.clone();
     let waived = |name: &str| {
         all_waived.is_some()
             || options.waive.iter().any(|w| w == name)

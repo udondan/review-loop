@@ -21,6 +21,8 @@ struct Pull {
     added_by: &'static [(&'static str, &'static str)],
     /// The status GitHub answers to adding a label.
     add_status: u16,
+    /// The head branch.
+    branch: &'static str,
 }
 
 impl Default for Pull {
@@ -30,6 +32,7 @@ impl Default for Pull {
             labels: &[],
             added_by: &[],
             add_status: 200,
+            branch: "feature",
         }
     }
 }
@@ -41,8 +44,10 @@ async fn serve(pull: Pull) -> MockServer {
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({ "head": { "sha": HEAD }, "base": { "ref": "main" }, "state": "open",
-                    "labels": labels }),
+            json!({ "head": { "sha": HEAD, "ref": pull.branch,
+                        "repo": { "full_name": "octo/repo" } },
+                    "base": { "ref": "main", "repo": { "full_name": "octo/repo" } },
+                    "state": "open", "labels": labels }),
         ))
         .mount(&server)
         .await;
@@ -507,4 +512,50 @@ async fn bots_list_the_bots_of_the_pull_request() {
     let text = setup.run(&["bots", "octo/repo#7"]).await.unwrap();
     assert!(text.contains("\nON gemini label "), "{text}");
     assert_eq!(changed(&server).await, ["+rlp:gemini:on"]);
+}
+
+/// The repository's exceptions count for every command, not only for the
+/// gate: no bot is waited for or asked.
+#[tokio::test]
+async fn waives_the_branches_of_the_repository() {
+    let config = "ready.bots = [\"codex\", \"gemini\"]\nready.waive_branches = [\"release-*\"]\n";
+    let pull = |branch| Pull {
+        config: Some(config),
+        branch,
+        ..Pull::default()
+    };
+    let server = serve(pull("release-main")).await;
+    let setup = personal(&server, "[\"codex\", \"gemini\"]");
+    let ready = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    assert!(
+        ready.contains("BOT gemini waived waiting 0/1 -\nREADY\n"),
+        "{ready}"
+    );
+    let watch = ["watch", "octo/repo#7", "--request", "--dry-run"];
+    let text = setup.run(&watch).await.unwrap();
+    assert!(!text.contains("WOULD_REQUEST"), "{text}");
+    assert!(text.ends_with("READY\n"), "{text}");
+    let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
+    assert!(
+        report.contains("WAIVED all branch release-main\n"),
+        "{report}"
+    );
+    // Whoever names the bots wants their reviews.
+    let named = ["ready", "octo/repo#7", "--bot", "gemini"];
+    let (result, text) = setup.run_out(&named).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(text.contains("BOT gemini waiting"), "{text}");
+
+    let server = serve(pull("feature")).await;
+    let setup = personal(&server, "[\"codex\", \"gemini\"]");
+    let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(text.contains("BOT gemini waiting"), "{text}");
+    let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
+    assert!(!report.contains("WAIVED"), "{report}");
+
+    // Your own exceptions count too.
+    setup.configure("ready.waive_branches = [\"feature\"]\n");
+    let report = setup.run(&["report", "octo/repo#7"]).await.unwrap();
+    assert!(report.contains("WAIVED all branch feature\n"), "{report}");
 }

@@ -105,7 +105,7 @@ pub async fn report<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Report> {
         .filter(|(_, spec)| pull.fork && spec.ready.waive_forks)
         .map(|(name, _)| name.clone())
         .collect();
-    let all_waived = ctx.config.ready.waiver(&pull);
+    let all_waived = super::selection::waiver(ctx, &pull).await?;
     let state = match (&pull.merged, pull.open) {
         (Some(_), _) => "merged",
         (None, true) => "open",
