@@ -300,7 +300,8 @@ async fn poll<F: Forge, L: LlmBackend>(
     let selection = select(ctx, options.ready.bots, &pull).await?;
     labels(ctx, &selection, options.dry_run, seen, emit).await?;
     findings(ctx, llm, options.dry_run, seen, emit).await?;
-    if options.request {
+    // A waived pull request waits for no bot, so none is asked.
+    if options.request && selection.waiver.is_none() {
         requests(ctx, options, &selection, seen, emit).await?;
     }
     let readiness = ready::ready(

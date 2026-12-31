@@ -303,7 +303,9 @@ such as `release-please--*`; a pull request from a fork never matches.
 `ready` shows the bots as `waived`, and `report` names the reason
 (`WAIVED all author <login>` or `WAIVED all branch <name>`). Each entry
 skips the review of the whole pull request, also of commits that other
-people push to it later.
+people push to it later. The entries of your configuration count, and those
+in `.github/review-loop.toml` of the base branch, unless you name the bots
+with `--bot`. `watch` asks no bot for a waived pull request.
 
 A rebase onto the base branch gives the pull request a new head, but often
 the same changes. A result of a bot for an earlier commit of the pull
@@ -885,7 +887,10 @@ key by key:
    `enabled`, `logins`, `ids`, `checks`, `outcome`, `working`, `took_part`, `ready` and `request`:
    only `rlp gate` reads them, from the base branch, see above. So a
    repository can't choose the command that prints your token, what
-   `request` writes, or when `ready` counts a bot as done.
+   `request` writes, or when `ready` counts a bot as done. Of `ready`, every
+   command that shows or checks a pull request reads `bots`,
+   `waive_authors` and `waive_branches`, also from the base branch, so it
+   waits for the same bots as the gate.
 
 ```toml
 [forge.github]

@@ -12,6 +12,10 @@
 //! bots: a bot only in the personal list gets the on label, one only in the
 //! repository's the off label. A bot that already has one of the labels
 //! keeps it.
+//!
+//! `ready.waive_authors` and `ready.waive_branches` count from the loaded
+//! configuration and, unless `--bot` names the bots, from the repository
+//! configuration of the base branch, like in `rlp gate`.
 
 use std::collections::BTreeSet;
 
@@ -20,8 +24,8 @@ use toml::{Table, Value};
 
 use super::Ctx;
 use super::ready::known;
-use crate::config::REPO_FILE;
 use crate::config::active::{Active, Source};
+use crate::config::{REPO_FILE, ReadyConfig};
 use crate::forge::{Forge, Pull};
 
 /// The bots chosen for a pull request.
@@ -40,6 +44,17 @@ pub struct Selection {
     pub add: Vec<String>,
     /// What does not count, or switches off a bot of the base set.
     pub warnings: Vec<String>,
+    /// Why the pull request waits for no bot, see [`ReadyConfig::waiver`].
+    pub waiver: Option<String>,
+}
+
+/// What the repository configuration of the base branch sets in `ready`.
+#[derive(Default)]
+struct RepoReady {
+    /// The bots enabled here; `None` if it names none.
+    bots: Option<Vec<String>>,
+    /// Why the pull request waits for no bot.
+    waiver: Option<String>,
 }
 
 impl Selection {
@@ -98,8 +113,10 @@ pub async fn select<F: Forge>(
     let (repo, personal) = if explicit.is_empty() {
         lists(ctx, pull, &mut warnings).await?
     } else {
-        (None, None)
+        (RepoReady::default(), None)
     };
+    let waiver = ctx.config.ready.waiver(pull).or(repo.waiver);
+    let repo = repo.bots;
     let personal = personal.filter(|a| !a.bots.is_empty());
     let base = if !explicit.is_empty() {
         Some(explicit.to_vec())
@@ -112,6 +129,7 @@ pub async fn select<F: Forge>(
         base,
         repo,
         warnings,
+        waiver,
         ..Selection::default()
     };
     let labeled = selection.read_labels(ctx, &pull.labels).await?;
@@ -126,18 +144,28 @@ async fn lists<F: Forge>(
     ctx: &Ctx<'_, F>,
     pull: &Pull,
     warnings: &mut Vec<String>,
-) -> Result<(Option<Vec<String>>, Option<Active>)> {
+) -> Result<(RepoReady, Option<Active>)> {
     let config = ctx.config;
     let active = config.active_bots(Some(ctx.pr))?;
     known(&config.bots, &active.bots)
         .with_context(|| format!("ready.bots of the {} configuration", active.source.as_str()))?;
     if active.source == Source::Repo {
-        Ok((Some(active.bots), None))
-    } else if config.active_files.loaded.is_none() {
-        // A command in a checkout reads what the gate reads.
-        Ok((repo_bots(ctx, &pull.base, warnings).await?, Some(active)))
+        let repo = RepoReady {
+            bots: Some(active.bots),
+            waiver: None,
+        };
+        Ok((repo, None))
     } else {
-        Ok((None, Some(active)))
+        Ok((repo_ready(ctx, pull, warnings).await?, Some(active)))
+    }
+}
+
+/// Why `pull` waits for no bot, by the loaded configuration or that of the
+/// repository.
+pub async fn waiver<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull) -> Result<Option<String>> {
+    match ctx.config.ready.waiver(pull) {
+        Some(waiver) => Ok(Some(waiver)),
+        None => Ok(repo_ready(ctx, pull, &mut Vec::new()).await?.waiver),
     }
 }
 
@@ -222,26 +250,37 @@ impl Selection {
     }
 }
 
-/// `ready.bots` of the repository configuration of the branch `base`, of the
-/// bots enabled here; `None` if it names none.
-async fn repo_bots<F: Forge>(
+/// Reads `ready` of the repository configuration of the base branch of
+/// `pull`. For `rlp gate`, the loaded configuration has it already.
+async fn repo_ready<F: Forge>(
     ctx: &Ctx<'_, F>,
-    base: &str,
+    pull: &Pull,
     warnings: &mut Vec<String>,
-) -> Result<Option<Vec<String>>> {
-    let Some(text) = ctx.forge.file_at(ctx.pr, REPO_FILE, base).await? else {
-        return Ok(None);
+) -> Result<RepoReady> {
+    if ctx.config.active_files.loaded.is_some() {
+        return Ok(RepoReady::default());
+    }
+    let Some(text) = ctx.forge.file_at(ctx.pr, REPO_FILE, &pull.base).await? else {
+        return Ok(RepoReady::default());
     };
-    let origin = format!("{REPO_FILE} of {base}");
+    let origin = format!("{REPO_FILE} of {}", pull.base);
     let table: Table = text
         .parse()
         .with_context(|| format!("can't parse {origin}"))?;
-    let Some(bots) = table.get("ready").and_then(|r| r.get("bots")) else {
-        return Ok(None);
+    let list = |key: &str| -> Result<Vec<String>> {
+        let value = table.get("ready").and_then(|ready| ready.get(key));
+        let list = value.map(|value| Value::try_into(value.clone()));
+        let list = list.transpose();
+        Ok(list
+            .with_context(|| format!("{origin}: ready.{key} must be a list of names"))?
+            .unwrap_or_default())
     };
-    let bots: Vec<String> = Value::try_into(bots.clone())
-        .with_context(|| format!("{origin}: ready.bots must be a list of names"))?;
-    let (known, unknown): (Vec<String>, Vec<String>) = bots
+    let waivers = ReadyConfig {
+        waive_authors: list("waive_authors")?,
+        waive_branches: list("waive_branches")?,
+        ..ctx.config.ready.clone()
+    };
+    let (known, unknown): (Vec<String>, Vec<String>) = list("bots")?
         .into_iter()
         .partition(|name| ctx.config.bots.get(name).is_some_and(|s| s.enabled));
     for name in unknown {
@@ -249,5 +288,8 @@ async fn repo_bots<F: Forge>(
             "{origin} names the bot {name}, which isn't enabled here; it is left out"
         ));
     }
-    Ok((!known.is_empty()).then_some(known))
+    Ok(RepoReady {
+        bots: (!known.is_empty()).then_some(known),
+        waiver: waivers.waiver(pull),
+    })
 }

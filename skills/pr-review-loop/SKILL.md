@@ -40,6 +40,11 @@ after each change; call it again until `end` is `ready`, `declined` or
    it replaces the active ones, so add the bots configured with
    `ready.required = true`.
 
+   Some pull requests need no review, such as those of a dependency bot or a
+   release tool: `ready.waive_authors` and `ready.waive_branches` of the
+   repository or the user name them. The watch then shows the bots as
+   `waived` and asks none of them. Don't ask them yourself either.
+
    It follows the pull request across pushes, asks the bots for a review of
    each new head, answers repeated findings on its own and prints one line
    per change. Don't poll GitHub yourself.
