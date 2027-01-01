@@ -92,6 +92,25 @@ pub(super) async fn reach_again(
     reach(request, what).await
 }
 
+/// What `read` gives, read again after each of `pauses` while it is not
+/// `done`: GitHub may answer for a moment from a copy that lags behind.
+/// After the last pause, the last answer.
+pub(super) async fn read_until<T, R: Future<Output = Result<T>>>(
+    pauses: &[Duration],
+    read: impl Fn() -> R,
+    done: impl Fn(&T) -> bool,
+) -> Result<T> {
+    let mut answer = read().await?;
+    for pause in pauses {
+        if done(&answer) {
+            break;
+        }
+        tokio::time::sleep(*pause).await;
+        answer = read().await?;
+    }
+    Ok(answer)
+}
+
 /// `response` if GitHub did what was asked; otherwise why not.
 pub(super) async fn accepted(response: Response, what: &str) -> Result<Response> {
     let status = response.status();

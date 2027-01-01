@@ -255,6 +255,14 @@ pub trait Forge {
     fn review_threads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Thread>>>;
     /// Every comment on the conversation of the pull request.
     fn issue_comments(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Comment>>>;
+    /// Every comment on the conversation of the pull request, read again
+    /// while the comment `id`, just written, is not among them: GitHub may
+    /// answer for a moment from a copy that lacks the newest comments.
+    fn issue_comments_with(
+        &self,
+        pr: &PrRef,
+        id: u64,
+    ) -> impl Future<Output = Result<Vec<Comment>>>;
     /// Every submitted review of the pull request, with its body.
     fn reviews(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<Comment>>>;
     /// Replies in the thread that `first_comment` opens.

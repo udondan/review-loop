@@ -271,9 +271,11 @@ impl Ask<'_> {
         match self {
             Self::Comment(comment) => {
                 let id = forge.post_comment(pr, comment).await?;
-                // Of the runs that ask at the same time, the first comment stays.
+                // Of the runs that ask at the same time, the first comment
+                // stays. Only a list with the new comment shows the earlier
+                // ones for sure.
                 let first = forge
-                    .issue_comments(pr)
+                    .issue_comments_with(pr, id)
                     .await?
                     .iter()
                     .filter(|c| asks(c, comment, since))
