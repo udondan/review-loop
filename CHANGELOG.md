@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.7](https://github.com/udondan/review-loop/compare/v0.3.6...v0.3.7) (2027-01-01)
+
+
+### Features
+
+* say when the repository updates a branch behind its base itself ([#231](https://github.com/udondan/review-loop/issues/231)) ([8f71fde](https://github.com/udondan/review-loop/commit/8f71fde97a5f645b746a08c351205399f58fdc7a))
+
+
+### Bug Fixes
+
+* ask a bot once when GitHub lists a new comment late ([#229](https://github.com/udondan/review-loop/issues/229)) ([1f9f95b](https://github.com/udondan/review-loop/commit/1f9f95bcec13cd95c94d383bcacdf6b162324715))
+* honor the repository's exceptions from reviews in every command ([#224](https://github.com/udondan/review-loop/issues/224)) ([b0044b0](https://github.com/udondan/review-loop/commit/b0044b032e583fab7c07bd75b4fa21f7562f4367))
+* open pull requests from the terminal with a click ([#230](https://github.com/udondan/review-loop/issues/230)) ([94a4b5c](https://github.com/udondan/review-loop/commit/94a4b5cf4718a9b69690c4ab8a998d176ff03dc6))
+* show the button that removes a pull request in a neutral color ([#232](https://github.com/udondan/review-loop/issues/232)) ([c00c82c](https://github.com/udondan/review-loop/commit/c00c82c207748f69ae55f58e8e4feb0302b7815c))
+
+
+### Dependencies
+
+* **deps:** update rust crate rmcp to v3.17.1 ([#226](https://github.com/udondan/review-loop/issues/226)) ([94efc9a](https://github.com/udondan/review-loop/commit/94efc9a9a2a0b80f5d63bc3dd3305394b5fc88da))
+* **deps:** update rust crate tokio to v1.55.1 ([#220](https://github.com/udondan/review-loop/issues/220)) ([aeed7fe](https://github.com/udondan/review-loop/commit/aeed7fe953360bf342b9bc79f6152de058375b84))
+
 ## [0.3.6](https://github.com/udondan/review-loop/compare/v0.3.5...v0.3.6) (2026-12-27)
 
 
