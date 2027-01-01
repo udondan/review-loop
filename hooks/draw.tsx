@@ -43,10 +43,6 @@ export type BandActions = {
   remove: (pr: string) => unknown
 }
 
-// How far the sign that removes a pull request moves down in an app's band, in
-// lines: the bracket of `➜]` beside it hangs lower than its arrow.
-const LOWER = 0.18
-
 // A badge: its text on its color. What its signs mean shows under it on
 // hover, where the surface draws hover (VS Code does not yet).
 function chip({ Box, Text }: Elements, key: string, part: Part) {
@@ -216,7 +212,7 @@ export function drawBand(el: Elements, v: View, act: BandActions, surface?: stri
         {prs.some(pr => isEnded(v, pr)) && (
           <Box key="remove" flexDirection="column" flexShrink={0} width={removeWidth(height > 1)}>
             {prs.map(pr =>
-              cell(`remove:${pr}`, isEnded(v, pr) ? drawRemove(el, pr, height > 1, act.remove, LOWER) : <Text> </Text>),
+              cell(`remove:${pr}`, isEnded(v, pr) ? drawRemove(el, pr, height > 1, act.remove) : <Text> </Text>),
             )}
           </Box>
         )}

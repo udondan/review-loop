@@ -756,7 +756,7 @@ website, therefore shows in their lines once you choose them or a command of
 and one below them says when the band reads again.
 
 The button `➜]` at the end of a line, or `/rlp`, opens the pane. Next to it,
-a merged or closed pull request has a red ✕, which removes it from the band
+a merged or closed pull request has a gray ✕, which removes it from the band
 and the pane. The pane lists the
 pull requests, each a button with its number and title that shows it in the
 pane, and next to it `↗`, which opens it on GitHub in your
@@ -768,7 +768,7 @@ pane is cut. The open pane
 stays on its pull request while new ones join, also once it is merged or
 closed, until you choose another or remove it; until you choose one, the pane
 opens on the newest. Merged and closed ones come last in the list, each with
-the same red ✕ as in the band. Their findings and bots
+the same ✕ as in the band. Their findings and bots
 stay to look at, but their bots can't be switched. Below the list, badges
 spell out what keeps the pull request from a merge. The
 pane has three tabs, each with the counts of its rows by color. **Checks** lists every check of the head (failed, running,
