@@ -4,6 +4,8 @@
 # Every pull request waits for Codex and Claude, unless a label of it
 # switches a bot on or off.
 bots = ["codex", "claude"]
+# The boarding gate in test.yml rebases branches that are behind main.
+updates_branches = true
 # Pull requests of Renovate and the release pull request wait for no bot.
 waive_authors = ["renovate[bot]"]
 waive_branches = ["release-please--branches--main--components--review-loop"]

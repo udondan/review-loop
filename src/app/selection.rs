@@ -55,6 +55,8 @@ struct RepoReady {
     bots: Option<Vec<String>>,
     /// Why the pull request waits for no bot.
     waiver: Option<String>,
+    /// Whether the repository brings the pull request up to date by itself.
+    updates_branches: bool,
 }
 
 impl Selection {
@@ -152,7 +154,7 @@ async fn lists<F: Forge>(
     if active.source == Source::Repo {
         let repo = RepoReady {
             bots: Some(active.bots),
-            waiver: None,
+            ..RepoReady::default()
         };
         Ok((repo, None))
     } else {
@@ -167,6 +169,15 @@ pub async fn waiver<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull) -> Result<Option<St
         Some(waiver) => Ok(Some(waiver)),
         None => Ok(repo_ready(ctx, pull, &mut Vec::new()).await?.waiver),
     }
+}
+
+/// Whether the loaded configuration or that of the repository says that the
+/// repository brings `pull` up to date with its base by itself.
+pub async fn updates_branches<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull) -> Result<bool> {
+    Ok(ctx.config.ready.updates_branches
+        || repo_ready(ctx, pull, &mut Vec::new())
+            .await?
+            .updates_branches)
 }
 
 impl Selection {
@@ -288,8 +299,17 @@ async fn repo_ready<F: Forge>(
             "{origin} names the bot {name}, which isn't enabled here; it is left out"
         ));
     }
+    let updates = table
+        .get("ready")
+        .and_then(|ready| ready.get("updates_branches"));
+    let updates_branches = updates
+        .map(|value| Value::try_into(value.clone()))
+        .transpose()
+        .with_context(|| format!("{origin}: ready.updates_branches must be true or false"))?
+        .unwrap_or_default();
     Ok(RepoReady {
         bots: (!known.is_empty()).then_some(known),
         waiver: waivers.waiver(pull),
+        updates_branches,
     })
 }

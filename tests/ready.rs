@@ -560,6 +560,76 @@ async fn not_ready_when_behind_its_base() {
     assert!(text.ends_with("BEHIND\nNOT_READY\n"), "{text}");
 }
 
+/// Serves the pull request with its head in the repository itself, not in
+/// a fork.
+async fn serve_own_branch(server: &MockServer) {
+    let repo = json!({ "full_name": "octo/repo" });
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "head": { "sha": HEAD, "repo": repo }, "base": { "ref": "main", "repo": repo },
+            "title": "fix: a bug", "merged": false
+        })))
+        .with_priority(1)
+        .mount(server)
+        .await;
+}
+
+/// A pull request behind its base is still not ready where the repository
+/// brings it up to date by itself, but says so: by the configuration of its
+/// base branch, or by the loaded one. Not for a fork, which it can't update.
+#[tokio::test]
+async fn says_when_the_repository_updates_a_branch_behind_its_base() {
+    let server = serve(Pull::default()).await;
+    serve_base(&server, strict_rules(), forbidden()).await;
+    serve_distance(&server, 2).await;
+    serve_own_branch(&server).await;
+    let repo_file = |text: &str| {
+        Mock::given(method("GET"))
+            .and(path("/repos/octo/repo/contents/.github/review-loop.toml"))
+            .and(query_param("ref", "main"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(text))
+    };
+    let mounted = repo_file("[ready]\nupdates_branches = true\n")
+        .mount_as_scoped(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert!(text.ends_with("BEHIND updating\nNOT_READY\n"), "{text}");
+    let (_, json) = setup.run_out(&["ready", "octo/repo#7", "--json"]).await;
+    let json: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        (json["behind"].clone(), json["updating"].clone()),
+        (json!(true), json!(true))
+    );
+    drop(mounted);
+
+    let mounted = repo_file("[ready]\nupdates_branches = \"yes\"\n")
+        .mount_as_scoped(&server)
+        .await;
+    let error = setup.run(&["ready", "octo/repo#7"]).await.unwrap_err();
+    assert!(
+        format!("{error:#}").contains("ready.updates_branches must be true or false"),
+        "{error:#}"
+    );
+    drop(mounted);
+
+    let setup = Setup::new(&server.uri());
+    setup.configure("\n[ready]\nupdates_branches = true\n");
+    let (_, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(text.ends_with("BEHIND updating\nNOT_READY\n"), "{text}");
+
+    // The same pull request from a fork.
+    let fork = serve(Pull::default()).await;
+    serve_base(&fork, strict_rules(), forbidden()).await;
+    serve_distance(&fork, 2).await;
+    let setup = Setup::new(&fork.uri());
+    setup.configure("\n[ready]\nupdates_branches = true\n");
+    let (_, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(text.ends_with("BEHIND\nNOT_READY\n"), "{text}");
+}
+
 /// The protection of the base can want it too; a head up to date is ready.
 #[tokio::test]
 async fn ready_when_up_to_date_with_its_base() {

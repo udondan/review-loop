@@ -17,7 +17,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use directories::ProjectDirs;
 
-use crate::app::ready::{BotReady, Readiness};
+use crate::app::ready::{BotReady, Readiness, behind_word};
 use crate::app::report::Report;
 use crate::app::request::Asked;
 use crate::app::status::{OpenThread, Status};
@@ -966,7 +966,7 @@ fn print_readiness(readiness: &Readiness, stamp: Option<&Path>, out: &mut dyn Wr
     }
     let flags = [
         (readiness.conflict, "CONFLICT"),
-        (readiness.behind, "BEHIND"),
+        (readiness.behind, behind_word(readiness.updating)),
         (readiness.closed, "CLOSED"),
     ];
     for (_, word) in flags.iter().filter(|(set, _)| *set) {
@@ -1038,7 +1038,7 @@ fn print_event(event: &Event, json: bool, out: &mut dyn Write) -> Result<()> {
             one_line(&format!("DECLINED {bot} {}", url.as_deref().unwrap_or("-")))
         }
         Event::Conflict => "CONFLICT".to_owned(),
-        Event::Behind => "BEHIND".to_owned(),
+        Event::Behind { updating } => behind_word(*updating).to_owned(),
         Event::Ready => "READY".to_owned(),
         Event::Closed => "CLOSED".to_owned(),
         Event::Timeout => "TIMEOUT".to_owned(),
