@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::Ctx;
 use super::missing;
 use super::rounds::rounds;
-use super::selection::{Selection, select};
+use super::selection::{Selection, select, updates_branches};
 use super::status::{OpenThread, Progress, Snapshot, Status, summarize};
 use crate::bots::{BotSpec, OnDeclined, Request, State};
 use crate::forge::{BaseRules, Check, CheckState, Forge, Pull};
@@ -40,6 +40,10 @@ pub struct Readiness {
     /// Whether it lacks commits of its base branch that the base requires
     /// before a merge.
     pub behind: bool,
+    /// Whether it is behind, and the repository brings it up to date by
+    /// itself (`ready.updates_branches`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub updating: bool,
     /// Whether it is closed or merged.
     pub closed: bool,
     /// Whether it is merged.
@@ -132,10 +136,31 @@ async fn base_rules<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull) -> Result<BaseRules
     }
 }
 
+/// The word for a pull request behind its base: `BEHIND`, or `BEHIND
+/// updating` where the repository brings it up to date by itself.
+#[must_use]
+pub fn behind_word(updating: bool) -> &'static str {
+    if updating {
+        "BEHIND updating"
+    } else {
+        "BEHIND"
+    }
+}
+
+/// Whether `pull` is behind a base that wants it up to date, and whether
+/// the repository then brings it up to date by itself.
+async fn behind<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull, up_to_date: bool) -> Result<(bool, bool)> {
+    let behind = up_to_date && ctx.forge.behind(ctx.pr, &pull.base, &pull.head).await?;
+    Ok((behind, behind && updates_branches(ctx, pull).await?))
+}
+
 /// The checks that passed, and those that did not. Of the `required` ones,
 /// those not in `checks` are pending: GitHub lists a check only once
-/// something reports it, and does not merge before.
-fn split(checks: Vec<Check>, required: Vec<String>) -> (Vec<Check>, Vec<Check>) {
+/// something reports it, and does not merge before. `ignore`: none.
+fn split(checks: Vec<Check>, required: Vec<String>, ignore: bool) -> (Vec<Check>, Vec<Check>) {
+    if ignore {
+        return (Vec::new(), Vec::new());
+    }
     let missing: Vec<Check> = required
         .into_iter()
         .filter(|name| checks.iter().all(|c| c.name != *name))
@@ -360,20 +385,17 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let checks = snapshot.checks?;
     let pull = &snapshot.pull;
     let rules = base_rules(ctx, pull).await?;
-    let (passed, checks) = if options.ignore_checks {
-        (Vec::new(), Vec::new())
-    } else {
-        split(checks, rules.checks)
-    };
+    let (passed, checks) = split(checks, rules.checks, options.ignore_checks);
     // Without a bot, nothing has reviewed the pull request yet, unless it needs no review.
     let reviewed = (!bots.is_empty() || all_waived.is_some()) && bots.iter().all(|b| b.ready);
-    let behind = rules.up_to_date && ctx.forge.behind(ctx.pr, &pull.base, &pull.head).await?;
+    let (behind, updating) = behind(ctx, pull, rules.up_to_date).await?;
     let clear = status.open_threads.is_empty() && checks.is_empty() && !pull.conflict && !behind;
     Ok(Readiness {
         ready: reviewed && clear && pull.open,
         title: one_line(&pull.title),
         conflict: pull.conflict,
         behind,
+        updating,
         closed: !snapshot.pull.open,
         merged: snapshot.pull.merged.is_some(),
         waiver: all_waived,

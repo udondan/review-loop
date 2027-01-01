@@ -58,6 +58,7 @@ after each change; call it again until `end` is `ready`, `declined` or
    | `CHECK failure <name> <url>` | Read the log of the check and fix the cause. |
    | `CONFLICT` | The pull request conflicts with its base branch, and GitHub may run no checks until that is gone. Update the branch from its base, resolve the conflict and push. |
    | `BEHIND` | The base branch wants pull requests up to date before merging, and this one is behind it. Update the branch from its base and push; do it right away, so the bots review the new head while you wait. |
+   | `BEHIND updating` | Nothing: the repository brings the branch up to date by itself (`ready.updates_branches`), and the watch follows the new head. Don't push to the branch until it did, or the two collide. |
    | `REPEAT …`, `RULE …` | Nothing: `rlp` answered and resolved the finding. |
    | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED`, `LABELED` | Nothing; they show progress. |
    | `WARNING <bot>: check "<name>" is done, but there is no result …` | It comes only once, and the bot counts as unfinished until it has a result. Read the log of the check, fix the cause and run the check again. If that does not help, ask the user whether to go on without the bot, as for `DECLINED`. |

@@ -852,6 +852,24 @@ async fn reports_behind_its_base_once() {
     assert_eq!(text, format!("HEAD {HEAD}\n{BOTS_DONE}BEHIND\nTIMEOUT\n"));
 }
 
+/// Where the repository brings a pull request behind its base up to date
+/// by itself, the line says so.
+#[tokio::test]
+async fn reports_behind_its_base_as_updating() {
+    let server = MockServer::start().await;
+    serve(&server, Pull::default()).await;
+    serve_behind(&server).await;
+    let setup = Setup::new(&server.uri());
+    setup.configure("\n[ready]\nupdates_branches = true\n");
+    let args = ["watch", "octo/repo#7", "--interval", "0", "--timeout", "1"];
+    let (result, text) = setup.run_out(&args).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    assert_eq!(
+        text,
+        format!("HEAD {HEAD}\n{BOTS_DONE}BEHIND updating\nTIMEOUT\n")
+    );
+}
+
 /// What `watch` reads, `ready --max-age` shows without asking GitHub.
 #[tokio::test]
 async fn keeps_what_it_reads_for_other_commands() {

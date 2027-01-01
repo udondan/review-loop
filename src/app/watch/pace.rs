@@ -128,6 +128,7 @@ mod tests {
             passed: Vec::new(),
             conflict: false,
             behind: false,
+            updating: false,
             closed: false,
             merged: false,
             waiver: None,

@@ -116,8 +116,11 @@ pub enum Event {
     /// The pull request came to conflict with its base branch.
     Conflict,
     /// The base branch moved on, and wants the pull request to be up to
-    /// date before a merge.
-    Behind,
+    /// date before a merge. `updating`: the repository brings it up to
+    /// date by itself.
+    Behind {
+        updating: bool,
+    },
     Ready,
     Closed,
     Timeout,
@@ -357,7 +360,9 @@ async fn poll<F: Forge, L: LlmBackend>(
     }
     seen.conflict = readiness.conflict;
     if readiness.behind && !seen.behind {
-        emit(&Event::Behind)?;
+        emit(&Event::Behind {
+            updating: readiness.updating,
+        })?;
     }
     seen.behind = readiness.behind;
     if !declined.is_empty() {

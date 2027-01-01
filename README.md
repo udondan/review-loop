@@ -208,7 +208,9 @@ answered; a bot asked by label is still skipped while it has the label.
 of the head that is `pending` or a `failure`, or `pending` with `-` as its URL
 if the base branch requires it and nothing has reported it yet, `CONFLICT` if the pull request
 conflicts with its base branch, `BEHIND` if it is behind a base branch whose
-rules want branches up to date before merging, `CLOSED` if it was closed or
+rules want branches up to date before merging (`BEHIND updating` where the
+repository brings it up to date by itself, see `ready.updates_branches`),
+`CLOSED` if it was closed or
 merged, and finally `READY` or `NOT_READY`. A pull request is ready when it is open,
 every required bot has at least `needed` results of `clean` or `findings`
 for the head and no open thread, no review thread is open, every check
@@ -341,7 +343,8 @@ and `WOULD_RULE`) like `check` for a finding it answered, `REQUESTED` or
 they change (a check that passes again shows as `success`), `THREAD`, like
 `OPEN`, for a review thread a person opened, `CONFLICT` when the pull
 request comes to conflict with its base branch, `BEHIND` when it falls behind
-a base branch that wants it up to date, `WARNING` when the language
+a base branch that wants it up to date (`BEHIND updating` where the
+repository brings it up to date by itself), `WARNING` when the language
 model failed or the check of a bot is done without a result, `ERROR` when a poll failed, and `LIMITED` with the time of the
 reset when GitHub's rate limit is used up: the watch then waits for the reset
 and goes on by itself, unless `--timeout` ends it first. It ends with `READY` (exit code
@@ -893,8 +896,8 @@ key by key:
    repository can't choose the command that prints your token, what
    `request` writes, or when `ready` counts a bot as done. Of `ready`, every
    command that shows or checks a pull request reads `bots`,
-   `waive_authors` and `waive_branches`, also from the base branch, so it
-   waits for the same bots as the gate.
+   `waive_authors`, `waive_branches` and `updates_branches`, also from the
+   base branch, so it waits for the same bots as the gate.
 
 ```toml
 [forge.github]
@@ -940,6 +943,11 @@ waive_authors = []                   # e.g. ["renovate[bot]"]
 # The pull requests from these branches of the repository wait for no bot;
 # * matches any text. A pull request from a fork never matches.
 waive_branches = []                  # e.g. ["release-please--*"]
+# Whether the repository brings a pull request that is behind its base up
+# to date by itself, such as with a workflow or a merge queue. `ready` and
+# `watch` then print BEHIND updating instead of BEHIND, so nobody else
+# updates the branch at the same time.
+updates_branches = false
 
 [merge]
 # How `rlp merge` merges: squash, merge, rebase, or auto (default) for the
