@@ -864,12 +864,12 @@ for (const surface of ['terminal', 'desktop'] as const) {
     for (const pr of prs) expect(await cells(pr)).toBe(2)
     closed.add('owner/repo#8')
     await call('owner/repo#8')
-    await column(surface === 'terminal' ? 70 : 68)
+    await column(surface === 'terminal' ? 70 : 69)
     for (const pr of prs) {
       expect(await cells(pr)).toBe(3)
       const line = (await ui.find({ key: `line:${pr}` }))?.text ?? ''
       expect(line).toMatch(/↗/)
-      expect(line.includes(surface === 'terminal' ? '✕' : '❌')).toBe(pr === 'owner/repo#8')
+      expect(line.includes('✕')).toBe(pr === 'owner/repo#8')
     }
     await ui.unmount()
   })
@@ -935,8 +935,8 @@ test('a merged pull request stays until it is removed', async ($, on) => {
   expect(await at.showing()).toBe('owner/repo#6')
   expect(await at.label(6)).toBe('#6 merged')
   // Its button to remove it stands in its own line, not in that of the open one.
-  expect((await at.ui.find({ key: 'line:owner/repo#6' }))?.text).toMatch(/❌/)
-  expect((await at.ui.find({ key: 'line:owner/repo#5' }))?.text).not.toMatch(/❌/)
+  expect((await at.ui.find({ key: 'line:owner/repo#6' }))?.text).toMatch(/✕/)
+  expect((await at.ui.find({ key: 'line:owner/repo#5' }))?.text).not.toMatch(/✕/)
   expect(await at.ui.find({ type: 'Text', text: 'rejected' })).toBeDefined()
   // Its bots have no switches.
   await at.ui.press({ key: 'tab:bots' })
@@ -966,7 +966,7 @@ test('the band removes a merged pull request too', async ($, on) => {
   expect(await at.band.find({ key: 'remove' })).toBeUndefined()
   await at.end('owner/repo#6')
   expect((await at.band.find({ key: 'remove' }))?.children.length).toBe(2)
-  expect((await at.band.find({ type: 'Button', key: 'remove:owner/repo#6' }))?.props).toMatchObject({ label: '❌', plain: true })
+  expect((await at.band.find({ type: 'Button', key: 'remove:owner/repo#6' }))?.props).toMatchObject({ label: '✕', plain: true })
   expect(await at.band.find({ type: 'Button', key: 'remove:owner/repo#5' })).toBeUndefined()
   // It leaves the pane as well, which goes on to the next.
   expect(await at.showing()).toBe('owner/repo#6')
@@ -979,14 +979,14 @@ test('the band removes a merged pull request too', async ($, on) => {
   await at.unmount()
 })
 
-test('a terminal draws the sign that removes in its own red', async ($, on) => {
+test('a terminal draws the sign that removes in no color of a state', async ($, on) => {
   engine(on, [], 0, { closed: new Set(['owner/repo#42']) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#42' })
   await settle()
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await band.find({ type: 'Button', key: 'remove:owner/repo#42' }))?.props).toMatchObject({ plain: true })
-  expect((await band.find({ type: 'Text', text: '✕' }))?.props).toMatchObject({ color: 'error' })
+  expect((await band.find({ type: 'Text', text: '✕' }))?.props).toMatchObject({ color: 'subtle' })
   await band.press({ key: 'remove:owner/repo#42' })
   await settle()
   expect(await band.find({ type: 'Button', key: 'browse:owner/repo#42' })).toBeUndefined()
