@@ -1,5 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
+/** Opens the page at an address in the browser. */
+export type Browse = (address: string) => unknown
+
 // What opens a page in the browser of the person, by operating system.
 const OPENERS: Record<string, string[]> = {
   macos: ['open'],
@@ -8,8 +11,8 @@ const OPENERS: Record<string, string[]> = {
   wsl: ['rundll32.exe', 'url.dll,FileProtocolHandler'],
 }
 
-// The apps that run on the machine of the session, unless it is a remote one.
-const LOCAL = ['vscode', 'desktop']
+// The surfaces on the machine of the session, unless it is a remote one.
+const LOCAL = ['terminal', 'vscode', 'desktop']
 
 /**
  * What opens a page in the browser of the person who looks at `surface`, or

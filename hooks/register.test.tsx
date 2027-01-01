@@ -664,12 +664,8 @@ test('the band shows a line for each pull request and opens the pane on it', asy
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   // A pull request of a remote of the checkout is named by its number alone.
-  expect((await band.find({ type: 'Link', text: '#42' }))?.props).toMatchObject({
-    href: 'https://github.com/owner/repo/pull/42',
-  })
-  expect((await band.find({ type: 'Link', text: 'other/repo#5' }))?.props).toMatchObject({
-    href: 'https://github.com/other/repo/pull/5',
-  })
+  expect((await band.find({ type: 'Button', key: 'browse:owner/repo#42' }))?.text).toBe('#42')
+  expect((await band.find({ type: 'Button', key: 'browse:other/repo#5' }))?.text).toBe('other/repo#5')
   expect((await band.find({ type: 'Text', text: /codex/ }))?.text).toBe('codex 👀 1')
   expect((await band.find({ type: 'Text', text: /check/ }))?.text).toBe('checks 🟡 1')
   expect((await band.find({ type: 'Text', text: /💬/ }))?.text).toBe('💬 1')
@@ -678,7 +674,7 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   expect(opened).toEqual(['rlp'])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // The buttons name the pull requests as the band does; the one shown is
-  // primary, and each has a link to its page.
+  // primary, and each has a sign that opens its page.
   const button = async (pr: string) => {
     const props = (await pane.find({ type: 'Button', key: `pr:${pr}` }))?.props
 
@@ -686,9 +682,9 @@ test('the band shows a line for each pull request and opens the pane on it', asy
   }
   expect(await button('owner/repo#42')).toMatchObject({ label: '#42', dimColor: false, variant: 'primary' })
   expect(await button('other/repo#5')).toMatchObject({ label: 'other/repo#5', dimColor: true, variant: 'secondary' })
-  expect((await pane.findAll({ type: 'Link', text: /↗/ })).map(link => link.props.href).sort()).toEqual([
-    'https://github.com/other/repo/pull/5',
-    'https://github.com/owner/repo/pull/42',
+  expect((await pane.findAll({ type: 'Button', text: /↗/ })).map(sign => sign.props.key).sort()).toEqual([
+    'browse:other/repo#5',
+    'browse:owner/repo#42',
   ])
   // Below the list, badges spell out what the band says by its signs.
   expect(await pane.find({ type: 'Text', text: '💬 1 open thread' })).toBeDefined()
@@ -742,9 +738,9 @@ test('the pane lists the pull requests with their titles', async ($, on) => {
   await tiny.unmount()
   // The band shows the title after the number, dim, and gives it way first.
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ key: 'name:owner/repo#42' }))?.text).toMatch(new RegExp(`#42 ${title}$`))
+  expect((await band.find({ key: 'name:owner/repo#42' }))?.text).toBe(`#42${title}`)
   expect((await band.findAll({ type: 'Text', text: title })).some(one => one.props.dimColor === true)).toBe(true)
-  expect((await band.find({ type: 'Text', text: `#42 ${title}` }))?.props).toMatchObject({ wrap: 'truncate-end' })
+  expect((await band.find({ type: 'Text', text: title }))?.props).toMatchObject({ wrap: 'truncate-end' })
   // An older rlp tells no title.
   expect((await band.find({ key: 'name:owner/repo#8' }))?.text).toMatch(/#8$/)
   // Where the band is narrow, the cut stops short of the longest number.
@@ -993,7 +989,7 @@ test('a terminal draws the sign that removes in its own red', async ($, on) => {
   expect((await band.find({ type: 'Text', text: '✕' }))?.props).toMatchObject({ color: 'error' })
   await band.press({ key: 'remove:owner/repo#42' })
   await settle()
-  expect(await band.find({ type: 'Link', text: '#42' })).toBeUndefined()
+  expect(await band.find({ type: 'Button', key: 'browse:owner/repo#42' })).toBeUndefined()
   await band.unmount()
 })
 
@@ -1006,19 +1002,69 @@ for (const [platform, env, argv] of [
   ['windows', {}, ['rundll32', 'url.dll,FileProtocolHandler']],
   ['wsl', {}, ['rundll32.exe', 'url.dll,FileProtocolHandler']],
 ] as [string, Record<string, string>, string[]][]) {
-  test(`an app opens the page of a pull request in the browser (${platform} ${Object.keys(env)})`, async ($, on) => {
+  for (const surface of ['terminal', 'vscode'] as const) test(`a press opens the page of a pull request in the browser (${surface} ${platform} ${Object.keys(env)})`, async ($, on) => {
     const runs: string[][] = []
     const toasts: string[] = []
     engine(on, runs, 0, { info: { platform }, env, toasts, answer: ([program]) => (program === argv[0] ? DONE : null) })
-    await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
     await open($)
-    const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+    const ui = await $.ui.mount({ ...PANE, surface })
     await ui.press({ key: 'browse:owner/repo#7' })
     expect(runs).toContainEqual([...argv, PAGE])
     expect(toasts).toEqual([])
     await ui.unmount()
   })
 }
+
+// A plain click in a terminal never reaches a link, so what links in an app
+// is a button there.
+test('a terminal opens the pages of the band, the checks and the findings', async ($, on) => {
+  const runs: string[][] = []
+  const ready = {
+    ...QUIET,
+    title: 'feat: a title',
+    checks: [
+      { name: 'build', state: 'failure', url: 'https://run/1' },
+      { name: 'odd', state: 'failure', url: 'file:///etc/hosts' },
+    ],
+  }
+  engine(on, runs, 0, {
+    info: { platform: 'macos' },
+    ready,
+    report: { ...REPORT, open: [OPEN] },
+    answer: ([program]) => (program === 'open' ? DONE : null),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await open($)
+  const pages = () => runs.filter(([program]) => program === 'open').map(argv => argv[1])
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Link', text: '#7' })).toBeUndefined()
+  expect((await band.find({ type: 'Text', text: 'feat: a title' }))?.props).toMatchObject({ wrap: 'truncate-end' })
+  await band.press({ key: 'browse:owner/repo#7' })
+  await band.unmount()
+  expect(pages()).toEqual([PAGE])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab:checks' })
+  await ui.press({ key: 'page:check:0' })
+  expect(pages()).toEqual([PAGE, 'https://run/1'])
+  // Only a web page goes to the program that opens it.
+  expect((await ui.find({ type: 'Link', text: 'failed' }))?.props).toMatchObject({ href: 'file:///etc/hosts' })
+  await ui.press({ key: 'tab:findings' })
+  await ui.press({ key: 'page:finding:0' })
+  expect(pages()).toEqual([PAGE, 'https://run/1', 'https://x/5'])
+  await ui.unmount()
+})
+
+test('VS Code keeps the link of the band', async ($, on) => {
+  engine(on, [], 0, { info: { platform: 'macos' } })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await open($)
+  const band = await $.ui.mount({ ...BAND, surface: 'vscode' })
+  expect((await band.find({ type: 'Link', text: '#7' }))?.props).toMatchObject({ href: PAGE })
+  await band.unmount()
+})
 
 for (const [how, answer] of [
   ['fails', { exitCode: 1, stdout: '', stderr: '' }],
@@ -1044,7 +1090,9 @@ for (const [where, surface, info, env] of [
   ['on an unknown system', 'vscode', { platform: 'unknown' }, {}],
   ['on a system not told', 'vscode', {}, {}],
   ['on a phone', 'mobile', { platform: 'macos' }, {}],
-] as [string, 'vscode' | 'desktop' | 'mobile', object, Record<string, string>][]) {
+  ['in a terminal over SSH', 'terminal', { platform: 'macos' }, { SSH_CONNECTION: '10.0.0.2 1 10.0.0.1 22' }],
+  ['in a terminal without a screen', 'terminal', { platform: 'linux' }, {}],
+] as [string, 'terminal' | 'vscode' | 'desktop' | 'mobile', object, Record<string, string>][]) {
   test(`a session ${where} links to the page of a pull request`, async ($, on) => {
     engine(on, [], 0, { info, env })
     await $.session.start({ cwd: '/', surface, isInteractive: true })
@@ -1053,6 +1101,9 @@ for (const [where, surface, info, env] of [
     expect(await ui.find({ type: 'Button', key: 'browse:owner/repo#7' })).toBeUndefined()
     expect((await ui.find({ type: 'Link', text: /↗/ }))?.props).toMatchObject({ href: PAGE })
     await ui.unmount()
+    const band = await $.ui.mount({ ...BAND, surface })
+    expect((await band.find({ type: 'Link', text: '#7' }))?.props).toMatchObject({ href: PAGE })
+    await band.unmount()
   })
 }
 
@@ -1753,6 +1804,7 @@ test('the pane shows where the state of each bot comes from, and the warnings', 
   await settle()
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await pane.find({ type: 'Text', text: 'label' })).toBeDefined()
+  await pane.press({ key: 'fold' })
   expect(await pane.find({ type: 'Text', text: 'repo' })).toBeDefined()
   expect((await pane.find({ type: 'Text', text: `⚠ ${warnings[0]}` }))?.props).toMatchObject({ color: 'warning' })
   await pane.unmount()
@@ -2045,8 +2097,8 @@ test('the pull requests named before a resume come back', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settle()
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await band.find({ type: 'Link', text: '#42' })).toBeDefined()
-  expect(await band.find({ type: 'Link', text: 'other/repo#5' })).toBeDefined()
+  expect(await band.find({ type: 'Button', key: 'browse:owner/repo#42' })).toBeDefined()
+  expect(await band.find({ type: 'Button', key: 'browse:other/repo#5' })).toBeDefined()
   await band.unmount()
 })
 
