@@ -200,7 +200,8 @@ pub struct ReadyConfig {
     /// any text. A pull request from a fork never matches.
     pub waive_branches: Vec<String>,
     /// Whether the repository brings a pull request that is behind its base
-    /// up to date by itself, such as with a workflow or a merge queue.
+    /// up to date by itself, such as with a workflow or a merge queue. Not
+    /// one from a fork, which it can't push to.
     pub updates_branches: bool,
 }
 

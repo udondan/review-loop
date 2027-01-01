@@ -71,7 +71,8 @@ waive_authors = []
 waive_branches = []
 # Whether the repository brings a pull request that is behind its base up to
 # date by itself, such as with a workflow or a merge queue. Then `watch`
-# prints BEHIND updating, and nobody needs to update the branch.
+# prints BEHIND updating, and nobody needs to update the branch. Not for a
+# pull request from a fork, which the repository can't push to.
 updates_branches = false
 
 [replies]

@@ -148,10 +148,14 @@ pub fn behind_word(updating: bool) -> &'static str {
 }
 
 /// Whether `pull` is behind a base that wants it up to date, and whether
-/// the repository then brings it up to date by itself.
+/// the repository then brings it up to date by itself, which it can't for
+/// a pull request from a fork.
 async fn behind<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull, up_to_date: bool) -> Result<(bool, bool)> {
     let behind = up_to_date && ctx.forge.behind(ctx.pr, &pull.base, &pull.head).await?;
-    Ok((behind, behind && updates_branches(ctx, pull).await?))
+    Ok((
+        behind,
+        behind && !pull.fork && updates_branches(ctx, pull).await?,
+    ))
 }
 
 /// The checks that passed, and those that did not. Of the `required` ones,

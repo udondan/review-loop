@@ -946,7 +946,8 @@ waive_branches = []                  # e.g. ["release-please--*"]
 # Whether the repository brings a pull request that is behind its base up
 # to date by itself, such as with a workflow or a merge queue. `ready` and
 # `watch` then print BEHIND updating instead of BEHIND, so nobody else
-# updates the branch at the same time.
+# updates the branch at the same time. A pull request from a fork still
+# gets BEHIND: the repository can't push to it.
 updates_branches = false
 
 [merge]

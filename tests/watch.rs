@@ -857,6 +857,15 @@ async fn reports_behind_its_base_once() {
 #[tokio::test]
 async fn reports_behind_its_base_as_updating() {
     let server = MockServer::start().await;
+    let repo = json!({ "full_name": "octo/repo" });
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/pulls/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "head": { "sha": HEAD, "repo": repo }, "base": { "ref": "main", "repo": repo },
+            "state": "open"
+        })))
+        .mount(&server)
+        .await;
     serve(&server, Pull::default()).await;
     serve_behind(&server).await;
     let setup = Setup::new(&server.uri());
