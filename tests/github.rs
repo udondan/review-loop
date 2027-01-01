@@ -200,6 +200,45 @@ async fn reads_every_page_of_comments() {
     assert_eq!(comments[100].author.as_deref(), Some("octocat"));
 }
 
+/// The comments after a write are read again, after each pause, while the
+/// new one is not among them; after the last pause, they are taken as read.
+#[tokio::test]
+async fn reads_comments_again_until_the_new_one_shows() {
+    const PAUSES: [Duration; 2] = [Duration::ZERO; 2];
+    let (server, github) = setup().await;
+    let github = github.retrying(&PAUSES);
+    let comments = |ids: &[u64]| {
+        let page: Vec<Value> = ids.iter().copied().map(comment).collect();
+        Mock::given(method("GET"))
+            .and(path("/repos/octo/repo/issues/7/comments"))
+            .and(query_param("page", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(page))
+    };
+    serve_editors(&server, &[], &[]).await;
+    // A copy without the new comment 3, then the current list.
+    comments(&[1])
+        .up_to_n_times(1)
+        .with_priority(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    comments(&[1, 2, 3])
+        .with_priority(2)
+        .expect(1)
+        .mount(&server)
+        .await;
+    let read = github.issue_comments_with(&pr(), 3).await.unwrap();
+    assert_eq!(read.iter().map(|c| c.id).collect::<Vec<_>>(), [1, 2, 3]);
+    server.verify().await;
+
+    // A comment that never shows: one read and one after each pause.
+    server.reset().await;
+    serve_editors(&server, &[], &[]).await;
+    comments(&[1]).expect(3).mount(&server).await;
+    let read = github.issue_comments_with(&pr(), 3).await.unwrap();
+    assert_eq!(read.iter().map(|c| c.id).collect::<Vec<_>>(), [1]);
+}
+
 #[tokio::test]
 async fn reads_user_and_head() {
     let (server, github) = setup().await;

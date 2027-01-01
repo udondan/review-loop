@@ -20,7 +20,9 @@ use super::{
 use crate::bots::strip_bot_suffix;
 use crate::pr_ref::PrRef;
 use crate::store::{Answer, Store};
-use answer::{accepted, header, limited_until, names_limit, parsed, reach, reach_again};
+use answer::{
+    accepted, header, limited_until, names_limit, parsed, reach, reach_again, read_until,
+};
 
 mod answer;
 mod events;
@@ -1233,6 +1235,11 @@ impl Forge for GitHub {
                 })
                 .collect(),
         ))
+    }
+
+    async fn issue_comments_with(&self, pr: &PrRef, id: u64) -> Result<Vec<Comment>> {
+        let shows = |comments: &Vec<Comment>| comments.iter().any(|c| c.id == id);
+        read_until(self.pauses, || self.issue_comments(pr), shows).await
     }
 
     async fn reviews(&self, pr: &PrRef) -> Result<Vec<Comment>> {

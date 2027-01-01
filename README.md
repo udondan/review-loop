@@ -401,7 +401,8 @@ with the head nor waived for a review, like `rlp request`, and prints its
 a bot is asked comes from the configuration of the base branch. A bot that
 was asked for the head already is skipped, and of two runs that ask by
 comment at the same time, the later one deletes its comment, so a bot is
-asked once.
+asked once. For that it reads the comments again until they show its own,
+as GitHub may list a new comment a moment late.
 
 The token needs the permission to write commit statuses, besides reading the
 pull request, its comments, reviews, labels and checks, and the contents of

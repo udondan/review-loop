@@ -290,6 +290,11 @@ impl<F: Forge> Forge for Kept<F> {
         self.part(pr, COMMENTS, self.inner.issue_comments(pr)).await
     }
 
+    // Not kept: it is read right after a write, which forgot the comments.
+    async fn issue_comments_with(&self, pr: &PrRef, id: u64) -> Result<Vec<Comment>> {
+        self.inner.issue_comments_with(pr, id).await
+    }
+
     async fn reviews(&self, pr: &PrRef) -> Result<Vec<Comment>> {
         self.part(pr, REVIEWS, self.inner.reviews(pr)).await
     }
