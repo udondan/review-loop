@@ -759,7 +759,10 @@ a merged or closed pull request has a red ✕, which removes it from the band
 and the pane. The pane lists the
 pull requests, each a button with its number and title that shows it in the
 pane, and next to it `↗`, which opens it on GitHub in your
-browser. A title too long for the
+browser. In a terminal, a click on the number in the band, on a failed check or
+on the place of a finding opens its page as well. Where the session can't reach
+your browser, such as over SSH, these are links that the terminal opens itself,
+often with Cmd or Ctrl held. A title too long for the
 pane is cut. The open pane
 stays on its pull request while new ones join, also once it is merged or
 closed, until you choose another or remove it; until you choose one, the pane

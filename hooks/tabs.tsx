@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Entry, Tab } from '../types'
 
+import type { Browse } from './browse'
 import { checkRows, findingRows, openCount } from './rows'
 import { dots, line } from './text'
 import type { Row } from './rows'
@@ -89,6 +90,40 @@ function giving(rows: Row[], i: number, shrink: number, note?: number) {
   return { flexShrink, minWidth: Math.min(least, longest(rows, i)), overflow: 'hidden' } as const
 }
 
+// A cell linked to its page: with `browse`, a button that opens it. Checks and
+// bots choose these addresses, so only a web page goes to the program that
+// opens it; the rest stays a link.
+function drawLinked(
+  el: Elements,
+  key: string,
+  cell: Row['cells'][number] | undefined,
+  page: string,
+  browse: Browse | null,
+) {
+  const { Box, Button, Link, Text } = el
+  const text = cell?.text ?? ''
+  if (browse === null || !/^https?:\/\//.test(page)) {
+    return (
+      <Text key={key} color={cell?.color} wrap="truncate-end">
+        <Link href={page}>{text}</Link>
+      </Text>
+    )
+  }
+
+  return (
+    <Box key={key} height={1} overflow="hidden">
+      <Button key={`page:${key}`} plain onPress={() => browse(page)}>
+        <Text color={cell?.color} wrap="truncate-end">
+          {text}
+        </Text>
+      </Button>
+    </Box>
+  )
+}
+
+// The name of a table, which its keys begin with, and its columns that give way.
+type Table = { at: string; shrink: number; note?: number }
+
 // Rows in columns, a Box per column: off the terminal the text is
 // proportional, and spaces would line nothing up. The first column holds
 // the signs, centered; a row with a page links one cell to it. The columns do
@@ -96,8 +131,8 @@ function giving(rows: Row[], i: number, shrink: number, note?: number) {
 // narrow. Instead the column at `shrink`, which holds the long texts, gives
 // way and cuts them, and so does the `note` at the end, sooner, but never
 // below the room of a commit.
-function drawTable(el: Elements, rows: Row[], at: string, shrink: number, note?: number) {
-  const { Box, Text, Link } = el
+function drawTable(el: Elements, rows: Row[], browse: Browse | null, { at, shrink, note }: Table) {
+  const { Box, Text } = el
   const count = Math.max(0, ...rows.map(row => row.cells.length))
 
   return (
@@ -112,11 +147,11 @@ function drawTable(el: Elements, rows: Row[], at: string, shrink: number, note?:
         >
           {rows.map((row, n) => {
             const cell = row.cells[i]
-            const linked = i === row.linked && row.url !== null
+            if (i === row.linked && row.url !== null) return drawLinked(el, `${at}:${n}`, cell, row.url, browse)
 
             return (
               <Text key={`${at}:${n}`} color={cell?.color} wrap="truncate-end">
-                {linked ? <Link href={row.url ?? ''}>{cell?.text ?? ''}</Link> : (cell?.text ?? '') || ' '}
+                {(cell?.text ?? '') || ' '}
               </Text>
             )
           })}
@@ -127,19 +162,19 @@ function drawTable(el: Elements, rows: Row[], at: string, shrink: number, note?:
 }
 
 // The checks of the head, a failed one linked to its run.
-export function drawChecks(el: Elements, entry: Entry | undefined) {
+export function drawChecks(el: Elements, entry: Entry | undefined, browse: Browse | null) {
   const { Text } = el
   if (entry?.ready == null) return <Text dimColor>{entry?.error ?? '…'}</Text>
   const rows = checkRows(entry.ready)
   if (rows.length === 0) return <Text dimColor>no checks</Text>
 
-  return drawTable(el, rows, 'check', 1)
+  return drawTable(el, rows, browse, { at: 'check', shrink: 1 })
 }
 
 // The findings of the pull request and how they were handled, each linked
 // to where it was raised. When a later read failed, its error shows above
 // what was read before, so that does not pass for the current state.
-export function drawFindings(el: Elements, entry: Entry | undefined) {
+export function drawFindings(el: Elements, entry: Entry | undefined, browse: Browse | null) {
   const { Box, Text } = el
   const failed = entry?.reportError ?? null
   if (entry?.report == null && failed === null) return <Text dimColor>…</Text>
@@ -150,7 +185,7 @@ export function drawFindings(el: Elements, entry: Entry | undefined) {
   return (
     <Box flexDirection="column">
       {error}
-      {rows.length > 0 && drawTable(el, rows, 'finding', 3, 4)}
+      {rows.length > 0 && drawTable(el, rows, browse, { at: 'finding', shrink: 3, note: 4 })}
       {rows.length === 0 && entry?.report != null && <Text dimColor>no findings</Text>}
     </Box>
   )

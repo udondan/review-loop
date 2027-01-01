@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Bot, BotList, Entry, Tab, View } from '../types'
 
+import type { Browse } from './browse'
 import { centered, rowHeight } from './layout'
 import type { Room } from './layout'
 import { drawList } from './list'
@@ -18,8 +19,8 @@ type Elements = ReturnType<EngineInterface['ui']['resolve']>
 /** What a press in the pane does. */
 export type Actions = {
   select: (pr: string) => unknown
-  /** Opens the page of a pull request in the browser; null where only a link can. */
-  browse: ((pr: string) => unknown) | null
+  /** Opens a page in the browser; null where only a link can. */
+  browse: Browse | null
   toggle: (bot: Bot, list: BotList) => unknown
   reset: () => unknown
   /** Shows or hides the bots that are off. */
@@ -36,6 +37,8 @@ export type Actions = {
 export type BandActions = {
   /** Opens the pane on a pull request. */
   open: (pr: string) => unknown
+  /** Opens a page in the browser; null where only a link can. */
+  browse: Browse | null
   /** Removes a merged or closed pull request from the band and the pane. */
   remove: (pr: string) => unknown
 }
@@ -114,9 +117,30 @@ const TAIL = 2
 
 // How the band names a pull request: its number, linked to its page, and its
 // title, dim, which gives way at its end where the band is too narrow. The
-// number is never cut, and nothing is left between it and the badges.
-function bandName({ Text, Link }: Elements, v: View, pr: string) {
+// number is never cut, and nothing is left between it and the badges. With
+// `browse`, the number is a button that opens the page instead of a link.
+function bandName({ Box, Button, Text, Link }: Elements, v: View, pr: string, browse: Browse | null) {
   const title = v.entries[pr]?.ready?.title ?? ''
+  if (browse !== null) {
+    return (
+      <Box flexDirection="row" flexWrap="nowrap" gap={1}>
+        <Box flexShrink={0}>
+          <Button key={`browse:${pr}`} plain onPress={() => browse(url(pr))}>
+            <Text bold color={prTone(v.entries[pr])}>
+              {short(pr, v.repos)}
+            </Text>
+          </Button>
+        </Box>
+        {title !== '' && (
+          <Box flexShrink={1} minWidth={0} overflow="hidden">
+            <Text dimColor wrap="truncate-end">
+              {title}
+            </Text>
+          </Box>
+        )}
+      </Box>
+    )
+  }
 
   return (
     <Text wrap="truncate-end">
@@ -170,7 +194,7 @@ export function drawBand(el: Elements, v: View, act: BandActions, surface?: stri
           minWidth={Math.max(0, ...prs.map(pr => short(pr, v.repos).length)) + TAIL}
           overflow="hidden"
         >
-          {prs.map(pr => cell(`name:${pr}`, bandName(el, v, pr)))}
+          {prs.map(pr => cell(`name:${pr}`, bandName(el, v, pr, height > 1 ? null : act.browse)))}
         </Box>
         {columns([...lines.values()]).map(slot => (
           <Box key={`slot:${slot}`} flexDirection="column" alignItems="stretch" flexShrink={0}>
@@ -371,14 +395,16 @@ export function drawPane(el: Elements, v: View, act: Actions, room: Room) {
   const tab = pr === null ? 'bots' : tabOf(v, entry, isEnded(v, pr))
   const footer = versions(v.cli)
   const height = rowHeight(room.surface)
+  // An app opens the links of the tables itself.
+  const browse = height > 1 ? null : act.browse
 
   return (
     <Box flexDirection="column">
       {pr === null ? <Text bold>No active pull request in this session</Text> : drawList(el, v, act, room)}
       {pr !== null && drawState(el, entry, height)}
       {pr !== null && drawTabs(el, entry, tab, act.tab, height)}
-      {tab === 'checks' && drawChecks(el, entry)}
-      {tab === 'findings' && drawFindings(el, entry)}
+      {tab === 'checks' && drawChecks(el, entry, browse)}
+      {tab === 'findings' && drawFindings(el, entry, browse)}
       {tab === 'bots' && drawBotsTab(el, v, act, pr, height)}
       {v.failed !== null && <Text dimColor>{v.failed}</Text>}
       <Box flexDirection="column" marginTop={1}>

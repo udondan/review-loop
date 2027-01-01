@@ -2,6 +2,7 @@ import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { View } from '../types'
 
+import type { Browse } from './browse'
 import { clip, width } from './clip'
 import { centered, rowHeight } from './layout'
 import type { Room } from './layout'
@@ -14,8 +15,8 @@ type Elements = ReturnType<EngineInterface['ui']['resolve']>
 /** What a press in the list does. */
 type ListActions = {
   select: (pr: string) => unknown
-  /** Opens the page of a pull request in the browser; null where only a link can. */
-  browse: ((pr: string) => unknown) | null
+  /** Opens a page in the browser; null where only a link can. */
+  browse: Browse | null
   /** Removes a merged or closed pull request from the band and the pane. */
   remove: (pr: string) => unknown
 }
@@ -68,14 +69,30 @@ function framed({ Box }: Elements, button: RenderChildren) {
   )
 }
 
+// The sign that opens the page of a pull request: a button, since a terminal
+// keeps a plain click on a link to itself; a link where no button can open it.
+function drawPage(el: Elements, pr: string, app: boolean, browse: Browse | null) {
+  const { Button, Link, Text } = el
+  const [key, sign] = [`browse:${pr}`, '\u00a0↗\u00a0']
+  if (browse === null) {
+    return (
+      <Text>
+        <Link href={url(pr)}>{sign}</Link>
+      </Text>
+    )
+  }
+  const press = () => browse(url(pr))
+
+  return app ? drawSign(el, key, '↗', press) : <Button key={key} plain label={sign} onPress={press} />
+}
+
 // The pull requests of the pane, each a button with its title in a line of
-// its own, all of one width, then a link to its page and, for an ended one,
+// its own, all of one width, then the sign that opens its page and, for an ended one,
 // a button that removes it. The lines do not wrap, and what follows the
 // button never shrinks, so it stays beside its own pull request; an open one
 // keeps an empty place for the button that removes it.
 export function drawList(el: Elements, v: View, act: ListActions, room: Room) {
-  const { Box, Button, Link, Text } = el
-  const { browse } = act
+  const { Box, Button } = el
   const pr = paneShows(v)
   const prs = shown(v)
   const app = rowHeight(room.surface) > 1
@@ -101,13 +118,7 @@ export function drawList(el: Elements, v: View, act: ListActions, room: Room) {
             {app ? framed(el, button(other)) : button(other)}
           </Box>
           <Box {...centered(height)} alignItems={app ? 'center' : undefined} flexShrink={0} width={sign}>
-            {app && browse !== null ? (
-              drawSign(el, `browse:${other}`, '↗', () => browse(other))
-            ) : (
-              <Text>
-                <Link href={url(other)}>{'\u00a0↗\u00a0'}</Link>
-              </Text>
-            )}
+            {drawPage(el, other, app, act.browse)}
           </Box>
           {removable && (
             <Box {...centered(height)} flexShrink={0} width={removeWidth(app)}>

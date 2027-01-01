@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Bot, BotList, View } from '../types'
 
 import { browse, openerFor } from './browse'
+import type { Browse } from './browse'
 import { expired, keepOf } from './ended'
 import { KEPT, kept, restored, union } from './kept'
 import { toolPr, url } from './pr'
@@ -226,17 +227,21 @@ async function take($: EngineInterface, pr: string): Promise<void> {
   void look($, [pr])
 }
 
-// What the buttons of the band do.
-function bandActions($: EngineInterface): BandActions {
-  return { open: pr => togglePane($, pr), remove: pr => drop($, [pr]) }
+// What opens a page with `opener`, the program that does so, if there is one.
+function browser($: EngineInterface, opener: string[] | null): Browse | null {
+  return opener === null ? null : address => browse($, opener, address)
 }
 
-// What the buttons of the pane do; `opener` is the program that opens a page
-// in the browser, if there is one.
+// What the buttons of the band do.
+function bandActions($: EngineInterface, opener: string[] | null): BandActions {
+  return { open: pr => togglePane($, pr), browse: browser($, opener), remove: pr => drop($, [pr]) }
+}
+
+// What the buttons of the pane do.
 function paneActions($: EngineInterface, opener: string[] | null): Actions {
   return {
     select: pr => select($, pr),
-    browse: opener === null ? null : pr => browse($, opener, url(pr)),
+    browse: browser($, opener),
     toggle: (bot, list) => toggle($, bot, list),
     reset: () => reset($),
     fold: () => update($, view, old => ({ ...old, offOpen: !old.offOpen })),
@@ -301,7 +306,9 @@ export const register: Register = (on, options) => {
     const v = await read($, view)
     const hidden = e.props.hasSurvey || shown(v).length === 0
 
-    return hidden ? next(e) : drawBand($.ui.resolve(e), v, bandActions($), e.surface)
+    return hidden
+      ? next(e)
+      : drawBand($.ui.resolve(e), v, bandActions($, await openerFor($, e.surface)), e.surface)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) =>
