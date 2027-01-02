@@ -520,7 +520,16 @@ async fn asks_only_whether_a_kept_answer_changed() {
         .mount_as_scoped(&server)
         .await;
     assert_eq!(github().current_user().await.unwrap(), "one");
+    // An answer that did not change was of use: its file counts as new.
+    let kept = || {
+        let files = std::fs::read_dir(dir.path().join("github")).unwrap();
+        let file = files.map(|file| file.unwrap().path()).next().unwrap();
+        std::fs::File::options().write(true).open(file).unwrap()
+    };
+    let old = std::time::SystemTime::UNIX_EPOCH;
+    kept().set_modified(old).unwrap();
     assert_eq!(github().current_user().await.unwrap(), "one");
+    assert!(kept().metadata().unwrap().modified().unwrap() > old);
     drop(same);
 
     // A changed answer takes its place.
