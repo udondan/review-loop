@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.9](https://github.com/udondan/review-loop/compare/v0.3.8...v0.3.9) (2027-01-02)
+
+
+### Features
+
+* list the pull requests rlp worked on, with checkout and session ([#248](https://github.com/udondan/review-loop/issues/248)) ([b340377](https://github.com/udondan/review-loop/commit/b34037795ec87b8c5c5d42a8ded6e1ff0da17805))
+* open the VS Code extension from the Claude Code plugin ([#250](https://github.com/udondan/review-loop/issues/250)) ([128af7d](https://github.com/udondan/review-loop/commit/128af7d15a2fa60516b3cc880638557a2963246d))
+* show the pull requests of a window in VS Code ([#249](https://github.com/udondan/review-loop/issues/249)) ([195005f](https://github.com/udondan/review-loop/commit/195005fd72256ec7a101b19fb746c32d9e26e1d9))
+
+
+### Bug Fixes
+
+* keep what was read of a merged pull request ([#245](https://github.com/udondan/review-loop/issues/245)) ([091f472](https://github.com/udondan/review-loop/commit/091f472e61014ac88188e0588518118aca5531ba))
+* remove kept answers of GitHub that nobody uses ([#247](https://github.com/udondan/review-loop/issues/247)) ([b14701a](https://github.com/udondan/review-loop/commit/b14701a585cf257b6410cb46dc36b6ece1b74740))
+
 ## [0.3.8](https://github.com/udondan/review-loop/compare/v0.3.7...v0.3.8) (2027-01-02)
 
 
