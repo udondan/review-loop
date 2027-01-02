@@ -9,6 +9,10 @@ import type { Findings, Read } from './view'
 // read, so the band does not ask GitHub what a running watch already asks.
 export const MAX_AGE_S = 120
 
+// How old what rlp keeps of an ended pull request may be for the pane, a day:
+// little comes after the end, such as the result of a check still running.
+export const ENDED_AGE_S = 86_400
+
 // The age, ten years, that takes whatever rlp keeps: it asks GitHub only for
 // what no command read yet, or what one dropped because it changed it.
 export const ANY_AGE_S = 315_360_000

@@ -1272,7 +1272,7 @@ test('a merged pull request chosen in the pane is read once', async ($, on) => {
   at.runs.length = 0
   await at.ui.press({ key: 'pr:owner/repo#5' })
   await settle()
-  expect(at.runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#5', '--max-age', '315360000'])
+  expect(at.runs).toContainEqual(['rlp', '--json', 'report', 'owner/repo#5', '--max-age', '86400'])
   await at.ui.press({ key: 'pr:owner/repo#6' })
   await settle()
   at.runs.length = 0
