@@ -123,8 +123,8 @@ fi
 
 # install.sh lists the release tags up to three times. The stand-in for git
 # fails for the first FAILS calls; the one for curl finds every release but
-# DRAFT, and downloads nothing, so the run always ends there. Its first RESETS
-# calls of the kind RESET, head or download, end with a reset connection.
+# DRAFT, for which it gets the HTTP status CODE, by default 404, and downloads
+# nothing, so the run always ends there. Its first RESETS calls of the kind RESET, head or download, end with a reset connection.
 mkdir "$dir/install"
 cat >"$dir/install/git" <<'EOF'
 #!/usr/bin/env bash
@@ -141,10 +141,12 @@ kind=download
 [[ " $* " == *" --head "* ]] && kind=head
 if [[ $kind == "${RESET:-}" && $(grep -c '^reset$' "$LOG") -lt $RESETS ]]; then
 	echo reset >>"$LOG"
+	[[ $kind == head ]] && printf 000
 	exit 35
 fi
 if [[ $kind == head ]]; then
-	[[ ${*: -1} != *"/${DRAFT:-none}/"* ]] && exit
+	[[ ${*: -1} != *"/${DRAFT:-none}/"* ]] && printf 200 && exit
+	printf %s "${CODE:-404}"
 	exit 22
 fi
 echo "download ${*: -1}" >>"$LOG"
@@ -194,6 +196,12 @@ sleep 10
 git" yes
 DRAFT=v0.10.0 check_install "a release that isn't published is left out" 0 "git
 ${download//0.10.0/0.9.0}" no
+DRAFT=v0.10.0 RESET=head RESETS=1 check_install "it is left out after a reset connection too" 0 "git
+reset
+sleep 5
+${download//0.10.0/0.9.0}" no
+DRAFT=v0.10.0 CODE=502 ERROR="Could not check whether v0.10.0 of octo/repo is published." \
+	check_install "no older release is taken after an error of GitHub" 0 "git" yes
 RESET=head RESETS=2 check_install "the newest release is found after a reset connection" 0 "git
 reset
 sleep 5

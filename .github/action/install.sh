@@ -56,19 +56,20 @@ request() {
 }
 
 # The newest of these tags whose release is published. A draft release
-# already has its tag, but its files can't be downloaded yet. Fails if GitHub
-# can't be reached: an older release would be the wrong one.
+# already has its tag, but its files are not found yet. Fails if GitHub gives
+# another answer or none: an older release would be the wrong one.
 published() {
-	local tag status
+	local tag status code
 	while read -r tag; do
 		status=0
-		request --head --max-time 60 --output /dev/null \
-			"https://github.com/$ACTION_REPOSITORY/releases/download/$tag/SHA256SUMS.txt.asc" || status=$?
+		code=$(request --head --retry 3 --max-time 60 --output /dev/null --write-out '%{http_code}' \
+			"https://github.com/$ACTION_REPOSITORY/releases/download/$tag/SHA256SUMS.txt.asc") || status=$?
 		if [[ $status -eq 0 ]]; then
 			echo "$tag"
 			return
 		fi
-		if [[ $status -ne 22 ]]; then
+		# A failed try before the answer leaves its own code, 000.
+		if [[ $code != *404 ]]; then
 			echo "::error::Could not check whether $tag of $ACTION_REPOSITORY is published." >&2
 			return 1
 		fi
