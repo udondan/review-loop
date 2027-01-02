@@ -25,6 +25,7 @@ use answer::{
 };
 
 mod answer;
+mod approval;
 mod events;
 
 /// The REST API of github.com. The account IDs in the built-in adapters are
@@ -1054,6 +1055,11 @@ impl Forge for GitHub {
             .map(|run| run.into_check(sha))
             .chain(statuses.into_iter().map(Check::from))
             .collect())
+    }
+
+    async fn awaiting_approval(&self, pr: &PrRef, sha: &str) -> Result<Vec<Check>> {
+        // Boxed, as it makes the futures around it large.
+        Box::pin(approval::read(self, pr, sha)).await
     }
 
     async fn annotations(&self, pr: &PrRef, run: u64) -> Result<Vec<String>> {

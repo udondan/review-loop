@@ -31,7 +31,8 @@ pub struct Readiness {
     pub bots: Vec<BotReady>,
     pub open_threads: Vec<OpenThread>,
     /// The checks that did not pass. A check the base branch requires that
-    /// the head does not have yet is pending, without a URL.
+    /// the head does not have yet is pending, without a URL; one whose newest
+    /// workflow run waits for approval is pending, with the URL of the run.
     pub checks: Vec<Check>,
     /// The checks that passed, or were skipped.
     pub passed: Vec<Check>,
@@ -53,7 +54,8 @@ pub struct Readiness {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiver: Option<String>,
     /// Labels that switch nothing, and bots switched off that it would wait
-    /// for otherwise, and review checks that are done without a result.
+    /// for otherwise, review checks that are done without a result, and
+    /// required checks whose workflow run waits for approval.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
@@ -158,13 +160,62 @@ async fn behind<F: Forge>(ctx: &Ctx<'_, F>, pull: &Pull, up_to_date: bool) -> Re
     ))
 }
 
+/// The `required` checks of the head of `pull` whose newest workflow run
+/// waits for approval.
+async fn awaiting<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    pull: &Pull,
+    required: &[String],
+) -> Result<Vec<Check>> {
+    if required.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut checks = ctx.forge.awaiting_approval(ctx.pr, &pull.head).await?;
+    // GitHub merges while a run that no required check comes from waits.
+    checks.retain(|check| required.contains(&check.name));
+    Ok(checks)
+}
+
+/// The checks that passed, those that did not, see [`split`], and a warning
+/// for each of the `required` ones that waits for approval. `None`: no check
+/// counts.
+async fn sorted<F: Forge>(
+    ctx: &Ctx<'_, F>,
+    pull: &Pull,
+    checks: Vec<Check>,
+    required: Option<Vec<String>>,
+) -> Result<(Vec<Check>, Vec<Check>, Vec<String>)> {
+    let Some(required) = required else {
+        return Ok(Default::default());
+    };
+    let awaiting = awaiting(ctx, pull, &required).await?;
+    let warnings = awaiting
+        .iter()
+        .map(|check| {
+            format!(
+                "check \"{}\" waits for approval of its workflow run: {}",
+                check.name,
+                check.url.as_deref().unwrap_or("-")
+            )
+        })
+        .collect();
+    let (passed, failed) = split(checks, required, awaiting);
+    Ok((passed, failed, warnings))
+}
+
 /// The checks that passed, and those that did not. Of the `required` ones,
 /// those not in `checks` are pending: GitHub lists a check only once
-/// something reports it, and does not merge before. `ignore`: none.
-fn split(checks: Vec<Check>, required: Vec<String>, ignore: bool) -> (Vec<Check>, Vec<Check>) {
-    if ignore {
-        return (Vec::new(), Vec::new());
-    }
+/// something reports it, and does not merge before. So are those `awaiting`
+/// approval, whatever an earlier run of them came to.
+fn split(
+    mut checks: Vec<Check>,
+    required: Vec<String>,
+    awaiting: Vec<Check>,
+) -> (Vec<Check>, Vec<Check>) {
+    checks.retain(|c| {
+        c.state != CheckState::Success || awaiting.iter().all(|waits| waits.name != c.name)
+    });
+    checks.extend(awaiting);
     let missing: Vec<Check> = required
         .into_iter()
         .filter(|name| checks.iter().all(|c| c.name != *name))
@@ -389,7 +440,9 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
     let checks = snapshot.checks?;
     let pull = &snapshot.pull;
     let rules = base_rules(ctx, pull).await?;
-    let (passed, checks) = split(checks, rules.checks, options.ignore_checks);
+    let required = (!options.ignore_checks).then_some(rules.checks);
+    let (passed, checks, awaiting) = sorted(ctx, pull, checks, required).await?;
+    let warnings = [selection.warnings, missing, awaiting].concat();
     // Without a bot, nothing has reviewed the pull request yet, unless it needs no review.
     let reviewed = (!bots.is_empty() || all_waived.is_some()) && bots.iter().all(|b| b.ready);
     let (behind, updating) = behind(ctx, pull, rules.up_to_date).await?;
@@ -408,6 +461,6 @@ pub async fn ready<F: Forge>(ctx: &Ctx<'_, F>, options: &Options<'_>) -> Result<
         open_threads: status.open_threads,
         checks,
         passed,
-        warnings: [selection.warnings, missing].concat(),
+        warnings,
     })
 }

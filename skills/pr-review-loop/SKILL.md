@@ -62,6 +62,7 @@ after each change; call it again until `end` is `ready`, `declined` or
    | `REPEAT …`, `RULE …` | Nothing: `rlp` answered and resolved the finding. |
    | `HEAD`, `BOT`, `CHECK pending/success`, `REQUESTED`, `LABELED` | Nothing; they show progress. |
    | `WARNING <bot>: check "<name>" is done, but there is no result …` | It comes only once, and the bot counts as unfinished until it has a result. Read the log of the check, fix the cause and run the check again. If that does not help, ask the user whether to go on without the bot, as for `DECLINED`. |
+   | `WARNING check "<name>" waits for approval of its workflow run: <url>` | GitHub does not merge before someone approves the run, as on a pull request from a fork. Show the user the link and ask them to look at the changes and approve it; don't approve it yourself. |
    | Other `WARNING …`, `ERROR …` | Note it; `rlp` goes on. Look into it if it keeps coming. |
    | `LIMITED …` | Nothing: GitHub's rate limit is used up. The watch waits for the reset the line names and goes on by itself. Don't start it again. |
    | `READY` | Run `rlp report owner/repo#123` and show it to the user. Merge with `rlp merge` only if the user allowed it. If you work in a worktree, leave it before you remove it: change to another checkout in one call, remove the worktree in the next. |
