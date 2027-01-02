@@ -4,7 +4,7 @@ import type { View } from '../types'
 
 import { ANY_AGE_S, MAX_AGE_S, checkoutPr, checkoutRepos, readBots, readPr, readVersion } from './read'
 import type { Early } from './read'
-import { active, endedOf, isComplete, isDone, merged, paneShows } from './view'
+import { active, endedOf, isComplete, isDone, isEnded, merged, paneShows } from './view'
 import type { Bots, Moment, Read } from './view'
 
 // The least time the band leaves GitHub alone at a rate limit, also when the
@@ -127,7 +127,8 @@ export async function gathered($: EngineInterface, v: View, plan: Plan, open: bo
   const results = await Promise.all(
     reads.map(async pr =>
       pr === current
-        ? readPr($, pr, { pane: open, maxAge: MAX_AGE_S }, early)
+        ? // Of an ended one, rlp keeps what was read after it ended, and that stays.
+          readPr($, pr, { pane: open, maxAge: isEnded(v, pr) ? ANY_AGE_S : MAX_AGE_S }, early)
         : readPr($, pr, { pane: false, maxAge: ANY_AGE_S }, early),
     ),
   )

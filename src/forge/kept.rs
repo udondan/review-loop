@@ -41,9 +41,6 @@ pub struct Kept<F> {
     /// The pull requests read so far: a write that names none, such as the
     /// resolving of a thread, forgets their parts.
     read: Mutex<Vec<PrRef>>,
-    /// The pull requests read as closed or merged: of them only the state
-    /// is kept.
-    closed: Mutex<Vec<PrRef>>,
 }
 
 /// A check with what its app says, which the output of a check leaves out.
@@ -120,7 +117,6 @@ impl<F: Forge> Kept<F> {
             store,
             max_age: None,
             read: Mutex::new(Vec::new()),
-            closed: Mutex::new(Vec::new()),
         }
     }
 
@@ -182,48 +178,36 @@ impl<F: Forge> Kept<F> {
             return Ok(value);
         }
         let value = read.await?;
-        if !self.is_closed(pr) {
-            // A part that can't be kept is read anew next time.
-            let _ = self.store.save(pr, name, &value);
-        }
+        // A part that can't be kept is read anew next time.
+        let _ = self.store.save(pr, name, &value);
         Ok(value)
     }
 
-    fn is_closed(&self, pr: &PrRef) -> bool {
-        self.closed.lock().is_ok_and(|closed| closed.contains(pr))
-    }
-
-    /// Forgets the parts that `pull`, just read, makes useless: all but its
-    /// state once it is closed or merged; once it has another head than
-    /// `before`, those that only matter for that head, and what the push may
-    /// have changed.
-    fn tidy(&self, pr: &PrRef, pull: &Pull, before: Option<&str>) {
-        let names = self.store.names(pr);
-        if pull.open {
-            let Some(before) = before.filter(|before| *before != pull.head) else {
-                return;
-            };
-            let suffix = format!("-{before}");
-            let outdated = |name: &&String| {
+    /// Forgets the parts that `pull`, just read, makes useless. Once it was
+    /// closed, merged or reopened since `before`, all but its state: they may
+    /// lack what came last, and what is read from then on is kept again. Once
+    /// it has another head, those that only matter for that head, and what the
+    /// push may have changed.
+    fn tidy(&self, pr: &PrRef, pull: &Pull, before: Option<&Pull>) {
+        let forget = |outdated: &dyn Fn(&str) -> bool| {
+            let names = self.store.names(pr);
+            names
+                .iter()
+                .filter(|name| outdated(name))
+                .for_each(|name| self.forget(pr, name));
+        };
+        // One without a kept state counts as open before: a merge by rlp
+        // forgets it.
+        if before.is_none_or(|before| before.open) != pull.open {
+            forget(&|name| name != PULL);
+        } else if let Some(before) = before.filter(|before| before.head != pull.head) {
+            let suffix = format!("-{}", before.head);
+            forget(&|name| {
                 let head_bound = ["behind-", "changes-", "approvals-"]
                     .iter()
                     .any(|part| name.starts_with(part));
-                head_bound && name.ends_with(&suffix) || PUSHED.contains(&name.as_str())
-            };
-            names
-                .iter()
-                .filter(outdated)
-                .for_each(|name| self.forget(pr, name));
-        } else {
-            if let Ok(mut closed) = self.closed.lock()
-                && !closed.contains(pr)
-            {
-                closed.push(pr.clone());
-            }
-            names
-                .iter()
-                .filter(|name| *name != PULL)
-                .for_each(|name| self.forget(pr, name));
+                head_bound && name.ends_with(&suffix) || PUSHED.contains(&name)
+            });
         }
     }
 
@@ -248,14 +232,11 @@ impl<F: Forge> Forge for Kept<F> {
     }
 
     async fn pull(&self, pr: &PrRef) -> Result<Pull> {
-        let before = self
-            .store
-            .saved::<Pull>(pr, PULL, LASTING)
-            .map(|pull| pull.head);
+        let before = self.store.saved::<Pull>(pr, PULL, LASTING);
         let pull = self
             .capped(pr, PULL, STATE_AGE, self.inner.pull(pr))
             .await?;
-        self.tidy(pr, &pull, before.as_deref());
+        self.tidy(pr, &pull, before.as_ref());
         Ok(pull)
     }
 
@@ -554,8 +535,9 @@ mod tests {
         assert_eq!(kept(), [PULL, THREADS, COMMENTS]);
     }
 
-    /// A pull request read as merged keeps only its state; one read with a
-    /// new head forgets what only mattered for the earlier head.
+    /// A pull request read as merged forgets all but its state once, and
+    /// keeps what is read of it from then on, until it is open again; one read
+    /// with a new head forgets what only mattered for the earlier head.
     #[tokio::test]
     async fn forgets_what_the_pull_request_no_longer_needs() {
         use wiremock::matchers::path;
@@ -604,9 +586,20 @@ mod tests {
         serve("new", "closed").mount(&server).await;
         forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), [PULL]);
-        // What is read of it later is not kept.
+        // What is read of it from then on is kept, also when its state is
+        // read again.
         assert_eq!(forge.changes(&pr, "main", "new").await.unwrap(), None);
+        serve("new", "closed").mount(&server).await;
+        forge.pull(&pr).await.unwrap();
+        assert_eq!(store.names(&pr), ["changes-main-new", PULL]);
+
+        serve("new", "open").mount(&server).await;
+        forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), [PULL]);
+
+        // A merge by rlp forgets the state too.
+        store.save(&pr, THREADS, &0_u32).unwrap();
+        store.forget(&pr, PULL).unwrap();
         serve("new", "closed").mount(&server).await;
         forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), [PULL]);

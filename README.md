@@ -272,10 +272,12 @@ shows the pull request can watch the file's time and read again as soon as
 it changes. On Linux and macOS, only your user can read the parts and
 answers in the store, since they may come from a private repository.
 
-The store does not grow for ever. Once a command reads a pull request as
-merged or closed, only its state stays; when it reads a new head, the
-parts that compared the earlier head with the base go. Parts that no
-command wrote for 30 days are removed, at most once a day. The records of
+The store does not grow for ever. Once a command finds a pull request
+merged, closed or reopened, all but its state goes, since it may lack what
+came last; what is read from then on is kept again. When a command reads a
+new head, the parts that compared the earlier head with the base go. Parts
+that no command wrote for 30 days are removed, at most once a day, also
+those of merged pull requests. The records of
 answered findings (`<pull request>.jsonl`) stay, so `watch` still knows a
 repeat.
 

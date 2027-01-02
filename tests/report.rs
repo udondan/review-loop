@@ -147,15 +147,11 @@ async fn reports_open_and_closed_pull_requests() {
                  TOTAL 0 fixed, 0 rejected, 0 repeat, 0 rule, 2 open\n"
             )
         );
-        // `--max-age` takes what it read of an open pull request from the
-        // store, without asking GitHub; of a closed one the store keeps
-        // only its state.
+        // `--max-age` takes what it read from the store, without asking
+        // GitHub, also of a closed pull request.
         server.reset().await;
         let kept = setup.run(&["report", PR, "--max-age", "600"]).await;
-        assert_eq!(kept.is_ok(), state == "open", "{kept:?}");
-        if state == "open" {
-            assert_eq!(kept.unwrap(), out);
-        }
+        assert_eq!(kept.unwrap(), out);
     }
 }
 
