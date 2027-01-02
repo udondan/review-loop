@@ -254,6 +254,81 @@ async fn refuses_a_fix_in_a_commit_of_another_pull_request() {
     assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap(), vec![]);
 }
 
+/// Serves how the commit `to` compares with `from`, which it is
+/// `behind_by` commits behind.
+async fn serve_compare(server: &MockServer, from: &str, to: &str, behind_by: u64) {
+    Mock::given(method("GET"))
+        .and(path(format!("/repos/octo/repo/compare/{from}...{to}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "behind_by": behind_by })))
+        .mount(server)
+        .await;
+}
+
+/// A fix may come in through the base branch, as on a release branch that is
+/// built anew on top of it. It counts unless it was there before the finding.
+#[tokio::test]
+async fn takes_a_fix_from_the_base_branch() {
+    let (server, setup) = start().await;
+    setup.configure("fixed.wait_secs = 0\n");
+    // In the head, but not in the commit the finding was raised on.
+    serve_compare(&server, "ba5e", "headsha", 0).await;
+    serve_compare(&server, "ba5e", "c0ffee", 2).await;
+    // In both.
+    serve_compare(&server, "01d", "headsha", 0).await;
+    serve_compare(&server, "01d", "c0ffee", 0).await;
+    // Only in the base branch, not in the head yet.
+    serve_compare(&server, "fee", "headsha", 1).await;
+    // A branch is no commit, whatever GitHub says.
+    serve_compare(&server, "main", "headsha", 0).await;
+    expect_reply(&server, 1, "Fixed in ba5e.").await;
+    expect_resolve(&server, "T1", 1).await;
+
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "1", "--sha", "01d"]).await),
+        "commit 01d comes before c0ffee, on which the finding was raised"
+    );
+    for sha in ["fee", "main"] {
+        assert_eq!(
+            err(setup.run(&["fixed", PR, "1", "--sha", sha]).await),
+            format!("commit {sha} is not in octo/repo#7")
+        );
+    }
+    assert_eq!(setup.store().load(&PR.parse().unwrap()).unwrap(), vec![]);
+    let out = setup.run(&["fixed", PR, "1", "--sha", "ba5e"]).await;
+    assert_eq!(out.unwrap(), "FIXED 1 src/lib.rs:4 ba5e\n");
+
+    // A comment on the conversation names no commit to compare with, so the
+    // time tells.
+    for (sha, date) in [
+        ("01d", "2026-12-11T11:00:00Z"),
+        ("ba5e", "2026-12-11T13:00:00Z"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/octo/repo/commits/{sha}")))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "commit": { "committer": { "date": date } } })),
+            )
+            .mount(&server)
+            .await;
+    }
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "3", "--sha", "01d"]).await),
+        "commit 01d is older than the finding"
+    );
+    Mock::given(method("POST"))
+        .and(path("/repos/octo/repo/issues/7/comments"))
+        .and(body_string_contains("Fixed in ba5e."))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    setup
+        .run(&["fixed", PR, "3", "--sha", "ba5e"])
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn waits_for_a_pushed_commit() {
     let (server, setup) = start().await;

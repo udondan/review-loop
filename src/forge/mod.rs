@@ -249,6 +249,9 @@ pub trait Forge {
     /// The commits of the pull request, oldest first; GitHub lists at most
     /// 250.
     fn commits(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<String>>>;
+    /// Whether the commit `sha` is `commit` or one it builds on, in whatever
+    /// branch; false if there is no such commit.
+    fn contains(&self, pr: &PrRef, commit: &str, sha: &str) -> impl Future<Output = Result<bool>>;
     /// The earlier heads of the pull request that force pushes replaced.
     fn earlier_heads(&self, pr: &PrRef) -> impl Future<Output = Result<Vec<String>>>;
     /// Every review thread of the pull request.
