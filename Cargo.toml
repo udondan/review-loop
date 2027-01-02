@@ -8,7 +8,7 @@ repository = "https://github.com/udondan/review-loop"
 readme = "README.md"
 keywords = ["code-review", "github", "pull-request", "cli", "ai"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = ["/.github", "/.githooks", "/.qlty", "/hooks/*.test.tsx", "/scripts", "/tests"]
+exclude = ["/.github", "/docs", "/.githooks", "/.qlty", "/hooks/*.test.tsx", "/scripts", "/tests", "/vscode/test"]
 
 [[bin]]
 name = "rlp"
@@ -29,6 +29,7 @@ tempfile = "=3.27.0"
 tokio = { version = "=1.55.1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 toml = "=1.2.3"
 toml_edit = "=0.25.22"
+zip = { version = "=9.10.1", default-features = false }
 
 [dev-dependencies]
 assert_cmd = "=2.2.2"

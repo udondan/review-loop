@@ -66,6 +66,7 @@ jobs:
       actions: ${{ steps.filter.outputs.actions }}
       tools: ${{ steps.filter.outputs.tools }}
       registry: ${{ steps.filter.outputs.registry }}
+      vscode: ${{ steps.filter.outputs.vscode }}
     steps:
       - name: Check turn
         if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
@@ -96,6 +97,7 @@ jobs:
               - .github/scripts/check-codeql-results.sh
             code:
               - src/**
+              - vscode/**
               - tests/**
               - benches/**
               - examples/**
@@ -109,6 +111,7 @@ jobs:
               - .github/workflows/test.yml
             docker:
               - src/**
+              - vscode/**
               - Cargo.toml
               - Cargo.lock
               - Dockerfile
@@ -127,6 +130,10 @@ jobs:
               - .github/workflows/test.yml
             registry:
               - server.json
+              - .github/workflows/test.yml
+            vscode:
+              - vscode/**
+              - mise.toml
               - .github/workflows/test.yml
 
   build:
@@ -332,6 +339,33 @@ jobs:
       - name: Run it from the PATH
         run: rlp --version
 
+  # The extension for VS Code, with stand-ins for VS Code, rlp and gh.
+  vscode:
+    name: VS Code extension
+    needs: [boarding-gate, changes]
+    # Skipped if no file of the extension changed.
+    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || (needs.changes.result == 'success' && needs.changes.outputs.vscode == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check turn
+        if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: node
+
+      - name: Test
+        working-directory: vscode
+        run: node --test
+
   # Lints the MCP tool descriptions with the deterministic checks of Glama's
   # Tool Definition Quality Score (TDQS). It reads the tool list of the golden
   # file, which the tests keep equal to what the server sends. Warnings fail
@@ -522,6 +556,7 @@ jobs:
       - mcp-registry
       - qlty
       - tdqs
+      - vscode
       - codeql
     steps:
       - name: Check that all jobs succeeded
@@ -542,7 +577,8 @@ jobs:
                 or (.key == "actions" and $pr and $changed.actions == "false")
                 or (.key == "action" and $pr and $changed.actions == "false")
                 or (.key == "tdqs" and $pr and $changed.tools == "false")
-                or (.key == "mcp-registry" and $pr and $changed.registry == "false");
+                or (.key == "mcp-registry" and $pr and $changed.registry == "false")
+                or (.key == "vscode" and $pr and $changed.vscode == "false");
               to_entries[]
               | select(.value.result != "success" and (.value.result != "skipped" or (may_skip | not)))
               | "\(.key): \(.value.result)"')

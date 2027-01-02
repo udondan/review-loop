@@ -41,6 +41,8 @@ pub struct Open {
     pub path: Option<String>,
     pub line: Option<u64>,
     pub url: String,
+    /// What it says.
+    pub finding: String,
 }
 
 /// How many findings were handled which way.
@@ -70,6 +72,7 @@ pub async fn report<F: Forge>(ctx: &Ctx<'_, F>) -> Result<Report> {
                 path,
                 line,
                 url: comment.url.clone(),
+                finding: finding.text().to_owned(),
             }
         })
         .collect();

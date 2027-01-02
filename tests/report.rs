@@ -119,7 +119,7 @@ async fn reports_how_findings_were_handled() {
     assert_eq!(
         report["open"],
         json!([{ "id": "5", "bot": "codex", "path": "src/lib.rs", "line": 5,
-                 "url": "https://github.com/octo/repo/pull/7#r5" }])
+                 "url": "https://github.com/octo/repo/pull/7#r5", "finding": "finding" }])
     );
     assert_eq!(
         report["counts"],

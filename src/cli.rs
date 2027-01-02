@@ -253,8 +253,8 @@ pub enum Command {
     /// Serve the commands as tools of an MCP server on stdin and stdout, for
     /// agents that use MCP instead of the shell.
     Mcp,
-    /// Install or update the plugin for Claude Code or Codex that comes with
-    /// this rlp.
+    /// Install or update the plugin for Claude Code, Codex or VS Code that
+    /// comes with this rlp.
     #[command(subcommand)]
     Plugin(PluginCommand),
 }

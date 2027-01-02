@@ -1,22 +1,27 @@
-//! The plugins for Claude Code and Codex, which `rlp` carries and installs
-//! from a folder of its own, so a plugin always matches the `rlp` it runs.
+//! The plugins for Claude Code, Codex and VS Code, which `rlp` carries and
+//! installs from a folder of its own, so a plugin always matches the `rlp` it
+//! runs.
 //!
-//! The folder is a marketplace for both: `rlp` registers it with the CLI of
+//! The folder is a marketplace for the two agents, and holds the packed
+//! extension for VS Code: `rlp` registers it with the CLI of
 //! each agent and installs the plugin from it. When a newer `rlp` runs for
 //! the first time, it writes the folder anew and updates the plugin in each
 //! agent that has it.
+
+mod lock;
+pub mod vscode;
 
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use clap::{Subcommand, ValueEnum};
 use serde::Serialize;
 use serde_json::Value;
 
+use self::lock::Lock;
 use crate::cli::{Cli, Command, Env};
 
 /// The version of `rlp`, and so of the plugins it carries.
@@ -31,7 +36,7 @@ const MARKETPLACE: &str = "review-loop";
 /// The file in the folder that names the version of `rlp` that wrote it.
 const MARKER: &str = ".rlp-version";
 
-/// The files of both plugins, by their path in the folder.
+/// The files of the plugins for the agents, by their path in the folder.
 pub const FILES: &[(&str, &str)] = &[
     (
         ".agents/plugins/marketplace.json",
@@ -80,7 +85,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("types/index.d.ts", include_str!("../types/index.d.ts")),
 ];
 
-/// A coding agent that takes the plugin.
+/// A coding agent or editor that takes the plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Agent {
@@ -88,16 +93,35 @@ pub enum Agent {
     Claude,
     /// Codex, with the `codex` CLI.
     Codex,
+    /// VS Code, with the `code` CLI.
+    Vscode,
 }
 
 impl Agent {
-    const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Vscode];
 
     /// The program of its CLI.
     fn program(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Vscode => "code",
+        }
+    }
+
+    /// Its name on the command line.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Vscode => "vscode",
+            _ => self.program(),
+        }
+    }
+
+    /// How to load the plugin once it is installed.
+    fn reload(self) -> &'static str {
+        match self {
+            Self::Vscode => "Reload the windows of VS Code to load the extension.",
+            _ => "Restart the sessions of the agent to load the plugin.",
         }
     }
 }
@@ -105,12 +129,13 @@ impl Agent {
 /// The subcommands of `rlp plugin`.
 #[derive(Debug, Subcommand)]
 pub enum PluginCommand {
-    /// Install the plugin that comes with this rlp into Claude Code or
-    /// Codex: rlp writes it to a folder of its own and installs it from
-    /// there with the CLI of the agent, `claude` or `codex`. Run it again to
-    /// repair an install. Restart the sessions of the agent to load it.
+    /// Install the plugin that comes with this rlp into Claude Code, Codex
+    /// or VS Code: rlp writes it to a folder of its own and installs it from
+    /// there with the CLI of the agent or editor, `claude`, `codex` or
+    /// `code`. Run it again to repair an install. Restart the sessions of
+    /// the agent, or reload the windows of VS Code, to load it.
     Install {
-        /// The agent.
+        /// The agent or editor.
         agent: Agent,
     },
     /// Update the plugin in every agent that has it to the one of this rlp,
@@ -156,7 +181,7 @@ pub async fn execute(
             ("UPDATED", agents)
         }
     };
-    for agent in agents {
+    for &agent in &agents {
         let done = Done {
             action,
             agent,
@@ -165,17 +190,20 @@ pub async fn execute(
         if json {
             writeln!(out, "{}", serde_json::to_string(&done)?)?;
         } else {
-            writeln!(out, "{action} {} {VERSION}", agent.program())?;
+            writeln!(out, "{action} {} {VERSION}", agent.name())?;
         }
     }
     if !json {
-        writeln!(out, "Restart the sessions of the agent to load the plugin.")?;
+        let mut how: Vec<_> = agents.iter().map(|agent| agent.reload()).collect();
+        how.dedup();
+        writeln!(out, "{}", how.join("\n"))?;
     }
     Ok(())
 }
 
 const HOW_TO_INSTALL: &str = "No agent has the plugin of review-loop. Install it with \
-     `rlp plugin install claude` for Claude Code or `rlp plugin install codex` for Codex.";
+     `rlp plugin install claude` for Claude Code, `rlp plugin install codex` for Codex or \
+     `rlp plugin install vscode` for VS Code.";
 
 /// Updates the plugin in `agents`.
 async fn update(env: &Env, agents: &[Agent]) -> Result<()> {
@@ -232,9 +260,9 @@ pub async fn heal(env: &Env) -> Option<String> {
     Some(match result {
         Ok(agents) if agents.is_empty() => format!("wrote the plugin {VERSION}"),
         Ok(agents) => {
-            let names: Vec<_> = agents.iter().map(|a| a.program()).collect();
+            let names: Vec<_> = agents.iter().map(|a| a.name()).collect();
             format!(
-                "updated the plugin to {VERSION} for {}; restart their sessions to load it",
+                "updated the plugin to {VERSION} for {}; restart their sessions or reload their windows to load it",
                 names.join(", ")
             )
         }
@@ -253,44 +281,6 @@ fn older(written: &str, current: &str) -> bool {
     }
 }
 
-/// The lock on the folder of the plugins while one `rlp` updates it.
-#[derive(Debug)]
-struct Lock(PathBuf);
-
-impl Lock {
-    /// After this long, a lock counts as left behind by an `rlp` that died.
-    const STALE: Duration = Duration::from_mins(10);
-
-    /// Takes the lock, or returns `None` while another `rlp` holds it.
-    fn take(data: &Path) -> Option<Self> {
-        let path = data.join("plugin.lock");
-        let create = || {
-            fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-        };
-        if create().is_err() {
-            let age = fs::metadata(&path)
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| SystemTime::now().duration_since(t).ok())?;
-            if age < Self::STALE {
-                return None;
-            }
-            let _ = fs::remove_file(&path);
-            create().ok()?;
-        }
-        Some(Self(path))
-    }
-}
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
 /// Writes the plugins to their folder anew and returns it.
 fn write(env: &Env) -> Result<PathBuf> {
     let data = env
@@ -300,7 +290,12 @@ fn write(env: &Env) -> Result<PathBuf> {
     let dir = data.join("plugin");
     let new = data.join("plugin.new");
     let _ = fs::remove_dir_all(&new);
-    for (path, content) in FILES {
+    let extension = vscode::package()?;
+    let files = FILES
+        .iter()
+        .map(|(path, content)| (*path, content.as_bytes()))
+        .chain([(vscode::PACKAGE, extension.as_slice())]);
+    for (path, content) in files {
         let file = new.join(path);
         let parent = file.parent().unwrap_or(&new);
         fs::create_dir_all(parent).with_context(|| format!("can't create {}", parent.display()))?;
@@ -326,29 +321,43 @@ async fn installed(env: &Env) -> Result<Vec<Agent>> {
             // Without the marketplace, Codex also lists its remote
             // marketplaces, and waits for them as long as they don't answer.
             Agent::Codex => &["plugin", "list", "-m", MARKETPLACE, "--json"],
+            Agent::Vscode => &["--list-extensions"],
         };
         let Some(list) = run(env, agent, args.iter().map(OsStr::new)).await? else {
             continue;
         };
-        let list: Value = serde_json::from_str(&list)
-            .with_context(|| format!("can't read the plugins of {}", agent.program()))?;
-        let (entries, key) = match agent {
-            Agent::Claude => (&list, "id"),
-            Agent::Codex => (&list["installed"], "pluginId"),
-        };
-        let has = entries
-            .as_array()
-            .is_some_and(|all| all.iter().any(|p| p[key] == ID));
-        if has {
+        if lists(agent, &list)? {
             agents.push(agent);
         }
     }
     Ok(agents)
 }
 
+/// Whether `list`, the plugins as the CLI of `agent` lists them, holds the
+/// plugin.
+fn lists(agent: Agent, list: &str) -> Result<bool> {
+    let parsed = || -> Result<Value> {
+        serde_json::from_str(list)
+            .with_context(|| format!("can't read the plugins of {}", agent.program()))
+    };
+    let has = |entries: &Value, key: &str| {
+        entries
+            .as_array()
+            .is_some_and(|all| all.iter().any(|p| p[key] == ID))
+    };
+    Ok(match agent {
+        Agent::Claude => has(&parsed()?, "id"),
+        Agent::Codex => has(&parsed()?["installed"], "pluginId"),
+        Agent::Vscode => list
+            .lines()
+            .any(|line| line.trim().eq_ignore_ascii_case(vscode::ID)),
+    })
+}
+
 /// Registers the folder `dir` as the marketplace of the plugin with `agent`
 /// and installs or updates the plugin from it.
 async fn setup(env: &Env, agent: Agent, dir: &Path, install: bool) -> Result<()> {
+    let extension = dir.join(vscode::PACKAGE);
     let dir = dir.as_os_str();
     let steps: Vec<Vec<&OsStr>> = match agent {
         // Adding the folder points a marketplace of the same name, such as
@@ -375,6 +384,11 @@ async fn setup(env: &Env, agent: Agent, dir: &Path, install: bool) -> Result<()>
             steps.push(args(&["plugin", "add"], OsStr::new(ID)));
             steps
         }
+        // Forced, it also takes the place of the same version.
+        Agent::Vscode => vec![args(
+            &["--force", "--install-extension"],
+            extension.as_os_str(),
+        )],
     };
     for step in steps {
         found(env, agent, step).await?;
@@ -409,9 +423,13 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    run(env, agent, args)
-        .await?
-        .with_context(|| format!("can't find `{}` on the PATH", agent.program()))
+    run(env, agent, args).await?.with_context(|| {
+        let missing = format!("can't find `{}` on the PATH", agent.program());
+        match agent {
+            Agent::Vscode => format!("{missing}: {}", vscode::NO_CLI),
+            _ => missing,
+        }
+    })
 }
 
 /// Runs the CLI of `agent` with `args` and returns what it printed, or
@@ -456,7 +474,7 @@ where
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -494,7 +512,7 @@ mod tests {
         assert_eq!(carried, found);
     }
 
-    fn collect(root: &Path, dir: &Path, found: &mut Vec<String>) {
+    pub(crate) fn collect(root: &Path, dir: &Path, found: &mut Vec<String>) {
         for entry in fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
@@ -504,20 +522,5 @@ mod tests {
                 found.push(rel.to_string_lossy().replace('\\', "/"));
             }
         }
-    }
-
-    #[test]
-    fn a_fresh_lock_blocks_and_a_stale_one_is_taken() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let lock = Lock::take(dir.path()).unwrap();
-        assert!(Lock::take(dir.path()).is_none());
-        drop(lock);
-        let path = dir.path().join("plugin.lock");
-        let file = fs::File::create(&path).unwrap();
-        let old = SystemTime::now() - Lock::STALE - Duration::from_secs(1);
-        file.set_modified(old).unwrap();
-        assert!(Lock::take(dir.path()).is_some());
-        // A folder that can't hold the lock gives none.
-        assert!(Lock::take(&dir.path().join("missing")).is_none());
     }
 }

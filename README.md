@@ -732,14 +732,16 @@ The plugins come with `rlp`, so a plugin always matches the `rlp` that runs
 it. `rlp plugin install` writes them to a folder of `rlp` (`plugin` in its
 data directory, such as `~/.local/share/review-loop` on Linux and
 `~/Library/Application Support/review-loop` on macOS) and installs the plugin
-from there with the CLI of the agent, `claude` or `codex`:
+from there with the CLI of the agent or editor, `claude`, `codex` or `code`:
 
 ```sh
 rlp plugin install claude   # Claude Code
 rlp plugin install codex    # Codex
+rlp plugin install vscode   # VS Code
 ```
 
-Restart the sessions of the agent to load the plugin. The first time a newer
+Restart the sessions of the agent, or reload the windows of VS Code, to load
+the plugin. The first time a newer
 `rlp` runs, for example after `brew upgrade udondan/software/review-loop` or
 `cargo install review-loop`, it writes the folder anew and updates the
 plugin in every agent that has it, and says so on stderr. `rlp plugin update`
@@ -835,6 +837,46 @@ minutes, or `0` for not at all. Set it for the plugin in `/plugin`, or in your
 The plugin needs `rlp`,
 `gh` and `git` on the `PATH`. Install it with `rlp plugin install claude`
 (see [Installing the plugins](#installing-the-plugins)).
+
+### VS Code extension
+
+The extension shows the pull requests of a whole window at once, in a view of
+the sidebar or, with the button at its top, in an editor tab: those of the
+branches checked out in any worktree of the open folders, and those an agent
+session worked on with `rlp` there (see `rlp recent`), each once, however many
+worktrees and sessions use it. It works with any agent, or none.
+
+![The overview in an editor tab: the pull requests of the window, and the findings of the one chosen beside them](https://raw.githubusercontent.com/udondan/review-loop/main/docs/images/vscode-tab.png)
+
+Each pull request has a card with its number and status (`blocked`, `waiting`,
+`ready`, `merged`, `closed`), its title, its sessions and worktrees, and the
+badges of the Claude Code plugin: its checks, what keeps it from a merge and
+its bots. Below the cards, or beside them where there is room, three tabs show
+the **Checks**, **Findings** and **Bots** of the one chosen, and the Bots tab
+switches bots on and off: for a pull request with its labels, and without one
+for the checkout:
+
+![The overview in the sidebar: the pull requests, and below them the bots of the one chosen, each with a button that switches it](https://raw.githubusercontent.com/udondan/review-loop/main/docs/images/vscode-sidebar.png)
+
+A click opens a check, a pull request, the file of a finding in its worktree, a
+worktree, or the chat or terminal of a Claude Code session.
+The status bar counts the pull requests by their status. The command "Review
+loop: Show sample data" shows invented ones in every state.
+
+It reads with `rlp`, so it shares what any `rlp` command read, and refreshes as
+soon as one reads something new. While you look at it, it also reads what is
+over two minutes old from GitHub. What it shows is kept in the storage of the
+extension for 30 days, so a reload shows it at once. From Claude Code it reads
+the names and states of its running sessions (`~/.claude/sessions`), if there
+are any.
+
+A merged or closed pull request stays while its session runs, or for a day
+after other work on it, until you remove it with its ✕. The setting
+`reviewLoop.keepMerged` takes a number of minutes instead, or `0` for not at
+all; `reviewLoop.rlpPath` names the `rlp` to run.
+
+The extension needs `rlp`, `gh` and `git` on the `PATH`. Install it with
+`rlp plugin install vscode`, which needs the command `code` on the `PATH`.
 
 ### Codex plugin
 
