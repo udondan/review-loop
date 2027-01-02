@@ -8,6 +8,7 @@ const m = { ...require('../lib/git'), ...require('../lib/window'), ...require('.
 const { readClaude } = require('../lib/discover')
 const { Reader } = require('../lib/read')
 const { Cache } = require('../lib/cache')
+const { readOld } = require('../lib/fresh')
 
 const pr = (number, headRefName, login = 'me', headRefOid = `sha${number}`) =>
   ({ pr: `me/app#${number}`, number, title: `PR ${number}`, headRefName, headRefOid, headRepositoryOwner: { login } })
@@ -222,6 +223,41 @@ test('the reader runs four at once, one per pull request, and stops at a rate li
   await new Promise(r => setTimeout(r, 20))
   assert.equal(calls, 7)
   assert.ok(reader.entries.get('a/b#1').ready)
+})
+
+test('at a rate limit, waiting reads wait for the reset', async () => {
+  let calls = 0
+  let limited = true
+  const exec = async () => {
+    calls++
+    await new Promise(r => setTimeout(r, 2))
+    return limited ? { code: 2, stdout: '', stderr: `rlp: the limit resets at ${new Date(Date.now() + 1e6).toISOString()}` } : { code: 1, stdout: JSON.stringify(ready()), stderr: '' }
+  }
+  const reader = new Reader({ rlp: () => 'rlp', changed: () => {}, exec })
+  for (let n = 1; n <= 12; n++) reader.want(`a/b#${n}`, '/')
+  await new Promise(r => setTimeout(r, 40))
+  assert.equal(calls, 4)
+  assert.match(reader.paused(), /reading again at/)
+  limited = false
+  reader.limited = Date.now() - 1
+  reader.pump()
+  await new Promise(r => setTimeout(r, 40))
+  assert.equal(calls, 12)
+  assert.equal(reader.paused(), null)
+})
+
+test('reads what is old again, unless nothing of it changes any more', () => {
+  const wanted = []
+  const done = { report: { entries: [], open: [] }, list: { bots: [] }, fresh: 0 }
+  const entries = new Map([
+    ['open', { ready: ready(), ...done }],
+    ['closed', { ready: ready({ closed: true }), ...done }],
+    ['running', { ready: ready({ closed: true, merged: true, checks: [{ name: 'c', state: 'pending' }] }), ...done }],
+    ['merged', { ready: ready({ closed: true, merged: true }), ...done }],
+    ['fresh', { ready: ready(), ...done, fresh: NOW - 1000 }],
+  ])
+  readOld({ entries, want: pr => wanted.push(pr) }, [...entries.keys(), 'unread'].map(pr => ({ pr, cwd: '/' })), NOW)
+  assert.deepEqual(wanted, ['open', 'closed', 'running'])
 })
 
 test('the reader reads only the missing details, and its own reads are no change', async () => {

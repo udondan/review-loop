@@ -31,11 +31,14 @@ function readAgain(reader, rows) {
   for (const { pr, cwd } of rows) if (!isFinal(reader.entries.get(pr))) reader.want(pr, cwd, { detail: true })
 }
 
-/** Reads what is old from GitHub: all pull requests are in sight at once. */
+/**
+ * Reads what is old from GitHub: all pull requests are in sight at once. Also
+ * closed ones, which may be open again, and merged ones with a running check.
+ */
 function readOld(reader, rows, now) {
   for (const { pr, cwd } of rows) {
     const entry = reader.entries.get(pr)
-    if (entry === undefined || entry.ready?.closed || now - (entry.fresh ?? 0) < STALE_MS) continue
+    if (entry === undefined || isFinal(entry) || now - (entry.fresh ?? 0) < STALE_MS) continue
     // Also when the read fails, the next one waits its time.
     entry.fresh = now
     reader.want(pr, cwd, { detail: true, maxAge: FRESH_S })

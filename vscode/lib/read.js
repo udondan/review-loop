@@ -26,21 +26,25 @@ class Reader {
     this.limited = null
   }
 
+  isLimited() { return this.limited !== null && Date.now() < this.limited }
+
   /** Why nothing is read right now, if so. */
   paused() {
-    if (this.limited === null || Date.now() >= this.limited) return null
+    if (!this.isLimited()) return null
     return `GitHub API limit reached, reading again at ${new Date(this.limited).toLocaleTimeString()}`
   }
 
   /** Asks for a read; one that waits already takes the wish on. */
   want(pr, cwd, { detail = false, maxAge = ANY_S } = {}) {
-    if (this.limited !== null && Date.now() < this.limited) return
+    if (this.isLimited()) return
     const old = this.jobs.get(pr)
     this.jobs.set(pr, { cwd, detail: detail || (old?.detail ?? false), maxAge: Math.min(maxAge, old?.maxAge ?? ANY_S) })
     this.pump()
   }
 
+  /** Starts the reads that wait; at a rate limit, they wait for its reset. */
   pump() {
+    if (this.isLimited()) return
     for (const [pr, job] of this.jobs) {
       if (this.running.size >= AT_ONCE) return
       if (this.running.has(pr)) continue

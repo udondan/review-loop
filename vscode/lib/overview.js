@@ -198,6 +198,7 @@ class Overview {
       const now = Date.now()
       const ask = this.looking && now - this.open.at >= OPEN_MS
       if (ask || now - this.localAt >= LOCAL_MS) await this.discover(ask)
+      this.reader.pump()
       this.again(await this.reader.stamped(this.rows.map(r => r.pr)))
       if (this.looking) readOld(this.reader, this.rows, now)
     } catch (error) {
