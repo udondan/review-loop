@@ -19,6 +19,9 @@ pub(super) async fn execute(
     match command {
         Command::Mcp => crate::mcp::serve(cli.config.clone(), env.clone()).await,
         Command::Overview(args) => super::overview::execute(args, (cli, env), store, out).await,
+        Command::Open { pr } => {
+            crate::cmux::open::open(pr.as_ref(), env, cli.config.as_deref(), store).await
+        }
         Command::Plugin(command) => crate::plugin::execute(command, cli.json, env, out).await,
         Command::List { pr } => super::print(&store.load(pr)?, None, cli.json, out),
         Command::Recent => super::recent::recent(store, cli.json, out),

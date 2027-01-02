@@ -2246,6 +2246,49 @@ for (const [why, more] of [
   })
 }
 
+// A session in a terminal of cmux, where `rlp open` ends with `exitCode`.
+function inCmux(on: any, exitCode: number, more: object = {}) {
+  const opened: string[] = []
+  const runs: string[][] = []
+  const answer = (argv: readonly string[]) => (argv[1] === 'open' ? { exitCode, stdout: '', stderr: '' } : null)
+  engine(on, runs, 0, { opened, answer, surfaces: ['terminal'], env: { HOME: '/home/me', CMUX_WORKSPACE_ID: 'w' }, ...more })
+
+  return { opened, calls: () => runs.filter(argv => argv[1] === 'open') }
+}
+
+test('opens the overview of cmux instead of the pane', async ($, on) => {
+  const { opened, calls } = inCmux(on, 0)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settle()
+  await $.command.run({ command: 'rlp', args: '' } as never)
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await band.press({ key: 'open:owner/repo#7' })
+  expect(calls()).toEqual([['rlp', 'open'], ['rlp', 'open', 'owner/repo#7']])
+  expect(opened).toEqual([])
+  await band.unmount()
+})
+
+for (const [why, exitCode, more, asked] of [
+  ["where cmux can't show it", 2, {}, 1],
+  ['in another terminal', 0, { env: { HOME: '/home/me' } }, 0],
+] as const) {
+  test(`opens the pane ${why}`, async ($, on) => {
+    const { opened, calls } = inCmux(on, exitCode, more)
+    await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+    await open($)
+    expect(opened).toEqual(['rlp'])
+    expect(calls().length).toBe(asked)
+  })
+}
+
+test('opens the pane in cmux where the user wants it', { options: { pane: 'claude' } }, async ($, on) => {
+  const { opened, calls } = inCmux(on, 0)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await open($)
+  expect(opened).toEqual(['rlp'])
+  expect(calls()).toEqual([])
+})
+
 test('opens the pane where the user wants it', { options: { pane: 'claude' } }, async ($, on) => {
   const { opened } = inWindow(on)
   await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })

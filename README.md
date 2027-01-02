@@ -91,6 +91,11 @@ rlp list <url> --json       # the same as JSON lines
 # --max-age, which only show one, don't count. With --json, as JSON lines.
 rlp recent
 
+# In cmux: the overview of the window in its Dock, see "cmux" below. With a
+# pull request, that one is chosen.
+rlp open
+rlp open <url>
+
 # What each bot came to for the head of the pull request, and the open
 # review threads. With --json, one JSON object.
 rlp status owner/repo#123
@@ -837,8 +842,9 @@ minutes, or `0` for not at all. Set it for the plugin in `/plugin`, or in your
 In VS Code, the button `➜]` and `/rlp` open the
 [VS Code extension](#vs-code-extension) instead of the pane, where it is active
 in the window of the session. The lines above the prompt stay. If the
-extension doesn't react within a second, the pane opens. Set the option `pane`
-to `claude` to always open the pane.
+extension doesn't react within a second, the pane opens. In a terminal of
+[cmux](#cmux), they open the overview in the Dock in the same way. Set the
+option `pane` to `claude` to always open the pane.
 
 The plugin needs `rlp`,
 `gh` and `git` on the `PATH`. Install it with `rlp plugin install claude`
@@ -888,6 +894,23 @@ while it runs, and the plugin writes there which pull request to show.
 
 The extension needs `rlp`, `gh` and `git` on the `PATH`. Install it with
 `rlp plugin install vscode`, which needs the command `code` on the `PATH`.
+
+### cmux
+
+In [cmux](https://cmux.com), `rlp open` shows the same overview in the Dock of
+the window: the pull requests of the folders of all its workspaces. There is
+nothing to install beside `rlp`, `gh` and `git`. Run it in a terminal of cmux,
+or press the button `➜]` or type `/rlp` in Claude Code there. Once it is open,
+both bring its tab to the front.
+
+A click on a file opens it in cmux, one on a worktree its workspace or a new
+one, and one on a session of Claude Code its terminal. Pages open in your
+browser. In a Dock with other tabs, the overview gets a half of its own.
+
+A small server on your machine serves the page to cmux, one for each window.
+It starts with `rlp open` and ends by itself half a minute after you close the
+tab or the window. After a restart of cmux, an open tab stays empty until the
+next `rlp open`.
 
 ### Codex plugin
 

@@ -1,0 +1,24 @@
+/* The colors and the font that VS Code gives its page. */
+:root {
+  color-scheme: light dark;
+  --vscode-font-family: -apple-system, system-ui, sans-serif;
+  --vscode-font-size: 12.5px;
+  --vscode-foreground: #ccc;
+  --vscode-descriptionForeground: #9d9d9d;
+  --vscode-panel-border: #8884;
+}
+
+html {
+  background: #1e1e1e;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --vscode-foreground: #333;
+    --vscode-descriptionForeground: #6b6b6b;
+  }
+
+  html {
+    background: #fff;
+  }
+}

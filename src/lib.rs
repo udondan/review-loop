@@ -6,6 +6,7 @@
 pub mod app;
 pub mod bots;
 pub mod cli;
+pub mod cmux;
 pub mod config;
 pub mod forge;
 pub mod matcher;

@@ -274,6 +274,11 @@ impl Store {
         uses
     }
 
+    /// The directory for the overview in cmux.
+    pub fn cmux(&self) -> PathBuf {
+        self.dir.join("cmux")
+    }
+
     /// The directory for what `rlp overview` read of each pull request.
     pub fn overview(&self) -> PathBuf {
         self.dir.join("overview")
