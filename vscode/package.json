@@ -2,7 +2,7 @@
   "name": "review-loop",
   "displayName": "Review loop",
   "description": "See the checks, findings and review bots of the pull requests of all worktrees and agent sessions of a window",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "publisher": "udondan",
   "private": true,
   "license": "Apache-2.0",
