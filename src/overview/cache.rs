@@ -79,7 +79,8 @@ struct Kind {
     tab: Option<Tab>,
     /// The open pull requests of each repository, as GitHub listed them last.
     open: BTreeMap<String, Vec<OpenPull>>,
-    /// When each pull request was first seen ended, in ms.
+    /// When each pull request was first seen ended, in ms. Its name is in
+    /// lower case here, as worktrees and commands may spell it differently.
     ended: BTreeMap<String, i64>,
     /// The ended ones the user removed.
     removed: BTreeSet<String>,
@@ -102,11 +103,15 @@ fn keep_of(setting: &str) -> i64 {
 impl Memory {
     pub fn new(file: Option<&Path>) -> Self {
         let text = file.and_then(|file| fs::read(file).ok());
+        let kept = text.and_then(|text| serde_json::from_slice::<Kind>(&text).ok());
+        let mut kept = kept.unwrap_or_default();
+        // An earlier version of the extension for VS Code kept them as spelled.
+        let ended = kept.ended.into_iter();
+        kept.ended = ended.map(|(pr, at)| (pr.to_lowercase(), at)).collect();
+        kept.removed = kept.removed.iter().map(|pr| pr.to_lowercase()).collect();
         Self {
             file: file.map(Path::to_owned),
-            kept: text
-                .and_then(|text| serde_json::from_slice(&text).ok())
-                .unwrap_or_default(),
+            kept,
         }
     }
 
@@ -147,21 +152,23 @@ impl Memory {
     /// Whether a pull request shows, if merged and closed ones stay as long
     /// as `setting` says.
     pub fn shows(&self, pr: &str, state: State, setting: &str, now: i64) -> bool {
-        let since = self.kept.ended.get(pr).copied().unwrap_or(now);
-        !state.is_ended() || (!self.kept.removed.contains(pr) && now - since < keep_of(setting))
+        let pr = pr.to_lowercase();
+        let since = self.kept.ended.get(&pr).copied().unwrap_or(now);
+        !state.is_ended() || (!self.kept.removed.contains(&pr) && now - since < keep_of(setting))
     }
 
     /// Notes which ended; one that is open again may end anew.
     pub fn note<'a>(&mut self, rows: impl IntoIterator<Item = (&'a String, State)>, now: i64) {
         let mut changed = false;
         for (pr, state) in rows {
-            if state.is_ended() && !self.kept.ended.contains_key(pr) {
+            let pr = pr.to_lowercase();
+            if state.is_ended() && !self.kept.ended.contains_key(&pr) {
                 self.kept.ended.insert(pr.clone(), now);
                 changed = true;
             }
             if matches!(state, State::Failed | State::Waiting | State::Ready) {
-                changed |= self.kept.ended.remove(pr).is_some();
-                changed |= self.kept.removed.remove(pr);
+                changed |= self.kept.ended.remove(&pr).is_some();
+                changed |= self.kept.removed.remove(&pr);
             }
         }
         if changed {
@@ -170,13 +177,13 @@ impl Memory {
     }
 
     pub fn remove(&mut self, pr: &str) {
-        self.kept.removed.insert(pr.to_owned());
+        self.kept.removed.insert(pr.to_lowercase());
         self.save();
     }
 
     /// Shows one again that was removed.
     pub fn restore(&mut self, pr: &str) {
-        if self.kept.removed.remove(pr) {
+        if self.kept.removed.remove(&pr.to_lowercase()) {
             self.save();
         }
     }
@@ -236,6 +243,20 @@ mod tests {
     }
 
     #[test]
+    fn a_removed_one_stays_away_however_it_is_spelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("memory.json");
+        let kept =
+            json!({ "tab": "bots", "removed": ["Me/App#1"], "ended": { "Me/App#2": 1_000 } });
+        fs::write(&file, kept.to_string()).unwrap();
+        let memory = Memory::new(Some(&file));
+        let shows = |pr| memory.shows(pr, State::Merged, "5", 301_000);
+        assert!(!shows("me/app#1") && !shows("ME/app#1"));
+        assert!(!shows("me/app#2") && shows("me/app#3"));
+        assert_eq!(memory.tab(), Some(Tab::Bots));
+    }
+
+    #[test]
     fn ended_pull_requests_stay_as_long_as_set() {
         let pr = "a/b#1".to_owned();
         let mut memory = Memory::new(None);
@@ -248,7 +269,7 @@ mod tests {
         memory.remove(&pr);
         assert!(!shows(&memory, "manual", 1_000));
         assert!(memory.shows(&pr, State::Ready, "0", 1_000));
-        memory.restore(&pr);
+        memory.restore("A/B#1");
         assert!(shows(&memory, "manual", 1_000));
         memory.remove(&pr);
         // Open again, it may end anew; while it loads, nobody can tell.

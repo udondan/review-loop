@@ -68,7 +68,7 @@ test('tells rlp what the window is, and shows what it says', async () => {
   assert.deepEqual(at.log()[0].args, ['overview', '--memory', at.at('window/overview.json')])
   const { version } = require('../package.json')
   assert.deepEqual(at.log()[1], { do: 'window', folders: [at.dir], keep_merged: 'manual', version, pid: process.pid })
-  assert.match(vscode.status.text, /\$\(error\) 1/)
+  assert.equal(vscode.status.text, '$(git-pull-request) $(error) 1')
   // What an earlier version kept, and what it read.
   assert.deepEqual(JSON.parse(fs.readFileSync(at.at('window/overview.json'), 'utf8')), { tab: 'bots', removed: [PR], ended: { [PR]: 1 } })
   assert.ok(!fs.existsSync(at.at('global/pulls')))
@@ -138,6 +138,14 @@ test('opens what rlp names', async () => {
   assert.match(of('info')[0][1], /terminal.*\/w/)
   assert.equal(of('message').length, 1)
   assert.ok(lines.some(l => l.endsWith(' a line')))
+
+  // What VS Code can't open.
+  const { showTextDocument } = vscode.window
+  vscode.window.showTextDocument = () => Promise.reject(new Error('it is binary'))
+  at.save({ finding: [{ open: { what: 'file', path: '/w/a.png', line: 1 } }] })
+  page.press({ do: 'finding', pr: PR, i: 0 })
+  await until(() => calls.some(c => c[0] === 'error' && /it is binary/.test(c[1])), 'the failure')
+  vscode.window.showTextDocument = showTextDocument
   vscode.window.terminals = []
   stop()
   at.stop()

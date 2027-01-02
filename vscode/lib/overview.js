@@ -63,7 +63,7 @@ class Overview {
 
   take({ state, open: what, found, log }) {
     if (state) this.show(state)
-    if (what) void open(what)
+    if (what) open(what).catch(error => void vscode.window.showErrorMessage(`Review loop can't open this: ${error.message}`))
     if (found) this.answer(found)
     if (log) this.core.log(log)
   }

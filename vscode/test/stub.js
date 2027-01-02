@@ -63,6 +63,7 @@ const vscode = {
     registerWebviewViewProvider: (_, provider) => { vscode.provider = provider; return disposable },
     setStatusBarMessage: note('message'),
     showInformationMessage: note('info'),
+    showErrorMessage: note('error'),
     showTextDocument: note('document'),
   },
   workspace: {
