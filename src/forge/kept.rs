@@ -180,7 +180,9 @@ impl<F: Forge> Kept<F> {
             };
             let suffix = format!("-{before}");
             let head_bound = |name: &&String| {
-                (name.starts_with("behind-") || name.starts_with("changes-"))
+                ["behind-", "changes-", "approvals-"]
+                    .iter()
+                    .any(|part| name.starts_with(part))
                     && name.ends_with(&suffix)
             };
             names
@@ -243,6 +245,12 @@ impl<F: Forge> Forge for Kept<F> {
         };
         let kept = self.part(pr, &checks_of(sha), read).await?;
         Ok(kept.into_iter().map(Check::from).collect())
+    }
+
+    async fn awaiting_approval(&self, pr: &PrRef, sha: &str) -> Result<Vec<Check>> {
+        let name = format!("approvals-{sha}");
+        self.part(pr, &name, self.inner.awaiting_approval(pr, sha))
+            .await
     }
 
     async fn annotations(&self, pr: &PrRef, run: u64) -> Result<Vec<String>> {
@@ -541,6 +549,7 @@ mod tests {
         let parts = [
             "behind-main-old",
             "changes-main-old",
+            "approvals-old",
             "checks-old",
             "behind-main-new",
         ];
@@ -553,7 +562,7 @@ mod tests {
             serve("old", "open").mount(&server).await;
             forge.pull(&pr).await.unwrap();
         }
-        assert_eq!(store.names(&pr).len(), 5);
+        assert_eq!(store.names(&pr).len(), 6);
         serve("new", "open").mount(&server).await;
         forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), ["behind-main-new", "checks-old", PULL]);

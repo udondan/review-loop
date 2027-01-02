@@ -667,6 +667,116 @@ async fn not_ready_without_a_required_check() {
     assert!(text.ends_with(end), "{text}");
 }
 
+/// Serves a base that requires `test`, and the workflow runs of the head:
+/// the run 1 of the workflow 10 reported `test`, and the run 2 of the
+/// workflow 20 reported `build`, both passed; `later` are the runs since.
+async fn serve_runs(later: &[Value]) -> MockServer {
+    let check = |name: &str, suite: u64| {
+        json!({ "name": name, "status": "completed", "conclusion": "success",
+                "html_url": format!("https://github.com/octo/repo/runs/{name}"),
+                "check_suite": { "id": suite } })
+    };
+    let server = serve(Pull {
+        runs: json!([check("test", 100), check("build", 200)]),
+        ..Pull::default()
+    })
+    .await;
+    let rules = ResponseTemplate::new(200).set_body_json(json!([
+        { "type": "required_status_checks",
+          "parameters": { "required_status_checks": [{ "context": "test" }] } },
+    ]));
+    serve_base(&server, rules, forbidden()).await;
+    let mut runs = later.to_vec();
+    runs.extend([
+        workflow_run(2, 20, 200, "success"),
+        workflow_run(1, 10, 100, "success"),
+    ]);
+    let waiting: Vec<&Value> = runs
+        .iter()
+        .filter(|run| run["conclusion"] == "action_required")
+        .collect();
+    for (key, value, runs) in [
+        ("status", "action_required", json!(waiting)),
+        ("page", "1", json!(runs)),
+    ] {
+        Mock::given(method("GET"))
+            .and(path("/repos/octo/repo/actions/runs"))
+            .and(query_param("head_sha", HEAD))
+            .and(query_param(key, value))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "workflow_runs": runs })),
+            )
+            .mount(&server)
+            .await;
+    }
+    server
+}
+
+fn workflow_run(id: u64, workflow: u64, suite: u64, conclusion: &str) -> Value {
+    json!({ "id": id, "workflow_id": workflow, "check_suite_id": suite,
+            "conclusion": conclusion,
+            "html_url": format!("https://github.com/octo/repo/actions/runs/{id}") })
+}
+
+/// The newest run of a required check waits for approval, as on a pull
+/// request from a fork: GitHub no longer counts the earlier pass.
+#[tokio::test]
+async fn not_ready_while_a_required_check_waits_for_approval() {
+    let waits = workflow_run(3, 10, 300, "action_required");
+    let server = serve_runs(&[waits]).await;
+    let setup = Setup::new(&server.uri());
+    let (result, text) = setup.run_out(&["ready", "octo/repo#7"]).await;
+    assert!(result.unwrap_err().is::<NotReady>());
+    let run = "https://github.com/octo/repo/actions/runs/3";
+    let warning = format!("WARNING check \"test\" waits for approval of its workflow run: {run}\n");
+    assert!(text.contains(&warning), "{text}");
+    let end = format!("CHECK pending test {run}\nNOT_READY\n");
+    assert!(text.ends_with(&end), "{text}");
+
+    // Nothing is merged either, and a watch goes on.
+    let (_, text) = setup.run_out(&["merge", "octo/repo#7"]).await;
+    assert!(text.contains(&end), "{text}");
+    let args = ["watch", "octo/repo#7", "--timeout", "0"];
+    let (_, text) = setup.run_out(&args).await;
+    assert!(text.contains(&warning), "{text}");
+    assert!(text.ends_with("TIMEOUT\n"), "{text}");
+}
+
+/// A run that waits counts only if it is the newest of its workflow and a
+/// required check comes from it.
+#[tokio::test]
+async fn ready_while_other_runs_wait_for_approval() {
+    let waits = |id, workflow| workflow_run(id, workflow, id * 100, "action_required");
+    for later in [
+        vec![],
+        // The workflow of `build`, and one that reported nothing yet.
+        vec![waits(4, 30), waits(3, 20)],
+        // A later run of the workflow of `test` needed no approval.
+        vec![workflow_run(4, 10, 400, "success"), waits(3, 10)],
+    ] {
+        let server = serve_runs(&later).await;
+        let setup = Setup::new(&server.uri());
+        let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+        assert!(text.ends_with("\nREADY\n"), "{text}");
+        assert!(!text.contains("approval"), "{text}");
+    }
+}
+
+/// Where the token may not read the workflow runs, none waits.
+#[tokio::test]
+async fn ready_where_the_workflow_runs_can_not_be_read() {
+    let server = serve_runs(&[workflow_run(3, 10, 300, "action_required")]).await;
+    Mock::given(method("GET"))
+        .and(path("/repos/octo/repo/actions/runs"))
+        .respond_with(forbidden())
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let setup = Setup::new(&server.uri());
+    let text = setup.run(&["ready", "octo/repo#7"]).await.unwrap();
+    assert!(text.ends_with("\nREADY\n"), "{text}");
+}
+
 /// Where the token may not read the rules, nothing is behind; where
 /// GitHub fails, so does `ready`.
 #[tokio::test]
