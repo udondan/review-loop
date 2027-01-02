@@ -8,10 +8,15 @@ const { execFile } = require('node:child_process')
 const git = require('./git')
 const { parseUses } = require('./window')
 
-/** Runs a program; never throws. `code` is null if it did not start or was stopped. */
+/**
+ * Runs a program in `cwd`, or the first of several directories that exists:
+ * a worktree may be gone by now. Never throws; `code` is null if it did not
+ * start or was stopped.
+ */
 function run(cmd, args, cwd, timeout = 30_000) {
+  const at = [cwd].flat().find(dir => dir !== undefined && fs.existsSync(dir))
   return new Promise(resolve => {
-    execFile(cmd, args, { cwd, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(cmd, args, { cwd: at, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null
       resolve({ code, stdout, stderr: stderr || (error?.message ?? '') })
     })
@@ -56,20 +61,22 @@ async function readOpen(repo, cwd) {
 const json = async file => { try { return JSON.parse(await fs.promises.readFile(file, 'utf8')) } catch { return null } }
 const names = async dir => { try { return await fs.promises.readdir(dir) } catch { return [] } }
 
-/** pid -> parent pid of every process. */
+/** pid -> parent pid of every process, or null where that can't be told, as without `ps`. */
 async function readParents() {
   const got = await run('ps', ['-axo', 'pid=,ppid='])
+  if (got.code !== 0) return null
   return new Map(got.stdout.trim().split('\n').map(l => l.trim().split(/\s+/).map(Number)))
 }
 
 /**
  * The running sessions of Claude Code by their IDs, with their names, as it
- * notes them in files of its own; null where there are none. They only make
- * the overview nicer: without them, rlp still tells which session it ran in.
+ * notes them in files of its own; null where there are none, or where `parents`
+ * can't tell which still run. They only make the overview nicer: without them,
+ * rlp still tells which session it ran in.
  */
 async function readClaude(parents, home = path.join(os.homedir(), '.claude')) {
   const files = (await names(path.join(home, 'sessions'))).filter(f => /^\d+\.json$/.test(f))
-  if (files.length === 0) return null
+  if (files.length === 0 || parents === null) return null
   const raw = await Promise.all(files.map(f => json(path.join(home, 'sessions', f))))
   return new Map(raw
     .filter(s => typeof s?.sessionId === 'string' && typeof s.cwd === 'string' && parents.has(s.pid))
@@ -81,7 +88,7 @@ async function readWork(rlp) {
   const parents = await readParents()
   const [recent, running] = await Promise.all([run(rlp, ['--json', 'recent']), readClaude(parents)])
   const uses = parseUses(recent.stdout).map(u => ({ ...u, directory: real(u.directory) }))
-  return { work: { uses, running, now: Date.now() }, parents }
+  return { work: { uses, running, now: Date.now() }, parents: parents ?? new Map() }
 }
 
 module.exports = { run, readRepos, readOpen, readClaude, readWork }

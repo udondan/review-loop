@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const m = { ...require('../lib/git'), ...require('../lib/window'), ...require('../lib/state'), ...require('../lib/details'), ...require('../lib/text') }
-const { readClaude } = require('../lib/discover')
+const { readClaude, run } = require('../lib/discover')
 const { Reader } = require('../lib/read')
 const { Cache } = require('../lib/cache')
 const { readOld } = require('../lib/fresh')
@@ -40,6 +40,8 @@ test('two sessions and a worktree on one pull request make one row', () => {
   assert.equal(rows.length, 1)
   assert.deepEqual(rows[0].sessions.map(s => s.tree.path), ['/app', '/app/.w/x'])
   assert.deepEqual([rows[0].trees.length, rows[0].open, rows[0].live, rows[0].title], [1, true, true, 'PR 1'])
+  // rlp runs in the worktree, whose settings may differ.
+  assert.deepEqual(rows[0].cwd, ['/app/.w/x', '/app'])
 })
 
 test('a session in the worktree of a pull request counts without a use, once', () => {
@@ -95,6 +97,10 @@ test('the sessions Claude Code notes: running ones only, none where it notes not
   write(3, '{')
   const got = await readClaude(new Map([[1, 0]]), dir)
   assert.deepEqual([...got.values()].map(s => [s.id, s.name, s.status]), [['a', 'A', 'busy']])
+  // Without a list of processes, nobody can tell which still run.
+  assert.equal(await readClaude(null, dir), null)
+  const { stdout } = await run('pwd', ['-P'], [path.join(dir, 'gone'), fs.realpathSync(dir)])
+  assert.equal(stdout.trim(), fs.realpathSync(dir))
   fs.rmSync(dir, { recursive: true })
 })
 

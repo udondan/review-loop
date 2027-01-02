@@ -58,9 +58,11 @@ function treeOf(trees, dir) {
 class Rows {
   constructor() { this.all = new Map() }
 
-  at(pr, cwd) {
+  // `cwd`: where rlp runs for it, as its settings may differ by worktree: in
+  // the first of these directories that still exists.
+  at(pr, root) {
     const key = pr.toLowerCase()
-    if (!this.all.has(key)) this.all.set(key, { pr, title: null, branch: null, cwd, open: false, live: false, trees: [], sessions: [] })
+    if (!this.all.has(key)) this.all.set(key, { pr, title: null, branch: null, cwd: [root], open: false, live: false, trees: [], sessions: [] })
     return this.all.get(key)
   }
 }
@@ -70,7 +72,10 @@ function addTrees(rows, repos) {
   for (const repo of repos) {
     for (const tree of repo.trees.filter(t => !t.gone)) {
       const found = prOfTree(tree, repo)
-      if (found) rows.at(found.pr, repo.root).trees.push(tree)
+      if (!found) continue
+      const row = rows.at(found.pr, repo.root)
+      row.trees.push(tree)
+      row.cwd = [row.trees[0].path, repo.root]
     }
   }
 }
