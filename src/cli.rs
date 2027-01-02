@@ -5,6 +5,7 @@ mod counts;
 pub(crate) mod gate;
 pub(crate) mod merge;
 mod offline;
+pub mod overview;
 pub(crate) mod recent;
 pub(crate) mod rule;
 mod waive;
@@ -37,6 +38,7 @@ pub use bots::{BotsArgs, BotsCommand};
 use counts::{limit, streak};
 pub use gate::GateArgs;
 pub use merge::{MergeArgs, NotMerged};
+pub use overview::OverviewArgs;
 pub use rule::RuleCommand;
 
 /// Work through the findings of AI review bots on pull requests.
@@ -253,6 +255,11 @@ pub enum Command {
     /// Serve the commands as tools of an MCP server on stdin and stdout, for
     /// agents that use MCP instead of the shell.
     Mcp,
+    /// Serve the overview of a window to the editor or terminal that shows
+    /// it: lines of JSON on stdin and stdout, of no use by hand. They may
+    /// change with every version.
+    #[command(hide = true)]
+    Overview(OverviewArgs),
     /// Install or update the plugin for Claude Code, Codex or VS Code that
     /// comes with this rlp.
     #[command(subcommand)]
