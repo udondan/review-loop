@@ -33,14 +33,18 @@ function tabBar() {
 const LINE = {
   checks: (k, i, pr) =>
     button(`line ${k.tone}`, k.url ? 'Open the run' : '', { do: 'check', pr, i }, el('span', 'word', k.word), el('span', 'text', k.text)),
+  // What it says and who raised it open its page, its place opens the file.
   findings: (f, i, pr) => {
+    const page = (cls, text) => button(cls, 'Open the finding on GitHub', { do: 'page', pr, i, at: cls }, text)
     const body = el('span', 'body')
-    if (f.text) body.append(el('span', 'say', f.text))
+    if (f.text) body.append(page('say', f.text))
     const at = el('span', 'at')
-    at.append(el('span', 'bot', f.who), cutStart(f.place))
+    at.append(page('bot', f.who), f.path ? button('file', 'Open the file', { do: 'finding', pr, i }, cutStart(f.place)) : page('file', f.place))
     body.append(at)
     if (f.note) body.append(el('span', 'note', f.note))
-    return button(`line ${f.tone}`, 'Open the finding', { do: 'finding', pr, i }, el('span', 'word', f.word), body)
+    const line = el('div', `line ${f.tone}`)
+    line.append(el('span', 'word', f.word), body)
+    return line
   },
 }
 

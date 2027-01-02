@@ -79,7 +79,7 @@ test('shows a pull request with its session, details and bots, and acts on it', 
   await until(() => page.last()?.details?.bots.rows.length === 1 && page.last().cards[0].trees.length === 1, 'details and the worktree')
   const state = page.last()
   const [card] = state.cards
-  assert.deepEqual([card.name, card.status, card.title, state.selected, state.tab], ['#7', 'blocked', 'Topic', pr, 'checks'])
+  assert.deepEqual([card.name, card.state, card.title, state.selected, state.tab], ['#7', 'failed', 'Topic', pr, 'checks'])
   assert.deepEqual(card.sessions.map(s => s.text), ['codex thread-1'])
   assert.equal(state.details.findings.rows[0].text, 'Broken')
   assert.match(vscode.status.text, /\$\(error\) 1/)
@@ -89,15 +89,15 @@ test('shows a pull request with its session, details and bots, and acts on it', 
   await page.press({ do: 'finding', pr, i: 0 })
   await until(() => calls.some(([name]) => name === 'document'), 'the file of a finding')
   assert.equal(calls.find(([name]) => name === 'document')[1].path, path.join(at.app, 'a.rs'))
-  for (const message of [{ do: 'check', pr, i: 0 }, { do: 'pr', pr }, { do: 'session', pr, i: 0 }, { do: 'tree', pr, i: 0 }]) page.press(message)
+  for (const message of [{ do: 'check', pr, i: 0 }, { do: 'page', pr, i: 0 }, { do: 'pr', pr }, { do: 'session', pr, i: 0 }, { do: 'tree', pr, i: 0 }]) page.press(message)
   await until(() => calls.some(([name]) => name === 'command'), 'the worktree')
   const opened = calls.filter(([name]) => name === 'open').map(([, uri]) => uri.text)
-  assert.deepEqual(opened, ['https://ci', 'https://github.com/me/app/pull/7'])
+  assert.deepEqual(opened, ['https://ci', 'https://finding', 'https://github.com/me/app/pull/7'])
   assert.match(calls.find(([name]) => name === 'info')[1], /codex/)
 
   // What it does not know does nothing.
   const before = calls.length
-  for (const message of [{ do: 'constructor', pr }, { do: 'pr', pr: 'x/y#1' }, { do: 'session', pr, i: 9 }, { do: 'finding', pr, i: 9 }, { do: 'remove', pr }]) page.press(message)
+  for (const message of [{ do: 'constructor', pr }, { do: 'pr', pr: 'x/y#1' }, { do: 'session', pr, i: 9 }, { do: 'finding', pr, i: 9 }, { do: 'page', pr, i: 9 }, { do: 'remove', pr }]) page.press(message)
   assert.equal(calls.length, before)
   assert.equal(page.last().cards.length, 1)
 
@@ -129,7 +129,7 @@ test('a merged pull request stays until it is removed, or as long as set', async
   at.save({ ready: { title: 'T', ready: false, closed: true, merged: true, conflict: false, behind: false, checks: [], bots: [], open_threads: [] } })
   const memory = new Map()
   const { page, stop } = start(at.dir, memory)
-  await until(() => page.last()?.cards[0]?.status === 'merged', 'the merge')
+  await until(() => page.last()?.cards[0]?.state === 'merged', 'the merge')
   page.press({ do: 'remove', pr: 'me/app#7' })
   assert.equal(page.last().cards.length, 0)
   assert.equal(vscode.status.shown, false)

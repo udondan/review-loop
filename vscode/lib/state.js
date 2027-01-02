@@ -54,20 +54,18 @@ function totals(rows) {
 
 const place = f => (f.path == null ? 'conversation' : f.line == null ? f.path : `${f.path}:${f.line}`)
 
-// A state in a word, for the place under the number.
-const STATUS = { failed: 'blocked', waiting: 'waiting', ready: 'ready', merged: 'merged', closed: 'closed', unknown: 'error', loading: 'reading…' }
-
-/** What a card shows: how it stands in a word, and badges that say why. */
+/** What a card shows: its state, which colors its number, and the badges that say why. */
 function card(row, entry) {
   const state = row.state
   const r = entry?.ready
   const out = {
     pr: row.pr, state, old: entry?.old === true, title: r?.title ?? row.title ?? '', branch: row.branch,
-    status: STATUS[state], checks: [], merge: [], bots: [],
+    checks: [], merge: [], bots: [],
     error: state === 'unknown' ? entry.error : null,
   }
   if (!r) return out
-  if (r.closed) return out
+  // That it ended is all there is to say.
+  if (r.closed) return { ...out, merge: [{ text: state, tone: 'off' }] }
   const failed = r.checks.filter(c => c.state === 'failure')
   const running = r.checks.filter(c => c.state === 'pending')
   const passed = (r.passed ?? []).filter(c => !c.skipped)
@@ -75,6 +73,7 @@ function card(row, entry) {
     .map(([tone, l]) => ({ tone, text: String(l.length), tip: `${l.length} ${{ failed: 'failed', waiting: 'running', ready: 'passed' }[tone]}${tone === 'ready' ? '' : `: ${l.map(c => c.name).join(', ')}`}` }))
   const threads = people(r)
   out.merge = [
+    r.ready && { text: '✓ ready', tone: 'ready' },
     r.conflict && { text: '💥 conflict', tone: 'failed', tip: 'conflict with its base' },
     r.behind && { text: '⏬ behind', tone: 'waiting', tip: 'behind its base' },
     threads > 0 && { text: `💬 ${threads}`, tone: 'failed', tip: `${plural(threads, 'open thread')} of people` },
@@ -96,9 +95,8 @@ function card(row, entry) {
 function cards(rows, entries, { short, where }) {
   return rows.map(row => ({
     ...card(row, entries.get(row.pr)),
-    name: `#${row.pr.split('#')[1]}`,
-    // Only one of another repository names it.
-    repo: short(row.pr) ? null : row.pr.split('#')[0],
+    // One of another repository names it, as in the plugin of Claude Code.
+    name: short(row.pr) ? `#${row.pr.split('#')[1]}` : row.pr,
     trees: row.trees.map(t => ({ text: path.basename(t.path), tip: t.path, path: t.path })),
     sessions: row.sessions.filter(s => s.running).map(s =>
       ({ text: s.name ?? `${s.agent ?? 'claude'} ${s.id.slice(0, 8)}`, busy: s.status === 'busy', tip: [where(s), s.status, s.cwd].filter(Boolean).join(' · '), session: s })),

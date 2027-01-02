@@ -60,4 +60,4 @@ async function openRow({ path: name, line, url }, tree) {
   return vscode.window.showTextDocument(vscode.Uri.file(file), { selection: new vscode.Range(at, 0, at, 0) })
 }
 
-module.exports = { openPage, openRow, openSession, openTree, whereIs }
+module.exports = { browse, openPage, openRow, openSession, openTree, whereIs }

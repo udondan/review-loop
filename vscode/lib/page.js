@@ -5,7 +5,7 @@
 const { randomBytes } = require('node:crypto')
 const vscode = require('vscode')
 const { isEnded } = require('./ended')
-const { openPage, openRow, openSession, openTree } = require('./open')
+const { browse, openPage, openRow, openSession, openTree } = require('./open')
 
 const SCRIPTS = ['parts.js', 'card.js', 'details.js', 'view.js']
 
@@ -14,6 +14,7 @@ const OPENS = {
   pr: (view, card) => openPage(card.pr),
   check: (view, card, { i }) => openDetail(view, card, 'checks', i),
   finding: (view, card, { i }) => openDetail(view, card, 'findings', i),
+  page: (view, card, { i }) => browse(detail(view, card, 'findings', i)?.url),
   session: (view, card, { i }) => card.sessions[i] && openSession(card.sessions[i].session, view.parents),
   tree: (view, card, { i }) => card.trees[i] && openTree(card.trees[i].path),
 }
@@ -27,8 +28,12 @@ const ACTIONS = {
   remove: (view, card) => card && isEnded(card) && view.remove(card.pr),
 }
 
+function detail(view, card, section, i) {
+  return card.pr === view.shownPr ? view.shownDetails?.[section].rows[i] : undefined
+}
+
 function openDetail(view, card, section, i) {
-  const row = card.pr === view.shownPr ? view.shownDetails?.[section].rows[i] : undefined
+  const row = detail(view, card, section, i)
   return row && openRow(row, card.trees[0]?.path)
 }
 
