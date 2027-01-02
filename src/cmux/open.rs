@@ -16,8 +16,13 @@ use crate::plugin::VERSION;
 use crate::pr_ref::PrRef;
 use crate::store::Store;
 
-/// How long a new server has to answer, in looks of 50 ms.
-const LOOKS: u32 = 100;
+/// How long a new server has to answer.
+const START: Duration = Duration::from_secs(5);
+/// How long a server may take to show that it runs: another program may have
+/// its port by now.
+const ALIVE: Duration = Duration::from_secs(2);
+/// How long it may take to find a pull request, for which it may ask GitHub.
+const FIND: Duration = Duration::from_secs(30);
 
 /// A server that runs.
 struct Server {
@@ -38,7 +43,8 @@ impl Server {
             address: format!("http://127.0.0.1:{}", note.port),
             key: files.key()?,
         };
-        let page = server.client.get(server.url("")).send().await;
+        let page = server.client.get(server.url("")).timeout(ALIVE);
+        let page = page.send().await;
         let is_up = page.is_ok_and(|page| page.status() == StatusCode::OK);
         Ok(is_up.then_some((server, note.version)))
     }
@@ -49,7 +55,7 @@ impl Server {
 
     /// Asks it for something; whether it did it.
     async fn ask(&self, name: &str, message: &Value) -> Result<bool> {
-        let post = self.client.post(self.url(name));
+        let post = self.client.post(self.url(name)).timeout(FIND);
         let post = post.header("origin", &self.address).json(message);
         let answer = post.send().await.context("the overview doesn't answer")?;
         Ok(answer.status().is_success())
@@ -98,13 +104,15 @@ async fn server(files: &Files, window: &str, config: Option<&Path>) -> Result<Se
 
 /// Looks until there is something, but not for ever.
 async fn wait_for<T>(look: impl AsyncFn() -> Result<Option<T>>) -> Result<Option<T>> {
-    for _ in 0..LOOKS {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        if let Some(found) = look().await? {
-            return Ok(Some(found));
+    let found = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            if let Some(found) = look().await? {
+                return Ok(Some(found));
+            }
         }
-    }
-    Ok(None)
+    };
+    tokio::time::timeout(START, found).await.unwrap_or(Ok(None))
 }
 
 /// Shows the overview, with `pr` if one is named; fails if it can't show

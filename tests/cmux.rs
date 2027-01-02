@@ -599,6 +599,11 @@ async fn says_where_to_look_if_the_server_does_not_start() {
     // Something holds the window, and never answers.
     let lock = fs::File::create(fake.file("W-1.lock")).unwrap();
     lock.lock().unwrap();
+    // So does the program that has the port of its last server now.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let note = json!({ "port": port, "version": "0.0.1" });
+    fs::write(fake.file("W-1.server"), note.to_string()).unwrap();
     open(&fake, &[])
         .failure()
         .stderr(contains("the overview did not start; see ").and(contains("W-1.log")));
