@@ -818,6 +818,9 @@ impl Server {
     async fn rules(&self, command: &RuleCommand) -> CallToolResult {
         respond(async {
             let (config, store) = self.setup()?;
+            if let RuleCommand::Promote(args) = command {
+                recent::note(&args.pr, &self.env, &store);
+            }
             let mut rules = apply(command, &config, &store)?;
             Ok(match command {
                 RuleCommand::List => serde_json::json!({ "rules": rules }),

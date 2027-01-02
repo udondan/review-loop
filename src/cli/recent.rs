@@ -5,7 +5,7 @@ use std::io::Write;
 
 use anyhow::Result;
 
-use super::{Command, Env};
+use super::{Command, Env, RuleCommand};
 use crate::pr_ref::PrRef;
 use crate::store::{Session, Store};
 use crate::text::one_line;
@@ -43,6 +43,7 @@ fn worked_on(command: &Command) -> Option<&PrRef> {
         Command::Ready(args) if args.max_age.is_none() => Some(&args.ready.pr),
         Command::Merge(args) => Some(&args.ready.pr),
         Command::Watch(args) => Some(&args.pr),
+        Command::Rule(RuleCommand::Promote(args)) => Some(&args.pr),
         _ => None,
     }
 }

@@ -105,6 +105,7 @@ Any command of `rlp` runs as `docker run ... udondan/review-loop <command>`:
 | `merge <pr>`               | Merges the pull request, only if it is ready and only the checked head   |
 | `watch <pr>`               | Watches the pull request until it is ready, closed or the time is up     |
 | `report <pr>`              | How the findings were handled                                            |
+| `recent`                   | The pull requests rlp worked on, with the directory and agent session    |
 | `bots`                     | The bots and whether each is active                                      |
 | `gate <pr>`                | Sets a commit status for a required check                                |
 | `mcp`                      | The MCP server (the default command)                                     |
@@ -119,6 +120,7 @@ options of each command; the
 | ------------------- | ------------------------------------------------------------------------------- |
 | `GH_TOKEN`          | GitHub token; `GITHUB_TOKEN` works too                                          |
 | `RLP_REQUEST_TOKEN` | Optional: `rlp gate` asks the bots with this token, as some ignore other bots   |
+| `CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` | Optional: the agent session, for `rlp recent`           |
 | `XDG_CONFIG_HOME`   | `/data/config`: the configuration is `/data/config/review-loop/config.toml`     |
 | `XDG_STATE_HOME`    | `/data/state`: the rules and the recorded findings                              |
 

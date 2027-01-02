@@ -63,10 +63,11 @@ async fn lists_what_commands_worked_on() {
         &["check", "o/r#18"],
         &["request", "o/r#19"],
         &["waive", "o/r#20", "codex"],
+        &["rule", "promote", "o/r#21", "1", "x"],
     ] {
         run(&setup, args).await;
     }
-    let all: Vec<String> = (10..=20).map(|n| format!("o/r#{n}")).collect();
+    let all: Vec<String> = (10..=21).map(|n| format!("o/r#{n}")).collect();
     assert_eq!(used().await, all);
 }
 
