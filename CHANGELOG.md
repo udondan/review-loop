@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.8](https://github.com/udondan/review-loop/compare/v0.3.7...v0.3.8) (2027-01-02)
+
+
+### Bug Fixes
+
+* accept a fix that came in through the base branch ([#240](https://github.com/udondan/review-loop/issues/240)) ([ef4621f](https://github.com/udondan/review-loop/commit/ef4621f8ff2228037f4f56eb25842288cc1af0eb))
+* notice in the band when a pull request is closed without rlp ([#242](https://github.com/udondan/review-loop/issues/242)) ([c8217ba](https://github.com/udondan/review-loop/commit/c8217ba1783bf05baa147c4b93650ae257d04d92))
+* read again when GitHub closes the connection ([#239](https://github.com/udondan/review-loop/issues/239)) ([9bbe124](https://github.com/udondan/review-loop/commit/9bbe124910c4c78dd0b8b287c1fff4da102ad8fd))
+* try again when a download of the action loses its connection ([#243](https://github.com/udondan/review-loop/issues/243)) ([a4ac7e8](https://github.com/udondan/review-loop/commit/a4ac7e8d68134a90940e8ad18dcefd0b14018543))
+* try again when GitHub refuses to list the release tags ([#238](https://github.com/udondan/review-loop/issues/238)) ([d9a2d75](https://github.com/udondan/review-loop/commit/d9a2d75141e4587461a49e40bd819fd5feec0cc7))
+* wait for required checks whose run waits for approval ([#241](https://github.com/udondan/review-loop/issues/241)) ([a88f156](https://github.com/udondan/review-loop/commit/a88f156fa7a23a5394de2edde2b5136462c1dc9b))
+
+
+### Dependencies
+
+* **deps:** update rust crate reqwest to v0.13.6 ([#233](https://github.com/udondan/review-loop/issues/233)) ([44ca4fb](https://github.com/udondan/review-loop/commit/44ca4fb9f3bb265936fb5176f9465a4d82bd0939))
+
 ## [0.3.7](https://github.com/udondan/review-loop/compare/v0.3.6...v0.3.7) (2027-01-01)
 
 
