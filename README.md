@@ -872,8 +872,8 @@ loop: Show sample data" shows invented ones in every state.
 
 It reads with `rlp`, so it shares what any `rlp` command read, and refreshes as
 soon as one reads something new. While you look at it, it also reads what is
-over two minutes old from GitHub. What it shows is kept in the storage of the
-extension for 30 days, so a reload shows it at once. From Claude Code it reads
+over two minutes old from GitHub. What it shows is kept in the store of `rlp`
+for 30 days, so a reload shows it at once. From Claude Code it reads
 the names and states of its running sessions (`~/.claude/sessions`), if there
 are any.
 
