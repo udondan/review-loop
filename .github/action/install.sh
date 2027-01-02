@@ -39,15 +39,39 @@ releases() {
 		sort -t. -k1,1nr -k2,2nr -k3,3nr | sed 's/^/v/'
 }
 
+# Runs curl with these arguments, up to three times while the connection
+# fails, such as when it is reset. An HTTP error, with which curl ends with
+# 22, is an answer. Older versions of curl have no --retry-all-errors.
+request() {
+	local attempt status
+	for attempt in 1 2 3; do
+		status=0
+		curl --fail --location --silent --connect-timeout 20 "$@" || status=$?
+		if [[ $status -eq 0 || $status -eq 22 || $attempt -eq 3 ]]; then
+			return "$status"
+		fi
+		echo "The connection to GitHub failed; trying again." >&2
+		sleep $((attempt * 5))
+	done
+}
+
 # The newest of these tags whose release is published. A draft release
-# already has its tag, but its files can't be downloaded yet.
+# already has its tag, but its files are not found yet. Fails if GitHub gives
+# another answer or none: an older release would be the wrong one.
 published() {
-	local tag
+	local tag status code
 	while read -r tag; do
-		if curl --fail --location --silent --head --connect-timeout 20 --max-time 60 --output /dev/null \
-			"https://github.com/$ACTION_REPOSITORY/releases/download/$tag/SHA256SUMS.txt.asc"; then
+		status=0
+		code=$(request --head --retry 3 --max-time 60 --output /dev/null --write-out '%{http_code}' \
+			"https://github.com/$ACTION_REPOSITORY/releases/download/$tag/SHA256SUMS.txt.asc") || status=$?
+		if [[ $status -eq 0 ]]; then
 			echo "$tag"
 			return
+		fi
+		# A failed try before the answer leaves its own code, 000.
+		if [[ $code != *404 ]]; then
+			echo "::error::Could not check whether $tag of $ACTION_REPOSITORY is published." >&2
+			return 1
 		fi
 	done
 }
@@ -81,7 +105,7 @@ dir=$(mktemp -d)
 cd "$dir"
 url="https://github.com/$ACTION_REPOSITORY/releases/download/$version"
 for file in "$archive" SHA256SUMS.txt SHA256SUMS.txt.asc; do
-	curl --fail --location --silent --show-error --retry 3 --connect-timeout 20 --max-time 300 --output "$file" "$url/$file"
+	request --show-error --retry 3 --max-time 300 --output "$file" "$url/$file"
 	# Some curl versions end with success on an HTTP error when they retry.
 	if [[ ! -s $file ]]; then
 		echo "::error::$file of $version could not be downloaded."
