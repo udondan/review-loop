@@ -274,6 +274,11 @@ impl Store {
         uses
     }
 
+    /// The directory for what `rlp overview` read of each pull request.
+    pub fn overview(&self) -> PathBuf {
+        self.dir.join("overview")
+    }
+
     /// The file that holds the value `name` of `pr`.
     fn saved_path(&self, pr: &PrRef, name: &str) -> PathBuf {
         self.dir
@@ -391,7 +396,7 @@ impl Store {
 /// Writes `value` to `path`. Readers never see half a file: it is written
 /// beside and then moved. On Unix only the user can read it, since it may come
 /// from a private repository.
-fn replace<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+pub(crate) fn replace<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
     fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
     let part = path.with_extension(format!("{}.part", std::process::id()));
     let mut options = OpenOptions::new();

@@ -5,6 +5,7 @@ mod counts;
 pub(crate) mod gate;
 pub(crate) mod merge;
 mod offline;
+pub mod overview;
 pub(crate) mod recent;
 pub(crate) mod rule;
 mod waive;
@@ -37,6 +38,7 @@ pub use bots::{BotsArgs, BotsCommand};
 use counts::{limit, streak};
 pub use gate::GateArgs;
 pub use merge::{MergeArgs, NotMerged};
+pub use overview::OverviewArgs;
 pub use rule::RuleCommand;
 
 /// Work through the findings of AI review bots on pull requests.
@@ -253,6 +255,11 @@ pub enum Command {
     /// Serve the commands as tools of an MCP server on stdin and stdout, for
     /// agents that use MCP instead of the shell.
     Mcp,
+    /// Serve the overview of a window to the editor or terminal that shows
+    /// it: lines of JSON on stdin and stdout, of no use by hand. They may
+    /// change with every version.
+    #[command(hide = true)]
+    Overview(OverviewArgs),
     /// Install or update the plugin for Claude Code, Codex or VS Code that
     /// comes with this rlp.
     #[command(subcommand)]
@@ -776,6 +783,7 @@ pub async fn token(env: &Env, command: &[String]) -> Result<String> {
     };
     let output = tokio::process::Command::new(program)
         .args(args)
+        .current_dir(&env.cwd)
         .output()
         .await
         .with_context(|| format!("can't run {program} for a GitHub token: {hint}"))?;
@@ -1228,6 +1236,15 @@ mod tests {
         let printf = command(&["printf", " tok\\n"]);
         assert_eq!(token(&env(Some("env")), &printf).await.unwrap(), "env");
         assert_eq!(token(&env(None), &printf).await.unwrap(), "tok");
+        // It runs where the command does, as it may depend on the checkout.
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(dir.path().join("token"), "here").unwrap();
+        let there = Env {
+            cwd: dir.path().to_path_buf(),
+            ..env(None)
+        };
+        let cat = command(&["cat", "token"]);
+        assert_eq!(token(&there, &cat).await.unwrap(), "here");
         let err = |r: Result<String>| format!("{:#}", r.unwrap_err());
         assert_eq!(
             err(token(&env(None), &[]).await),

@@ -9,7 +9,7 @@ use crate::pr_ref::PrRef;
 
 /// The variables by which git finds a repository; a git hook sets them, but
 /// the checkout here is found from the directory.
-const GIT_VARS: [&str; 5] = [
+pub(crate) const GIT_VARS: [&str; 5] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",

@@ -33,6 +33,7 @@ use answer::{Answer, entry};
 pub use check::{Checked, Report, check, check_new};
 pub use finding::FindingId;
 use finding::{Finding, missing, part_of};
+pub(crate) use local::GIT_VARS;
 
 /// What a command works on.
 #[derive(Debug)]
