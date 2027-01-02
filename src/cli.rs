@@ -603,14 +603,18 @@ fn user_file<'a>(file: Option<&'a std::path::Path>, env: &'a Env) -> UserFile<'a
 /// How long a value of a pull request is kept in the store without a write.
 const STORE_MAX_AGE: std::time::Duration = std::time::Duration::from_hours(30 * 24);
 
-/// The store of the configuration, cleared of what no command wrote for a
-/// while.
+/// How long an answer of GitHub is kept without being of use. It only saves
+/// from the rate limit what would be read again, and they take much space.
+const ANSWER_MAX_AGE: std::time::Duration = std::time::Duration::from_hours(3 * 24);
+
+/// The store of the configuration, cleared of what no command wrote or used
+/// for a while.
 pub(crate) fn open_store(config: &Config) -> Result<Store> {
     let store = Store::new(match &config.store.dir {
         Some(dir) => dir.clone(),
         None => store::default_dir()?,
     });
-    store.sweep(STORE_MAX_AGE);
+    store.sweep(STORE_MAX_AGE, ANSWER_MAX_AGE);
     Ok(store)
 }
 

@@ -257,6 +257,8 @@ impl GitHub {
         if let Some(kept) = kept
             && response.status() == StatusCode::NOT_MODIFIED
         {
+            let store = self.answers.iter();
+            store.for_each(|store| store.used_answer(url, accept));
             return Ok(Some(kept.body));
         }
         if missing.contains(&response.status()) {

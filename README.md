@@ -277,7 +277,8 @@ merged, closed or reopened, all but its state goes, since it may lack what
 came last; what is read from then on is kept again. When a command reads a
 new head, the parts that compared the earlier head with the base go. Parts
 that no command wrote for 30 days are removed, at most once a day, also
-those of merged pull requests. The records of
+those of merged pull requests; the answers of the REST API go once they were
+of no use for three days. The records of
 answered findings (`<pull request>.jsonl`) stay, so `watch` still knows a
 repeat.
 
