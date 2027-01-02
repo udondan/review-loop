@@ -5,6 +5,7 @@ mod counts;
 pub(crate) mod gate;
 pub(crate) mod merge;
 mod offline;
+pub(crate) mod recent;
 pub(crate) mod rule;
 mod waive;
 
@@ -30,7 +31,7 @@ use crate::forge::{Check, Forge};
 use crate::matcher::templates;
 pub use crate::plugin::PluginCommand;
 use crate::pr_ref::PrRef;
-use crate::store::{self, Entry, Kind, Store};
+use crate::store::{self, Entry, Kind, Session, Store};
 use crate::text::one_line;
 pub use bots::{BotsArgs, BotsCommand};
 use counts::{limit, streak};
@@ -229,6 +230,11 @@ pub enum Command {
         /// The pull request: owner/repo#123, github:owner/repo#123 or its URL.
         pr: PrRef,
     },
+    /// List the pull requests that rlp commands worked on in the last 30
+    /// days, each with the directory and the agent session that ran them, the
+    /// latest first. Commands that only show one, with `--max-age`, don't
+    /// count. Doesn't ask GitHub.
+    Recent,
     /// Print instructions for coding agents on how to work through the
     /// findings of a pull request with rlp, as Markdown, for example for
     /// AGENTS.md.
@@ -351,6 +357,8 @@ pub struct Env {
     pub token: Option<String>,
     /// The token `gate --request` asks the bots with, if it is another one.
     pub request_token: Option<String>,
+    /// The session of a coding agent that runs rlp, if one does.
+    pub session: Option<Session>,
     /// The directory rlp writes the plugins for the agents to.
     pub data_dir: Option<PathBuf>,
     /// The `PATH` to find the CLIs of the agents in.
@@ -374,6 +382,7 @@ impl std::fmt::Debug for Env {
             .field("user_config", &self.user_config)
             .field("token", &self.token.as_ref().map(|_| "***"))
             .field("request_token", &self.request_token.as_ref().map(|_| "***"))
+            .field("session", &self.session)
             .field("data_dir", &self.data_dir)
             .field("path", &self.path)
             .field("agent_timeout", &self.agent_timeout)
@@ -397,6 +406,7 @@ impl Env {
             heal: !cfg!(debug_assertions),
             token: ["GH_TOKEN", "GITHUB_TOKEN"].into_iter().find_map(variable),
             request_token: variable("RLP_REQUEST_TOKEN"),
+            session: recent::session(variable),
         })
     }
 }
@@ -473,6 +483,7 @@ pub async fn execute(cli: &Cli, env: &Env, out: &mut (dyn Write + Send)) -> Resu
         load_config(cli.config.as_deref(), env)?
     };
     let store = open_store(&config)?;
+    recent::note_command(command, env, &store);
     let (pr, entries) = match command {
         Command::Gate(args) => {
             gate::gate(args, cli, env, (&config, &store), out).await?;
@@ -1130,6 +1141,7 @@ mod tests {
             user_config: Some(dir.path().join("config.toml")),
             token: None,
             request_token: None,
+            session: None,
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,
@@ -1150,6 +1162,7 @@ mod tests {
             user_config: None,
             token: token.map(str::to_owned),
             request_token: None,
+            session: None,
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,

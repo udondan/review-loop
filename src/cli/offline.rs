@@ -20,6 +20,7 @@ pub(super) async fn execute(
         Command::Mcp => crate::mcp::serve(cli.config.clone(), env.clone()).await,
         Command::Plugin(command) => crate::plugin::execute(command, cli.json, env, out).await,
         Command::List { pr } => super::print(&store.load(pr)?, None, cli.json, out),
+        Command::Recent => super::recent::recent(store, cli.json, out),
         Command::Rule(command) => super::rule::execute(command, config, store, cli.json, out),
         Command::Bots(args) => {
             super::bots::execute(args, env, (config, store), cli.json, out).await

@@ -27,7 +27,7 @@ use crate::app::bots::{Change, Scope};
 use crate::app::watch::{End, Event, Seen};
 use crate::app::{self, Ctx, FindingId};
 use crate::cli::rule::{Only, PromoteArgs, RuleCommand, Target, apply};
-use crate::cli::{Env, Hub, Verdict, ctx, github, load_config, open_store};
+use crate::cli::{Env, Hub, Verdict, ctx, github, load_config, open_store, recent};
 use crate::config::Config;
 use crate::forge::MergeMessage;
 use crate::matcher::templates;
@@ -807,6 +807,7 @@ impl Server {
         respond(async {
             let pr = parse_pr(pr)?;
             let (config, store) = self.setup()?;
+            recent::note(&pr, &self.env, &store);
             let forge = github(&self.env, &config, &store).await?;
             f(&ctx(&forge, &store, &config, &pr)).await
         })

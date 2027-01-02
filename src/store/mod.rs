@@ -176,6 +176,28 @@ struct Saved<T> {
     value: T,
 }
 
+/// A session of a coding agent.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Session {
+    /// The agent, such as `claude`.
+    pub agent: String,
+    /// The ID the agent gave it.
+    pub id: String,
+}
+
+/// That a command worked on a pull request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Use {
+    /// The pull request, as owner/repo#123.
+    pub pr: String,
+    /// The directory the command ran in.
+    pub directory: PathBuf,
+    /// The agent session that ran it, if one did.
+    pub session: Option<Session>,
+    /// When it last did.
+    pub at: Timestamp,
+}
+
 /// An answer of the REST API, with the `ETag` to ask whether it changed.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Answer {
@@ -219,6 +241,37 @@ impl Store {
             .write(true)
             .open(self.answer_path(url, accept));
         let _ = file.and_then(|file| file.set_modified(SystemTime::now()));
+    }
+
+    /// Notes that a command works on `pr` in `directory`, run by `session`.
+    /// Each directory and session has a file of its own, so commands that
+    /// run at once don't lose each other's. Moves no stamp.
+    pub fn note_use(&self, pr: &PrRef, directory: &Path, session: Option<&Session>) -> Result<()> {
+        let mut hasher = DefaultHasher::new();
+        (directory, session).hash(&mut hasher);
+        let name = format!("{}.{:016x}.used", pr.store_key(), hasher.finish());
+        let path = self.dir.join("github").join(name);
+        let used = Use {
+            pr: pr.to_string(),
+            directory: directory.to_owned(),
+            session: session.cloned(),
+            at: Timestamp::now(),
+        };
+        replace(&path, &used).with_context(|| format!("can't write {}", path.display()))
+    }
+
+    /// The pull requests commands worked on, each with the directory and
+    /// session, the latest first. A file that can't be read is left out.
+    pub fn uses(&self) -> Vec<Use> {
+        let mut uses: Vec<Use> = fs::read_dir(self.dir.join("github"))
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| path.extension().is_some_and(|ext| ext == "used"))
+            .filter_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
+            .collect();
+        uses.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.pr.cmp(&b.pr)));
+        uses
     }
 
     /// The file that holds the value `name` of `pr`.
@@ -529,6 +582,53 @@ mod tests {
         let file = fs::File::options().write(true).open(path).unwrap();
         let then = SystemTime::now() - Duration::from_hours(days * 24);
         file.set_modified(then).unwrap();
+    }
+
+    #[test]
+    fn keeps_who_worked_on_a_pull_request() {
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        assert_eq!(store.uses(), []);
+        let session = Session {
+            agent: "claude".into(),
+            id: "1".into(),
+        };
+        let other: PrRef = "octo/repo#70".parse().unwrap();
+        let note = |pr: &PrRef, dir: &str, session| {
+            store.note_use(pr, Path::new(dir), session).unwrap();
+        };
+        note(&pr(), "/a", None);
+        note(&pr(), "/a", Some(&session));
+        note(&other, "/b", Some(&session));
+        // The same again only takes the place of the one before.
+        note(&pr(), "/a", None);
+        let uses = store.uses();
+        let found: Vec<_> = uses
+            .iter()
+            .map(|u| (u.pr.as_str(), u.session.is_some()))
+            .collect();
+        assert_eq!(uses.len(), 3);
+        assert_eq!(found[0], ("octo/repo#7", false));
+        assert_eq!(uses[0].directory, Path::new("/a"));
+        // It is no value of the pull request and moves no stamp.
+        assert_eq!(store.names(&pr()), Vec::<String>::new());
+        assert!(!store.stamp(&pr()).exists());
+
+        // A broken file is left out, and an old one goes.
+        let github = dir.path().join("github");
+        fs::write(github.join("octo__repo__9.0.used"), "{").unwrap();
+        assert_eq!(store.uses().len(), 3);
+        for file in fs::read_dir(&github).unwrap() {
+            age(&file.unwrap().path(), 31);
+        }
+        let month = Duration::from_hours(30 * 24);
+        assert_eq!(store.sweep(month, month), 4);
+        assert_eq!(store.uses(), []);
+
+        let blocked = Store::new(dir.path().join("file"));
+        fs::write(dir.path().join("file"), "").unwrap();
+        let err = blocked.note_use(&pr(), Path::new("/a"), None).unwrap_err();
+        assert!(err.to_string().starts_with("can't write"), "{err}");
     }
 
     #[tokio::test]
