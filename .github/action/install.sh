@@ -13,10 +13,28 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 fingerprint=7B25F508D9CE8CD038695AC2F111A9BDD62F384A
 
+# The tags of the releases, as git lists them. GitHub sometimes refuses a
+# request that works a moment later, so it tries three times.
+refs() {
+	local attempt list
+	for attempt in 1 2 3; do
+		if list=$(git ls-remote --tags --refs "https://github.com/$ACTION_REPOSITORY" 'refs/tags/v*'); then
+			printf '%s\n' "$list"
+			return
+		fi
+		if [[ $attempt -lt 3 ]]; then
+			echo "The release tags could not be listed; trying again." >&2
+			sleep $((attempt * 5))
+		fi
+	done
+	echo "::error::The release tags of $ACTION_REPOSITORY could not be listed." >&2
+	return 1
+}
+
 # The release tags, newest first. They come from git and not from the API,
 # whose rate limit the runner shares with the whole workflow.
 releases() {
-	git ls-remote --tags --refs "https://github.com/$ACTION_REPOSITORY" 'refs/tags/v*' |
+	refs |
 		sed -n 's|^.*refs/tags/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' |
 		sort -t. -k1,1nr -k2,2nr -k3,3nr | sed 's/^/v/'
 }
