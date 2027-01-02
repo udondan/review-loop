@@ -61,8 +61,8 @@ pub(super) async fn reach(request: RequestBuilder, what: &str) -> Result<Respons
     request.send().await.with_context(|| unreached(what))
 }
 
-/// Whether GitHub can't answer for the moment, or can't be reached at all, so
-/// that another try may help.
+/// Whether GitHub can't answer for the moment, can't be reached at all, or
+/// closed the connection before it answered, so that another try may help.
 fn passing(sent: &reqwest::Result<Response>) -> bool {
     match sent {
         Ok(response) => matches!(
@@ -70,12 +70,12 @@ fn passing(sent: &reqwest::Result<Response>) -> bool {
             StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
         ),
         // A try that ran into the time limit took long already.
-        Err(error) => error.is_connect() && !error.is_timeout(),
+        Err(error) => error.is_request() && !error.is_timeout(),
     }
 }
 
 /// Sends `request`, and again after each of `pauses` while GitHub can't
-/// answer for the moment or no connection to it is made.
+/// answer for the moment or the connection to it fails.
 pub(super) async fn reach_again(
     request: RequestBuilder,
     what: &str,
