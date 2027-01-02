@@ -138,10 +138,13 @@ test('a card says how it stands', () => {
   assert.deepEqual(got.checks.map(c => c.tone + c.text), ['failed1', 'waiting1', 'ready1'])
   assert.deepEqual(got.merge.map(c => c.text), ['⏬ behind', '💬 1'])
   assert.deepEqual(got.bots.map(c => `${c.text} ${c.tone}`), ['codex ✗ 1 failed', 'claude ✓ 1/2 ready', 'x ⏸ off'])
-  assert.deepEqual([got.status, got.checks[0].tip], ['blocked', '1 failed: lint'])
-  assert.equal(m.card({ pr: 'me/app#1', state: 'loading', title: 'T' }, undefined).status, 'reading…')
+  assert.equal(got.checks[0].tip, '1 failed: lint')
+  const merge = (state, more) => m.card({ pr: 'me/app#1', state }, { ready: ready(more) }).merge.map(c => c.text)
+  assert.deepEqual(merge('ready', { ready: true }), ['✓ ready'])
+  assert.deepEqual(merge('merged', { closed: true, merged: true, checks: [{ name: 'c', state: 'failure' }] }), ['merged'])
+  assert.deepEqual(merge('closed', { closed: true }), ['closed'])
   const [foreign] = m.cards([{ pr: 'me/lib#2', state: 'loading', trees: [], sessions: [] }], new Map(), { short: () => false, where: () => null })
-  assert.deepEqual([foreign.name, foreign.repo], ['#2', 'me/lib'])
+  assert.equal(foreign.name, 'me/lib#2')
 })
 
 test('details: findings in order, threads once, repeats counted', () => {

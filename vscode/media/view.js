@@ -27,18 +27,6 @@ function footer() {
   return foot
 }
 
-const TOTALS = [['failed', 'need attention'], ['waiting', 'waiting'], ['ready', 'ready'], ['unknown', 'not readable']]
-
-function totals() {
-  const line = el('div', 'totals')
-  for (const [name, word] of TOTALS.filter(([name]) => name !== 'unknown' || data.totals.unknown > 0)) {
-    const one = el('span', data.totals[name] > 0 ? name : 'off')
-    one.append(el('b', '', String(data.totals[name])), word)
-    line.append(one)
-  }
-  return line
-}
-
 function banner() {
   const line = el('div', 'banner', 'Sample data, no real pull requests ')
   line.append(button('link', '', { do: 'sample' }, 'Show the real ones'))
@@ -61,7 +49,6 @@ function empty() {
 function list(chosen) {
   const box = el('div', 'list')
   if (data.sample) box.append(banner())
-  if (chosen) box.append(totals())
   if (data.paused) box.append(el('div', 'paused', data.paused))
   box.append(...(chosen ? data.cards.map(card) : empty()))
   if (chosen && !wide) box.append(details(chosen, draw))

@@ -68,7 +68,7 @@ const list = [
     reportError: "rlp: can't read the review threads: GitHub answered 502",
     list: { bots: [review('claude', 'error', { error: 1 }), review('codex', 'findings', { findings: 1 }, [2, 0]), review('copilot', 'unknown', {})] },
   }],
-  [97, 'chore: move to the new runner', 'chore/runner', [], {
+  [97, 'chore: move to the new runner', '', ['CSV export:busy'], {
     ready: ready({ checks: checks('pending', 'Build'), bots: [bot('claude', 'waiting')] }),
   }],
   [102, 'fix: keep the order of the columns', '', ['Column order'], {
