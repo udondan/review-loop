@@ -846,14 +846,20 @@ branches checked out in any worktree of the open folders, and those an agent
 session worked on with `rlp` there (see `rlp recent`), each once, however many
 worktrees and sessions use it. It works with any agent, or none.
 
+![The overview in an editor tab: the pull requests of the window, and the findings of the one chosen beside them](https://raw.githubusercontent.com/udondan/review-loop/main/docs/images/vscode-tab.png)
+
 Each pull request has a card with its number and status (`blocked`, `waiting`,
 `ready`, `merged`, `closed`), its title, its sessions and worktrees, and the
 badges of the Claude Code plugin: its checks, what keeps it from a merge and
 its bots. Below the cards, or beside them where there is room, three tabs show
 the **Checks**, **Findings** and **Bots** of the one chosen, and the Bots tab
 switches bots on and off: for a pull request with its labels, and without one
-for the checkout. A click opens a check, a pull request, the file of a finding
-in its worktree, a worktree, or the chat or terminal of a Claude Code session.
+for the checkout:
+
+![The overview in the sidebar: the pull requests, and below them the bots of the one chosen, each with a button that switches it](https://raw.githubusercontent.com/udondan/review-loop/main/docs/images/vscode-sidebar.png)
+
+A click opens a check, a pull request, the file of a finding in its worktree, a
+worktree, or the chat or terminal of a Claude Code session.
 The status bar counts the pull requests by their status. The command "Review
 loop: Show sample data" shows invented ones in every state.
 

@@ -19,8 +19,11 @@ const report = (threads, entries = []) => ({ open: threads.filter(t => t.bot).ma
 
 const codex = { bot: 'codex' }
 const claude = { bot: 'claude' }
-const two = [thread(11, codex, 'src/download/retry.rs', 71), thread(12, codex, 'src/download/mod.rs', 204)]
-const many = [1, 2, 3, 4].map(i => thread(20 + i, i % 2 ? codex : claude, `packages/server/src/features/accounts/handlers/create_account_${i}.ts`, 40 + i))
+const two = [
+  { ...thread(11, codex, 'src/download/retry.rs', 71), finding: 'The last attempt waits although none follows' },
+  { ...thread(12, codex, 'src/download/mod.rs', 204), finding: 'A canceled download leaves its partial file behind' },
+]
+const many = [1, 2, 3, 4].map(i => ({ finding: `The handler returns before account ${i} is saved`, ...thread(20 + i, i % 2 ? codex : claude, `packages/server/src/features/accounts/handlers/create_account_${i}.ts`, 40 + i) }))
 const person = [thread(30, { author: 'ann' }, null, null)]
 
 const list = [

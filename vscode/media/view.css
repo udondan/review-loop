@@ -43,7 +43,7 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-off
 .beside { margin: 0; position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; box-sizing: border-box; padding: 0 8px 0 16px; border-left: 1px solid var(--vscode-panel-border, #8884); }
 h2 { font-size: 1.08em; margin: 0 0 4px; font-weight: 600; }
 .error { margin: 2px 0; color: var(--red); }
-.line { display: flex; gap: 10px; width: 100%; padding: 2px 4px; border-radius: 3px; min-width: 0; }
+.line { box-sizing: border-box; display: flex; gap: 10px; width: 100%; padding: 2px 4px; border-radius: 3px; min-width: 0; }
 button.line:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
 .word { flex: 0 0 92px; color: var(--tone); overflow-wrap: anywhere; }
 .line > .text { overflow-wrap: anywhere; min-width: 0; }
