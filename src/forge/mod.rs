@@ -230,6 +230,11 @@ pub trait Forge {
     /// The latest check runs and commit statuses of the commit `sha`; fails
     /// with `Forbidden` if the token may not read them.
     fn checks(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<Check>>>;
+    /// The checks of the commit `sha` whose workflow has a newest run that
+    /// waits for approval, as pending, each with the page of that run: an
+    /// earlier result no longer counts. None if the token may not read the
+    /// runs.
+    fn awaiting_approval(&self, pr: &PrRef, sha: &str) -> impl Future<Output = Result<Vec<Check>>>;
     /// The messages of the annotations of the check run `run`.
     fn annotations(&self, pr: &PrRef, run: u64) -> impl Future<Output = Result<Vec<String>>>;
     /// What the commit `sha` changes compared with its merge base with the
