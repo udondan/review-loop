@@ -752,24 +752,28 @@ async fn stops_when_a_bot_declines() {
     );
 }
 
-/// A bot that does not answer is asked again after `request.retry_secs`.
-/// The pull request is closed at the third poll, so a slow machine has as many
-/// polls as a fast one.
-#[tokio::test]
-async fn asks_again_after_the_retry() {
-    let server = MockServer::start().await;
-    let setup = Setup::new(&server.uri());
+/// Closes the pull request after `polls` polls of a watch with `--request`, so
+/// a slow machine has as many as a fast one.
+async fn serve_closed_after(server: &MockServer, polls: usize) {
     // With `--request`, each poll reads the pull request twice.
     let reads = AtomicUsize::new(0);
     Mock::given(method("GET"))
         .and(path("/repos/octo/repo/pulls/7"))
-        .and(move |_: &Request| reads.fetch_add(1, Ordering::Relaxed) >= 4)
+        .and(move |_: &Request| reads.fetch_add(1, Ordering::Relaxed) >= 2 * polls)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "state": "closed", "head": { "sha": HEAD }, "base": { "ref": "main" },
         })))
         .with_priority(1)
-        .mount(&server)
+        .mount(server)
         .await;
+}
+
+/// A bot that does not answer is asked again after `request.retry_secs`.
+#[tokio::test]
+async fn asks_again_after_the_retry() {
+    let server = MockServer::start().await;
+    let setup = Setup::new(&server.uri());
+    serve_closed_after(&server, 2).await;
     serve_waiting(&server, &setup, &[]).await;
     add_rule(&setup);
     setup.configure("request.retry_secs = 1\n");
@@ -814,6 +818,7 @@ async fn asks_once_per_result_under_the_clean_streak() {
         comments: json!([codex_clean(), again]),
         ..Pull::default()
     };
+    serve_closed_after(&server, 6).await;
     serve(&server, pull).await;
     let setup = Setup::new(&server.uri());
     let args = [
@@ -827,8 +832,6 @@ async fn asks_once_per_result_under_the_clean_streak() {
         "--dry-run",
         "--interval",
         "0",
-        "--timeout",
-        "1",
     ];
     let (result, text) = setup.run_out(&args).await;
     assert!(result.unwrap_err().is::<NotReady>());
@@ -837,6 +840,7 @@ async fn asks_once_per_result_under_the_clean_streak() {
         .filter(|l| *l == "WOULD_REQUEST codex comment @codex review")
         .count();
     assert_eq!(asked, 2, "{text}");
+    assert!(text.ends_with("CLOSED\n"), "{text}");
 }
 
 /// A pull request behind a base that wants it up to date is reported once.
