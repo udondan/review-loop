@@ -297,7 +297,16 @@ impl Overview {
     // --- Reading ---
 
     fn rlp(&self, args: Vec<String>, cwd: &[PathBuf]) -> LocalBoxFuture<'static, Output> {
-        let job = (self.tools.rlp)(args, first_dir(cwd).unwrap_or_else(|| ".".into()));
+        let Some(dir) = first_dir(cwd) else {
+            // Anywhere else, it could change another checkout.
+            let stderr = "rlp: the folder is gone".to_owned();
+            let gone = Output {
+                stderr,
+                ..Output::default()
+            };
+            return Box::pin(std::future::ready(gone));
+        };
+        let job = (self.tools.rlp)(args, dir);
         Box::pin(async { timeout(TIMEOUT, job).await.unwrap_or_default() })
     }
 

@@ -529,6 +529,17 @@ async fn without_a_pull_request_switches_the_bots_of_the_checkout() {
         host.until("the reset", |_| home.switches().len() == 2).await;
         assert_eq!(home.switches(), ["bots on --local gemini", "bots reset --local"]);
 
+            // Once its folder is gone, no other checkout is changed.
+            host.until("the bots again", |s| s["busy"].is_null() && !s["plain"].is_null())
+                .await;
+            let (app, away) = (&home.app, home.dir.path().join("away"));
+            fs::rename(app, &away).unwrap();
+            host.say(&json!({ "do": "reset", "pr": null })).await;
+            host.until("the failure", |s| s["failed"] == "rlp: the folder is gone")
+                .await;
+            assert_eq!(home.switches().len(), 2);
+            fs::rename(&away, app).unwrap();
+
         // Several repositories may each have their own.
         let other = home.dir.path().join("other");
         checkout(&other, "https://github.com/me/other.git");

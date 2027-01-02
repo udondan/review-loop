@@ -39,6 +39,10 @@ impl Entry {
             })
     }
 
+    pub fn is_merged(&self) -> bool {
+        self.ready.as_ref().is_some_and(|ready| ready.merged)
+    }
+
     pub fn is_closed(&self) -> bool {
         self.ready.as_ref().is_some_and(|ready| ready.closed)
     }

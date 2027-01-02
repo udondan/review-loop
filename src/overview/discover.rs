@@ -130,7 +130,7 @@ impl Tools {
         }
         join_all(found.into_iter().map(|(git_dir, folder)| async move {
             let cwd = Some(folder.as_path());
-            let format = "--format=%(refname:short)%09%(push:remotename)";
+            let format = "--format=%(refname)%09%(push:remotename)";
             let push = ["for-each-ref", format, "refs/heads"];
             let (trees, remotes, push) = tokio::join!(
                 self.run("git", &["worktree", "list", "--porcelain"], cwd),
@@ -145,7 +145,8 @@ impl Tools {
                 git_dir,
                 root: folder.clone(),
                 trees,
-                remotes: parse_remotes(&remotes.stdout),
+                remotes: parse_remotes(&remotes.stdout, "(fetch)"),
+                targets: parse_remotes(&remotes.stdout, "(push)"),
                 push: parse_push_remotes(&push.stdout),
                 prs: Vec::new(),
             }

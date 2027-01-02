@@ -90,11 +90,9 @@ impl Reader {
         })
     }
 
-    /// Asks for a read; one that waits already takes the wish on.
+    /// Asks for a read; one that waits already takes the wish on, also at a
+    /// rate limit.
     pub(super) fn want(&mut self, row: &Row, depth: Depth, max_age: u64) {
-        if now_ms() < self.limited {
-            return;
-        }
         let job = Job {
             cwd: row.cwd.clone(),
             depth,
@@ -179,7 +177,12 @@ impl Reader {
                 };
                 let now = now_ms();
                 let entry = self.entries.entry(ask.pr.clone()).or_default();
+                let was_merged = entry.is_merged();
                 (entry.ready, entry.error) = split(ready);
+                if entry.is_merged() && !was_merged {
+                    // They are from before, and would stay for good.
+                    (entry.report, entry.list) = (None, None);
+                }
                 entry.checked = now;
                 entry.old = false;
                 if ask.max_age <= FRESH_S {
@@ -364,9 +367,10 @@ mod tests {
         reader.pump();
         assert!(reader.asks.is_empty() && reader.entries["a/b#1"].ready.is_some());
 
+        // The one that waited, and the wish made meanwhile.
         reader.limited = now_ms() - 1;
         reader.pump();
-        assert_eq!(answer(&mut reader, |_| output(1, &json!({}))).len(), 1);
+        assert_eq!(answer(&mut reader, |_| output(0, &json!({}))).len(), 4);
         assert_eq!(reader.paused(), None);
 
         // Also of the details, what was known stays.
@@ -408,6 +412,23 @@ mod tests {
         let entry = &reader.entries["a/b#1"];
         assert_eq!(entry.error.as_deref(), Some("rlp did not run"));
         assert_eq!(entry.ready, None);
+    }
+
+    #[test]
+    fn a_merge_since_the_last_start_reads_the_details_anew() {
+        let (dir, mut reader) = reader();
+        let all = rows([1]);
+        reader.read_all(&all);
+        answer(&mut reader, |_| output(0, &json!({})));
+        let mut again = Reader::new(Cache::new(dir.path().join("pulls")));
+        again.take(&all);
+        answer(&mut again, |_| {
+            output(1, &json!({ "closed": true, "merged": true }))
+        });
+        assert_eq!(again.entries["a/b#1"].report, None);
+        again.read_details(&all);
+        assert_eq!(answer(&mut again, |_| output(0, &json!({}))).len(), 2);
+        assert!(again.entries["a/b#1"].is_final());
     }
 
     #[test]

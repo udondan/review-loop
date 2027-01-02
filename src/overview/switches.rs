@@ -2,7 +2,7 @@
 //! waits for the same bots, and without one for the checkout.
 
 use super::ask::Output;
-use super::entry::{Entry, List};
+use super::entry::{Entry, List, Listed};
 use super::protocol::Busy;
 use super::{Done, Overview};
 
@@ -14,22 +14,30 @@ pub(super) struct Switch {
     to: Option<(String, &'static str)>,
 }
 
-/// The arguments of rlp that switch a bot for the checkout. While no list
-/// chooses the bots, rlp starts one from the required bots alone: turning off
-/// one that is on by itself names the others instead, so they stay on.
-fn switch_args(list: &List, name: &str, verb: &str) -> Vec<String> {
-    let others = list.bots.iter().filter(|b| b.bot != name && b.is_on());
-    let others: Vec<_> = others.map(|b| b.bot.as_str()).collect();
-    let is_auto = list
+/// The commands of rlp that switch a bot for the checkout. While no list
+/// chooses the bots, rlp starts one from the required bots alone: turning one
+/// off names the others first, so they stay on.
+fn commands(list: &List, name: &str, verb: &str) -> Vec<Vec<String>> {
+    let is_auto = |bot: &&Listed| bot.active == "auto";
+    let (own, others): (Vec<_>, Vec<_>) = list
         .bots
         .iter()
-        .any(|b| b.bot == name && b.active == "auto");
-    let args = if verb == "off" && is_auto && !others.is_empty() {
-        [vec!["bots", "on", "--local"], others].concat()
+        .filter(|b| b.is_on())
+        .partition(|b| b.bot == name);
+    let switch = vec!["bots", verb, "--local", name];
+    let names = others.iter().map(|b| b.bot.as_str());
+    let keep = ["bots", "on", "--local"].into_iter().chain(names).collect();
+    let is_chosen = !list.bots.iter().any(|b| is_auto(&b));
+    let all = if verb == "on" || is_chosen || others.is_empty() {
+        vec![switch]
+    } else if own.iter().any(is_auto) {
+        vec![keep]
     } else {
-        vec!["bots", verb, "--local", name]
+        // A required one is on that list too.
+        vec![keep, switch]
     };
-    args.into_iter().map(str::to_owned).collect()
+    let owned = |args: Vec<&str>| args.into_iter().map(str::to_owned).collect();
+    all.into_iter().map(owned).collect()
 }
 
 /// Switches a bot of a list, before rlp is asked anew.
@@ -63,8 +71,8 @@ impl Overview {
         }
         let verb = if bot.is_on() { "off" } else { "on" };
         let args = match pr {
-            None => switch_args(list, name, verb),
-            Some(pr) => ["bots", verb, name, "--pr", pr].map(str::to_owned).into(),
+            None => commands(list, name, verb),
+            Some(pr) => vec![["bots", verb, name, "--pr", pr].map(str::to_owned).into()],
         };
         if self.sample.is_some() {
             return self.change_sample(pr, |list| flip(list, name, verb));
@@ -83,7 +91,7 @@ impl Overview {
         if self.sample.is_some() {
             return self.change_sample(pr, |list| "user".clone_into(&mut list.source));
         }
-        let args = ["bots", "reset", "--local"].map(str::to_owned).into();
+        let args = vec![["bots", "reset", "--local"].map(str::to_owned).into()];
         let pr = pr.cloned();
         self.switch(Switch { pr, to: None }, args);
     }
@@ -99,7 +107,7 @@ impl Overview {
         self.send();
     }
 
-    pub(super) fn switch(&mut self, switch: Switch, args: Vec<String>) {
+    pub(super) fn switch(&mut self, switch: Switch, commands: Vec<Vec<String>>) {
         let bot = switch
             .to
             .as_ref()
@@ -110,13 +118,23 @@ impl Overview {
         });
         self.failed = None;
         self.send();
-        self.tell("log", format!("rlp {}", args.join(" ")));
+        for args in &commands {
+            self.tell("log", format!("rlp {}", args.join(" ")));
+        }
         let row = self.rows.iter().find(|r| Some(&r.pr) == switch.pr.as_ref());
         let root = || self.repos.iter().take(1).map(|r| r.root.clone()).collect();
         let cwd = row.map_or_else(root, |row| row.cwd.clone());
-        let job = self.rlp(args, &cwd);
-        self.jobs
-            .push(Box::pin(async move { Done::Switched(switch, job.await) }));
+        let jobs: Vec<_> = commands.into_iter().map(|c| self.rlp(c, &cwd)).collect();
+        self.jobs.push(Box::pin(async move {
+            let mut got = Output::default();
+            for job in jobs {
+                got = job.await;
+                if got.code != Some(0) {
+                    break;
+                }
+            }
+            Done::Switched(switch, got)
+        }));
     }
 
     pub(super) fn switched(&mut self, switch: Switch, got: &Output) {
@@ -169,10 +187,18 @@ mod tests {
             { "bot": "a", "active": "auto" }, { "bot": "b", "active": "auto" }, { "bot": "c", "active": "off" },
         ] }))
         .unwrap();
-        let args = |list: &List, name, verb| switch_args(list, name, verb).join(" ");
-        assert_eq!(args(&list, "a", "off"), "bots on --local b");
-        assert_eq!(args(&list, "c", "on"), "bots on --local c");
+        let text = |list: &List, name, verb| {
+            let all = commands(list, name, verb);
+            all.iter().map(|c| c.join(" ")).collect::<Vec<_>>()
+        };
+        assert_eq!(text(&list, "a", "off"), ["bots on --local b"]);
+        assert_eq!(text(&list, "c", "on"), ["bots on --local c"]);
+        // Required, beside one that is on by itself.
         flip(&mut list, "a", "on");
-        assert_eq!(args(&list, "a", "off"), "bots off --local a");
+        let both = ["bots on --local b", "bots off --local a"];
+        assert_eq!(text(&list, "a", "off"), both);
+        // Chosen by a list.
+        flip(&mut list, "b", "on");
+        assert_eq!(text(&list, "a", "off"), ["bots off --local a"]);
     }
 }

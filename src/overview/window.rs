@@ -29,9 +29,10 @@ pub struct Repo {
     /// The folder of the window it was found by.
     pub root: PathBuf,
     pub trees: Vec<Tree>,
-    /// The repositories on GitHub by remote, and the remote each branch
-    /// pushes to.
+    /// The repositories on GitHub that the remotes fetch from and push to,
+    /// and the remote each branch pushes to.
     pub remotes: BTreeMap<String, String>,
+    pub targets: BTreeMap<String, String>,
     pub push: BTreeMap<String, String>,
     pub prs: Vec<OpenPull>,
 }
@@ -124,7 +125,7 @@ pub fn pull_of_tree<'a>(tree: &Tree, repo: &'a Repo) -> Option<&'a OpenPull> {
     let to = repo
         .push
         .get(branch)
-        .and_then(|name| repo.remotes.get(name));
+        .and_then(|name| repo.targets.get(name));
     let owns = |repo: &String, owner: &str| {
         repo.split_once('/')
             .is_some_and(|(own, _)| own.eq_ignore_ascii_case(owner))
@@ -133,7 +134,7 @@ pub fn pull_of_tree<'a>(tree: &Tree, repo: &'a Repo) -> Option<&'a OpenPull> {
         p.branch == *branch
             && match to {
                 Some(to) => owns(to, &p.owner),
-                None => repo.remotes.values().any(|repo| owns(repo, &p.owner)),
+                None => repo.targets.values().any(|repo| owns(repo, &p.owner)),
             }
     })
 }
@@ -294,6 +295,7 @@ mod tests {
             trees,
             prs,
             remotes: [("origin".into(), "me/app".into())].into(),
+            targets: [("origin".into(), "me/app".into())].into(),
             ..Repo::default()
         }
     }
@@ -424,9 +426,12 @@ mod tests {
         assert_eq!(detached.unwrap().pr, "me/app#2");
 
         at.prs = vec![pull(1, "x", "org", "h")];
-        at.remotes.insert("up".into(), "org/app".into());
+        at.targets.insert("up".into(), "org/app".into());
         assert!(pull_of_tree(&tree("/app", Some("x")), &at).is_some());
         at.push.insert("x".into(), "origin".into());
         assert_eq!(pull_of_tree(&tree("/app", Some("x")), &at), None);
+        // It fetches from one repository and pushes to another.
+        at.targets.insert("origin".into(), "org/app".into());
+        assert!(pull_of_tree(&tree("/app", Some("x")), &at).is_some());
     }
 }
