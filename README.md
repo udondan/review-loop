@@ -85,6 +85,12 @@ rlp rule rm unwrap-in-tests [--repo]
 rlp list owner/repo#123     # the recorded findings of a pull request
 rlp list <url> --json       # the same as JSON lines
 
+# The pull requests rlp worked on in the last 30 days, in which directory and
+# in which session of Claude Code or Codex, the latest first: a line for each
+# directory and session, so a pull request may have several. Commands with
+# --max-age, which only show one, don't count. With --json, as JSON lines.
+rlp recent
+
 # What each bot came to for the head of the pull request, and the open
 # review threads. With --json, one JSON object.
 rlp status owner/repo#123

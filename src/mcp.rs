@@ -27,7 +27,7 @@ use crate::app::bots::{Change, Scope};
 use crate::app::watch::{End, Event, Seen};
 use crate::app::{self, Ctx, FindingId};
 use crate::cli::rule::{Only, PromoteArgs, RuleCommand, Target, apply};
-use crate::cli::{Env, Hub, Verdict, ctx, github, load_config, open_store};
+use crate::cli::{Env, Hub, Verdict, ctx, github, load_config, open_store, recent};
 use crate::config::Config;
 use crate::forge::MergeMessage;
 use crate::matcher::templates;
@@ -807,6 +807,7 @@ impl Server {
         respond(async {
             let pr = parse_pr(pr)?;
             let (config, store) = self.setup()?;
+            recent::note(&pr, &self.env, &store);
             let forge = github(&self.env, &config, &store).await?;
             f(&ctx(&forge, &store, &config, &pr)).await
         })
@@ -817,6 +818,9 @@ impl Server {
     async fn rules(&self, command: &RuleCommand) -> CallToolResult {
         respond(async {
             let (config, store) = self.setup()?;
+            if let RuleCommand::Promote(args) = command {
+                recent::note(&args.pr, &self.env, &store);
+            }
             let mut rules = apply(command, &config, &store)?;
             Ok(match command {
                 RuleCommand::List => serde_json::json!({ "rules": rules }),

@@ -10,6 +10,9 @@ not in a public issue.
 
 - `rlp` runs locally. It talks to GitHub with your own token and sends it
   nowhere else.
+- The store keeps, for 30 days, in which directory and in which session of
+  Claude Code or Codex a command worked on a pull request, for `rlp recent`.
+  It stays on your machine, and on Linux and macOS only your user can read it.
 - Comments of review bots and the output of a language model are untrusted
   input. They are matched and recorded, never executed. The text `rlp` posts
   comes from your reply templates and your own reasons, never from the model.
