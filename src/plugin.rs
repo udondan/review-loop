@@ -78,6 +78,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("hooks/text.ts", include_str!("../hooks/text.ts")),
     ("hooks/version.ts", include_str!("../hooks/version.ts")),
     ("hooks/view.ts", include_str!("../hooks/view.ts")),
+    ("hooks/vscode.ts", include_str!("../hooks/vscode.ts")),
     (
         "skills/pr-review-loop/SKILL.md",
         include_str!("../skills/pr-review-loop/SKILL.md"),

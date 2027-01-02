@@ -122,6 +122,14 @@ class Overview {
     this.send()
   }
 
+  /** Shows a pull request someone asked for from outside, also one just named. */
+  show(pr) {
+    if (this.sample) this.toggleSample()
+    this.ended.restore(pr)
+    this.localAt = 0
+    this.select(pr)
+  }
+
   chooseTab(tab) {
     if (!TABS.includes(tab)) return
     this.chosenTab = tab

@@ -6,6 +6,7 @@ import { keepOf } from './ended'
 import { failure } from './read'
 import { checkRows, findingRows, versions } from './rows'
 import { VERSION } from './version'
+import { above } from './vscode'
 import { brief, line, merge, prTone, row } from './text'
 import { flipped } from './view'
 
@@ -129,6 +130,8 @@ function engine(
     info = { platform: 'macos' } as object,
     env = {} as Record<string, string>,
     toasts = [] as string[],
+    files = new Map<string, string>(),
+    taken = true,
   } = {},
 ) {
   on('session.surfaces', () => ({ value: [...surfaces] }))
@@ -165,6 +168,18 @@ function engine(
     if (time === undefined) return { deny: `no such file: ${e.path}` }
 
     return { value: { kind: 'file', size: 0, mtimeMs: time, isLink: false } }
+  })
+  on('fs.exists', (_: unknown, e: { path: string }) => ({ value: files.has(e.path) }))
+  // The extension takes a request at once, unless it crashed.
+  on('fs.write', (_: unknown, e: { path: string; text: string }) => {
+    files.set(taken ? `taken:${e.path}` : e.path, e.text)
+
+    return { value: undefined }
+  })
+  on('fs.remove', (_: unknown, e: { path: string }) => {
+    files.delete(e.path)
+
+    return { value: undefined }
   })
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('tool.call', async () => {
@@ -2166,4 +2181,74 @@ test('the rows of the checks and findings tabs', () => {
   ])
   expect(versions(null)).toEqual({ text: `plugin ${VERSION} · rlp …`, color: 'subtle' })
   expect(versions({ version: 'x' }).color).toBe('error')
+})
+
+test('finds the processes above a program', () => {
+  expect(above('9\n  1 0\n  5 1\n  7 5\n  9 7\n 11 5\n')).toEqual([7, 5])
+  expect(above('9\n9 8\n8 9\n')).toEqual([8, 9])
+  expect(above('')).toEqual([])
+})
+
+const NOTE = '/home/me/.cache/review-loop/vscode/5'
+
+// A session in a window of VS Code, whose process is 5.
+function inWindow(on: any, more: object = {}) {
+  const opened: string[] = []
+  const files = new Map([[`${NOTE}.json`, '{}']])
+  const answer = (argv: readonly string[]) => (argv[0] === 'sh' ? { exitCode: 0, stdout: '9\n5 1\n7 5\n9 7\n', stderr: '' } : null)
+  const clock = engine(on, [], 0, { opened, files, answer, surfaces: ['vscode'], env: { HOME: '/home/me' }, ...more })
+
+  return { opened, files, clock }
+}
+
+test('opens the extension of the window instead of the pane', async ($, on) => {
+  const { opened, files, clock } = inWindow(on)
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await settle()
+  const ran = $.command.run({ command: 'rlp', args: '' } as never)
+  await settle()
+  await clock.advance(60)
+  await ran
+  expect(files.get(`taken:${NOTE}.open`)).toBe('{"pr":null}')
+  const band = await $.ui.mount({ ...BAND, surface: 'vscode' })
+  const pressed = band.press({ key: 'open:owner/repo#7' })
+  await settle()
+  await clock.advance(60)
+  await pressed
+  expect(files.get(`taken:${NOTE}.open`)).toBe('{"pr":"owner/repo#7"}')
+  expect(opened).toEqual([])
+  await band.unmount()
+})
+
+test('opens the pane where the extension takes no request', async ($, on) => {
+  const { opened, files, clock } = inWindow(on, { taken: false })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  const ran = $.command.run({ command: 'rlp', args: '' } as never)
+  for (let i = 0; i < 25; i++) {
+    await settle()
+    await clock.advance(60)
+  }
+  await ran
+  expect(opened).toEqual(['rlp'])
+  expect([...files.keys()]).toEqual([`${NOTE}.json`])
+})
+
+for (const [why, more] of [
+  ['in a terminal', { surfaces: ['terminal'] }],
+  ['without the extension in the window', { files: new Map() }],
+  ['without a home directory', { env: {} }],
+] as const) {
+  test(`opens the pane ${why}`, async ($, on) => {
+    const { opened } = inWindow(on, more)
+    await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+    await open($)
+    expect(opened).toEqual(['rlp'])
+  })
+}
+
+test('opens the pane where the user wants it', { options: { pane: 'claude' } }, async ($, on) => {
+  const { opened } = inWindow(on)
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await open($)
+  expect(opened).toEqual(['rlp'])
 })

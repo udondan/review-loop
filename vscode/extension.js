@@ -2,6 +2,7 @@
 const vscode = require('vscode')
 const { Overview } = require('./lib/overview')
 const { attach } = require('./lib/page')
+const { Requests } = require('./lib/requests')
 
 // How often it looks whether rlp changed what it keeps of a pull request: a
 // look at the time of a file, which asks neither rlp nor GitHub.
@@ -19,10 +20,17 @@ function activate(context) {
     attach(view, tab, context.extensionUri)
     tab.onDidDispose(() => { tab = undefined })
   }
+  // Where the overview is open in a tab already, it stays there.
+  const show = pr => {
+    if (pr !== null) view.show(pr)
+    if (tab) tab.reveal()
+    else void vscode.commands.executeCommand('reviewLoop.prs.focus')
+  }
   const timer = setInterval(() => void view.tick(), TICK_MS)
   context.subscriptions.push(
     output,
     view,
+    new Requests(show, { log: view.log }),
     { dispose: () => clearInterval(timer) },
     vscode.window.registerWebviewViewProvider('reviewLoop.prs', { resolveWebviewView: surface => attach(view, surface, context.extensionUri) }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => { view.localAt = 0 }),
