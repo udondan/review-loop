@@ -30,11 +30,13 @@ pub(super) fn above(pid: Option<u32>, parents: &Parents) -> Vec<u32> {
 }
 
 /// The file `path` of a worktree, if it is there. The path comes from GitHub
-/// and must not lead out of it.
+/// and must not lead out of it, also not through a link.
 pub(super) fn file_in(tree: &Path, path: &str) -> Option<PathBuf> {
     let is_plain = |part| matches!(part, Component::Normal(_));
     let file = tree.join(path);
-    (Path::new(path).components().all(is_plain) && file.is_file()).then_some(file)
+    let (real, root) = (file.canonicalize().ok()?, tree.canonicalize().ok()?);
+    let is_inside = Path::new(path).components().all(is_plain) && real.starts_with(root);
+    (is_inside && real.is_file()).then_some(file)
 }
 
 #[cfg(test)]
@@ -76,5 +78,12 @@ mod tests {
         assert_eq!(file_in(&tree, "../out"), None);
         assert_eq!(file_in(&tree, tree.join("in").to_str().unwrap()), None);
         assert_eq!(file_in(&tree, "gone"), None);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.path(), tree.join("link")).unwrap();
+            assert_eq!(file_in(&tree, "link/out"), None);
+            let back = file_in(&tree, "link/tree/in");
+            assert_eq!(back, Some(tree.join("link/tree/in")));
+        }
     }
 }

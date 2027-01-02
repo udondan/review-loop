@@ -783,6 +783,7 @@ pub async fn token(env: &Env, command: &[String]) -> Result<String> {
     };
     let output = tokio::process::Command::new(program)
         .args(args)
+        .current_dir(&env.cwd)
         .output()
         .await
         .with_context(|| format!("can't run {program} for a GitHub token: {hint}"))?;
@@ -1235,6 +1236,15 @@ mod tests {
         let printf = command(&["printf", " tok\\n"]);
         assert_eq!(token(&env(Some("env")), &printf).await.unwrap(), "env");
         assert_eq!(token(&env(None), &printf).await.unwrap(), "tok");
+        // It runs where the command does, as it may depend on the checkout.
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(dir.path().join("token"), "here").unwrap();
+        let there = Env {
+            cwd: dir.path().to_path_buf(),
+            ..env(None)
+        };
+        let cat = command(&["cat", "token"]);
+        assert_eq!(token(&there, &cat).await.unwrap(), "here");
         let err = |r: Result<String>| format!("{:#}", r.unwrap_err());
         assert_eq!(
             err(token(&env(None), &[]).await),
