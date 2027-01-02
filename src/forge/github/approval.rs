@@ -74,13 +74,13 @@ pub(super) async fn read(github: &GitHub, pr: &PrRef, sha: &str) -> Result<Vec<C
 /// whose workflow has a newest run that waits. They are pending, with the
 /// page of that run.
 fn waiting(runs: &[Run], reported: Vec<Report>) -> Vec<Check> {
-    let mut newest: BTreeMap<u64, &Run> = BTreeMap::new();
-    for run in runs {
-        let latest = newest.entry(run.workflow_id).or_insert(run);
-        if run.id > latest.id {
-            *latest = run;
-        }
-    }
+    let mut sorted: Vec<&Run> = runs.iter().collect();
+    sorted.sort_unstable_by_key(|run| run.id);
+    // The last one of a workflow stays.
+    let newest: BTreeMap<u64, &Run> = sorted
+        .into_iter()
+        .map(|run| (run.workflow_id, run))
+        .collect();
     let by_suite: BTreeMap<u64, &Run> = runs
         .iter()
         .map(|run| (run.check_suite_id, newest[&run.workflow_id]))
