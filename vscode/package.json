@@ -1,0 +1,109 @@
+{
+  "name": "review-loop",
+  "displayName": "Review loop",
+  "description": "See the checks, findings and review bots of the pull requests of all worktrees and agent sessions of a window",
+  "version": "0.3.8",
+  "publisher": "udondan",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.94.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Review loop",
+      "properties": {
+        "reviewLoop.rlpPath": {
+          "type": "string",
+          "default": "rlp",
+          "scope": "machine",
+          "description": "The rlp program to run."
+        },
+        "reviewLoop.keepMerged": {
+          "type": "string",
+          "default": "manual",
+          "description": "How long merged and closed pull requests stay: manual (until you remove them), a number of minutes, or 0 (not at all)."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "reviewLoop",
+          "title": "Review loop",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "reviewLoop": [
+        {
+          "type": "webview",
+          "id": "reviewLoop.prs",
+          "name": "Overview",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "reviewLoop.refresh",
+        "title": "Refresh",
+        "category": "Review loop",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "reviewLoop.openTab",
+        "title": "Open overview as editor tab",
+        "category": "Review loop",
+        "icon": "$(multiple-windows)"
+      },
+      {
+        "command": "reviewLoop.sample",
+        "title": "Show sample data (on/off)",
+        "category": "Review loop",
+        "icon": "$(beaker)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "reviewLoop.openTab",
+          "when": "view == reviewLoop.prs",
+          "group": "navigation@1"
+        },
+        {
+          "command": "reviewLoop.refresh",
+          "when": "view == reviewLoop.prs",
+          "group": "navigation@2"
+        },
+        {
+          "command": "reviewLoop.sample",
+          "when": "view == reviewLoop.prs",
+          "group": "navigation@3"
+        }
+      ]
+    }
+  },
+  "homepage": "https://github.com/udondan/review-loop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/udondan/review-loop"
+  }
+}

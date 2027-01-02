@@ -13,6 +13,10 @@ not in a public issue.
 - The store keeps, for 30 days, in which directory and in which session of
   Claude Code or Codex a command worked on a pull request, for `rlp recent`.
   It stays on your machine, and on Linux and macOS only your user can read it.
+- The extension for VS Code shows what bots and people wrote only as text,
+  opens only `https` pages and files inside the worktree of a finding, and
+  doesn't run in a workspace you don't trust. It keeps what it shows in files
+  that on Linux and macOS only your user can read.
 - Comments of review bots and the output of a language model are untrusted
   input. They are matched and recorded, never executed. The text `rlp` posts
   comes from your reply templates and your own reasons, never from the model.

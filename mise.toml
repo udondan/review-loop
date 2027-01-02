@@ -71,6 +71,11 @@ run = ".githooks/pre-push"
 description = "Validate and test the Claude Code plugin with the claude CLI"
 run = ["claude plugin validate .", "claude plugin test ."]
 
+[tasks.vscode]
+description = "Test the VS Code extension"
+dir = "vscode"
+run = "node --test"
+
 [tasks.hooks]
 description = "Install the git hooks that run the checks of CI"
 run = "scripts/install-hooks.sh"

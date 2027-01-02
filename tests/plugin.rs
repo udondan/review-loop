@@ -371,7 +371,9 @@ async fn a_newer_rlp_updates_the_plugin_by_itself() {
     let news = plugin::heal(&env).await.unwrap();
     assert_eq!(
         news,
-        format!("updated the plugin to {VERSION} for claude; restart their sessions to load it")
+        format!(
+            "updated the plugin to {VERSION} for claude; restart their sessions or reload their windows to load it"
+        )
     );
     assert!(!lock.exists());
     assert_eq!(
@@ -443,4 +445,65 @@ async fn tells_when_it_could_not_update_the_plugin() {
     let mut env = env;
     env.data_dir = None;
     assert_eq!(plugin::heal(&env).await, None);
+}
+
+/// A fake `code` that lists `extensions`, one a line, and fails on `fail`.
+fn fake_code(setup: &Setup, extensions: &str, fail: &str) {
+    let bin = bin(setup);
+    fs::create_dir_all(&bin).unwrap();
+    let log = setup.dir.path().join("log");
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"code $*\" >> '{}'\ncase \"$*\" in\n\
+         {fail}) echo 'it broke' >&2; exit 1 ;;\n\
+         --list-extensions) printf '{extensions}' ;;\nesac\n",
+        log.display(),
+    );
+    let file = bin.join("code");
+    fs::write(&file, script).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[tokio::test]
+async fn installs_the_extension_for_vs_code() {
+    let setup = Setup::new("http://127.0.0.1:9");
+    let err = setup.run(&["plugin", "install", "vscode"]).await;
+    let err = err.unwrap_err().to_string();
+    assert!(
+        err.contains("can't find `code` on the PATH: in VS Code"),
+        "{err}"
+    );
+
+    fake_code(&setup, "", "never");
+    let out = setup.run(&["plugin", "install", "vscode"]).await.unwrap();
+    assert_eq!(
+        out,
+        format!(
+            "INSTALLED vscode {VERSION}\nReload the windows of VS Code to load the extension.\n"
+        )
+    );
+    let package = plugin_dir(&setup).join("vscode.vsix");
+    assert!(fs::read(&package).unwrap().starts_with(b"PK"));
+    assert_eq!(
+        log(&setup),
+        format!("code --force --install-extension {}\n", package.display())
+    );
+}
+
+#[tokio::test]
+async fn updates_the_extension_only_where_it_is_installed() {
+    let setup = Setup::new("http://127.0.0.1:9");
+    fake_code(&setup, "other.review-loop\\n", "never");
+    let out = setup.run(&["plugin", "update"]).await.unwrap();
+    assert!(out.contains("rlp plugin install vscode"), "{out}");
+
+    fake_code(&setup, "a.b\\nUdondan.review-loop\\n", "never");
+    let out = setup.run(&["--json", "plugin", "update"]).await.unwrap();
+    assert_eq!(
+        out,
+        format!("{{\"action\":\"UPDATED\",\"agent\":\"vscode\",\"version\":\"{VERSION}\"}}\n")
+    );
+
+    fake_code(&setup, "", "--force*");
+    let err = setup.run(&["plugin", "install", "vscode"]).await;
+    assert_eq!(err.unwrap_err().to_string(), "code failed: it broke");
 }

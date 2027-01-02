@@ -24,6 +24,7 @@ mise run lint       # cargo fmt --check and clippy with warnings as errors
 mise run test       # all tests
 mise run coverage   # every changed line must be covered
 mise run plugin     # the Claude Code plugin under hooks/, with the claude CLI
+mise run vscode     # the VS Code extension under vscode/
 ```
 
 - **Coverage is 100 %**, for the project and for every pull request. Code

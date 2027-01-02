@@ -1,0 +1,76 @@
+/* Fixed colors, as in the Claude pane: themes may turn their yellow into another color. */
+:root { --red: #f14c4c; --yellow: #e5b93c; --green: #3fb950; --purple: #a371f7; --blue: #3794ff; }
+body.vscode-light, body.vscode-high-contrast-light { --red: #c62828; --yellow: #8a6100; --green: #1a7f37; --purple: #8250df; --blue: #0969da; }
+.failed { --tone: var(--red); }
+.waiting, .unknown { --tone: var(--yellow); }
+.ready { --tone: var(--green); }
+.merged { --tone: var(--purple); }
+.off, .closed, .loading { --tone: var(--vscode-descriptionForeground, #8b8b8b); }
+body { padding: 0; margin: 0; font: var(--vscode-font-size, 13px)/1.45 var(--vscode-font-family, sans-serif); color: var(--vscode-foreground); }
+#app { padding: 10px 12px 20px; }
+#app.split { display: grid; grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.list { container-type: inline-size; min-width: 0; }
+button { all: unset; cursor: pointer; box-sizing: border-box; }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.totals { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
+.totals b { font-size: 1.5em; font-weight: 600; margin-right: 4px; }
+.paused { margin-bottom: 10px; color: var(--yellow); }
+.totals span b, .dot { color: var(--tone); }
+.card { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 0 8px; border-left: 3px solid var(--tone); background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent); border-radius: 3px; padding: 6px 6px 7px 9px; margin-bottom: 5px; cursor: pointer; }
+.card:hover { background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
+.card.open { background: var(--vscode-list-inactiveSelectionBackground, color-mix(in srgb, var(--vscode-foreground) 14%, transparent)); }
+.lead { grid-row: span 2; display: grid; align-content: start; color: var(--tone); }
+.no { font-weight: 600; }
+.status { font-size: .92em; }
+.main { display: grid; align-content: start; gap: 1px; min-width: 0; }
+.title { font-weight: 600; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.side { display: flex; align-items: flex-start; }
+.out { padding: 0 5px; border-radius: 3px; color: var(--vscode-descriptionForeground); }
+.out:hover { background: var(--vscode-toolbar-hoverBackground, #8883); color: var(--vscode-foreground); }
+.badges { grid-column: 2 / -1; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.badge { padding: 0 7px; border-radius: 9px; white-space: nowrap; color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, transparent); font-size: .92em; }
+.checks { display: inline-flex; gap: 8px; }
+.dot::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); margin-right: 4px; }
+.more, .where, .empty { color: var(--vscode-descriptionForeground); }
+.where { display: flex; flex-wrap: wrap; gap: 1px 12px; font-size: .92em; min-width: 0; }
+.where button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where button:hover { text-decoration: underline; color: var(--vscode-foreground); }
+.busy::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--blue); margin-right: 5px; }
+.banner { padding: 5px 10px; margin-bottom: 10px; border-radius: 3px; background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 18%, transparent); }
+.link { color: var(--vscode-textLink-foreground, #3794ff); }
+.link:hover { text-decoration: underline; }
+.details { margin-top: 16px; min-width: 0; }
+.beside { margin: 0; position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; box-sizing: border-box; padding: 0 8px 0 16px; border-left: 1px solid var(--vscode-panel-border, #8884); }
+h2 { font-size: 1.08em; margin: 0 0 4px; font-weight: 600; }
+.error { margin: 2px 0; color: var(--red); }
+.line { display: flex; gap: 10px; width: 100%; padding: 2px 4px; border-radius: 3px; min-width: 0; }
+button.line:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+.word { flex: 0 0 92px; color: var(--tone); overflow-wrap: anywhere; }
+.line > .text { overflow-wrap: anywhere; min-width: 0; }
+.body { display: grid; min-width: 0; flex: 1; }
+.at { display: flex; gap: 6px; min-width: 0; }
+.at .bot { flex: none; }
+.at .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.say + .at, .note { color: var(--vscode-descriptionForeground); }
+.note { overflow-wrap: anywhere; }
+/* From before the reload, until it is read again. */
+.card.old .badges, .card.old .status { opacity: .55; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 4px 0 8px; border-bottom: 1px solid var(--vscode-panel-border, #8884); }
+.tab { display: inline-flex; gap: 8px; align-items: center; padding: 4px 1px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--vscode-panelTitle-inactiveForeground, var(--vscode-descriptionForeground)); }
+.tab:hover, .tab.on { color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground)); }
+.tab.on { border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder, #3794ff)); }
+.panel p { margin: 4px; }
+/* Keeps the three tabs in one line of a sidebar. */
+.list .tabs { gap: 0 11px; font-size: .94em; }
+.list .tab { gap: 5px; }
+.list .tab .dot::before { width: 7px; height: 7px; margin-right: 3px; }
+.bot-row { align-items: center; }
+.press { flex: none; padding: 1px 9px; border-radius: 3px; background: var(--vscode-button-secondaryBackground, #8883); color: var(--vscode-button-secondaryForeground, var(--vscode-foreground)); }
+.press:hover { background: var(--vscode-button-secondaryHoverBackground, #8885); }
+button:disabled { opacity: .5; cursor: default; }
+.origin { margin-left: 8px; font-size: .88em; color: var(--vscode-descriptionForeground); }
+.quiet { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px; }
+.foot { display: flex; gap: 14px; margin: 14px 0 6px; }
+.legend { display: grid; grid-template-columns: 22px 1fr; gap: 1px 6px; }
+.legend > :nth-child(odd) { text-align: center; }
+.where:empty, .badges:empty { display: none; }
