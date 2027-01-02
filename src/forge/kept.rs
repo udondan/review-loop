@@ -196,9 +196,11 @@ impl<F: Forge> Kept<F> {
                 .filter(|name| outdated(name))
                 .for_each(|name| self.forget(pr, name));
         };
-        // One without a kept state counts as open before: a merge by rlp
-        // forgets it.
-        if before.is_none_or(|before| before.open) != pull.open {
+        // One closed when it was last read may have been reopened and merged
+        // since. One without a kept state counts as open before: a merge by
+        // rlp forgets it.
+        let state = |pull: &Pull| (pull.open, pull.merged.is_some());
+        if before.map_or((true, false), state) != state(pull) {
             forget(&|name| name != PULL);
         } else if let Some(before) = before.filter(|before| before.head != pull.head) {
             let suffix = format!("-{}", before.head);
@@ -593,6 +595,20 @@ mod tests {
         forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), ["changes-main-new", PULL]);
 
+        // Reopened and merged since, which no command saw.
+        let merged = serde_json::json!({
+            "head": { "sha": "new" }, "base": { "ref": "main" }, "state": "closed",
+            "merged": true, "merge_commit_sha": "sum",
+        });
+        Mock::given(path("/repos/octo/repo/pulls/7"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(merged))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        forge.pull(&pr).await.unwrap();
+        assert_eq!(store.names(&pr), [PULL]);
+
+        store.save(&pr, THREADS, &0_u32).unwrap();
         serve("new", "open").mount(&server).await;
         forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), [PULL]);
