@@ -200,11 +200,17 @@ test('shows what the plugin of Claude Code asks for, and notes its window', asyn
     fs.writeFileSync(`${note}.open`, text)
     await until(() => !fs.existsSync(`${note}.open`), 'the request taken')
   }
-  await ask('{"pr":"me/app#7"}')
+  await ask('{"pr":"Me/App#7"}')
   await until(() => calls.length > before, 'the view')
   assert.deepEqual(calls.at(-1), ['command', 'reviewLoop.prs.focus'])
   assert.deepEqual([page.last().sample, page.last().selected], [false, 'me/app#7'])
-  await ask('{')
+  // One it can't show stays, and the plugin opens its own pane.
+  fs.writeFileSync(`${note}.open`, '{"pr":"me/other#1"}')
+  await new Promise(r => setTimeout(r, 500))
+  assert.ok(fs.existsSync(`${note}.open`))
+  fs.rmSync(`${note}.open`)
+  assert.equal(calls.length, before + 1)
+  await new Promise(r => setTimeout(r, 50))
   await ask('{"pr":"--evil"}')
   await until(() => calls.length > before + 1, 'the view again')
   assert.equal(page.last().selected, 'me/app#7')
@@ -212,4 +218,16 @@ test('shows what the plugin of Claude Code asks for, and notes its window', asyn
   stop()
   assert.ok(!fs.existsSync(`${note}.json`))
   at.stop()
+})
+
+test('starts where it can take no requests', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rlp-'))
+  const file = path.join(dir, 'file')
+  fs.writeFileSync(file, '')
+  const { Requests } = require('../lib/requests')
+  const said = []
+  const requests = new Requests(() => {}, { dir: path.join(file, 'x'), log: line => said.push(line) })
+  requests.dispose()
+  assert.match(said.join(), /can't take requests/)
+  fs.rmSync(dir, { recursive: true })
 })

@@ -21,8 +21,11 @@ function activate(context) {
     tab.onDidDispose(() => { tab = undefined })
   }
   // Where the overview is open in a tab already, it stays there.
-  const show = pr => {
-    if (pr !== null) view.show(pr)
+  const show = async (pr, taken) => {
+    const found = pr === null ? null : await view.find(pr)
+    // Left alone, or given up meanwhile: the plugin shows its own pane.
+    if ((pr !== null && found === null) || !taken()) return
+    if (found !== null) view.show(found)
     if (tab) tab.reveal()
     else void vscode.commands.executeCommand('reviewLoop.prs.focus')
   }

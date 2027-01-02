@@ -122,11 +122,23 @@ class Overview {
     this.send()
   }
 
-  /** Shows a pull request someone asked for from outside, also one just named. */
+  /**
+   * The name here of a pull request someone asks for from outside, whatever
+   * its case, or null if the overview can't show it. One it doesn't know may
+   * just have been named.
+   */
+  async find(pr) {
+    const known = () => this.rows.find(r => r.pr.toLowerCase() === pr.toLowerCase())
+    if (!known()) await this.discover(false)
+    const row = known()
+    if (!row) return null
+    this.ended.restore(row.pr)
+    return ordered([row], this.reader.entries).some(r => this.ended.shows(r)) ? row.pr : null
+  }
+
+  /** Shows a pull request that `find` found. */
   show(pr) {
     if (this.sample) this.toggleSample()
-    this.ended.restore(pr)
-    this.localAt = 0
     this.select(pr)
   }
 
