@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.10](https://github.com/udondan/review-loop/compare/v0.3.9...v0.3.10) (2027-01-02)
+
+
+### Features
+
+* add the overview of a window to rlp ([#253](https://github.com/udondan/review-loop/issues/253)) ([95a7ec1](https://github.com/udondan/review-loop/commit/95a7ec16b649d7bcb4d0c830bf6820927f2fba3d))
+* run the VS Code extension on the overview of rlp ([#254](https://github.com/udondan/review-loop/issues/254)) ([fd2c780](https://github.com/udondan/review-loop/commit/fd2c78090370aef7f433207b58ea6acec52b9e5e))
+* show pull requests in VS Code like in the Claude Code plugin ([#251](https://github.com/udondan/review-loop/issues/251)) ([a9847c1](https://github.com/udondan/review-loop/commit/a9847c143498999bf1453b2df66fe0b0143936af))
+* show the overview in cmux ([#255](https://github.com/udondan/review-loop/issues/255)) ([404ccfe](https://github.com/udondan/review-loop/commit/404ccfe075e9f76290ba15573ee53780db90812a))
+
+
+### Bug Fixes
+
+* read again when GitHub answers with an internal error ([#259](https://github.com/udondan/review-loop/issues/259)) ([d73c7b8](https://github.com/udondan/review-loop/commit/d73c7b8c9904da11c909ac580c11ff4248f7b083))
+
+
+### Dependencies
+
+* **deps:** update rust crate serde_json to v1.0.158 ([#256](https://github.com/udondan/review-loop/issues/256)) ([1a5c87a](https://github.com/udondan/review-loop/commit/1a5c87aa0728b79bca5d3229b46fbd497ac9fbb8))
+
 ## [0.3.9](https://github.com/udondan/review-loop/compare/v0.3.8...v0.3.9) (2027-01-02)
 
 
