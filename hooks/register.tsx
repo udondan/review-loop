@@ -8,7 +8,7 @@ import type { Browse } from './browse'
 import { expired, keepOf } from './ended'
 import { KEPT, kept, restored, union } from './kept'
 import { toolPr, url } from './pr'
-import { allDue, applied, appliedEarly, due, gathered, isStale, newest, planned } from './refresh'
+import { allDue, applied, appliedEarly, checksAll, due, gathered, isStale, newest, planned, unchecked } from './refresh'
 import { failure, readBots, rlp, switchScope } from './read'
 import { drawBand, drawPane } from './draw'
 import type { Actions, BandActions } from './draw'
@@ -58,14 +58,17 @@ async function keep($: EngineInterface): Promise<void> {
 // When the last refresh of the pull request the pane shows started, by the
 // session's clock.
 let looked = Number.NEGATIVE_INFINITY
+// When the last refresh that looked at all the others started.
+let checked = Number.NEGATIVE_INFINITY
 let started = 0
 let ticking = false
 
 // Reads the pull requests `only`, by default all shown. rlp takes what any
 // rlp command, a running watch above all, read of a pull request. Only the
 // one the pane shows is read from GitHub again when that is old; of the
-// others, the band shows what rlp keeps, however old, so many pull requests
-// cost nothing while nobody works on them.
+// others, the band shows what rlp keeps, however old, but for their state,
+// which tells of a merge or a push. So many pull requests cost next to
+// nothing while nobody works on them.
 // The bots and findings of a pull request, which take more calls to GitHub,
 // are read only for an open pane.
 async function refresh($: EngineInterface, only?: string[]): Promise<void> {
@@ -76,6 +79,7 @@ async function refresh($: EngineInterface, only?: string[]): Promise<void> {
   const plan = await planned($, v, { now, up: open }, only)
   // An ended pull request in the pane is not read again, so it never grows old.
   if (plan.all || plan.current === null || isEnded(v, plan.current) || plan.reads.includes(plan.current)) looked = now
+  if (checksAll(plan)) checked = now
   // The open pane shows at once which bot is on, from the configuration,
   // which rlp reads without GitHub; how they reviewed follows.
   if (open) {
@@ -199,8 +203,9 @@ async function look($: EngineInterface, only?: string[]): Promise<void> {
 // Refreshes a pull request as soon as any rlp command, a watch above all,
 // changed what it keeps of it. The one the pane shows is also read again once
 // what the band shows is over two minutes old, for the parts no command read
-// since, and with it those not read yet. At a rate limit, that waits for the
-// reset. Ended pull requests leave once their time is over.
+// since, and with it those not read yet. The others are looked at every five
+// minutes, for a merge or a push without rlp. At a rate limit, all that waits
+// for the reset. Ended pull requests leave once their time is over.
 async function tick($: EngineInterface): Promise<void> {
   if (ticking) return
   ticking = true
@@ -212,7 +217,8 @@ async function tick($: EngineInterface): Promise<void> {
     const changed = await stamped($, v)
     const stale = isStale(v, looked, now)
     if (stale && allDue(v)) return await look($)
-    const only = stale ? union(changed, due(v, await paneUp($))) : changed
+    const old = stale ? due(v, await paneUp($)) : []
+    const only = union(union(changed, old), unchecked(v, checked, now))
     if (only.length > 0) await look($, only)
   } finally {
     ticking = false

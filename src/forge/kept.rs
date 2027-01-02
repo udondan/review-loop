@@ -7,7 +7,9 @@
 //! maximum age takes each part from the store while it is that young, and
 //! reads only the older parts anew. When a commit was made, and what it
 //! changes against a commit of the base, don't change, so those parts are
-//! taken at any age. What a command
+//! taken at any age. The state of a pull request is never taken once it is
+//! older than [`STATE_AGE`], whatever the maximum age: it tells of a merge or
+//! a push, and to ask whether it changed costs next to nothing. What a command
 //! computes from the parts,
 //! such as whether the pull request is ready with the bots active now, is
 //! always computed anew. A write to the pull request forgets the parts it
@@ -84,8 +86,17 @@ const COMMENTS: &str = "comments";
 const REVIEWS: &str = "reviews";
 const COMMIT_CHECKS: &str = "commit-checks";
 const EARLIER_HEADS: &str = "earlier-heads";
+/// The parts that a push makes outdated: the reviews of the new head come
+/// with it, and threads and commits change.
+const PUSHED: [&str; 5] = [THREADS, COMMENTS, REVIEWS, COMMIT_CHECKS, EARLIER_HEADS];
 /// How long a part that no longer changes is kept: as good as for ever.
 const LASTING: Duration = Duration::from_hours(100 * 365 * 24);
+
+/// How old the kept state of a pull request may be at most.
+const STATE_AGE: Duration = Duration::from_mins(5);
+/// How old a kept file of the repository may be at most. To ask for one that
+/// does not exist counts against the rate limit each time.
+const FILE_AGE: Duration = Duration::from_hours(1);
 
 fn checks_of(sha: &str) -> String {
     format!("checks-{sha}")
@@ -142,6 +153,19 @@ impl<F: Forge> Kept<F> {
         self.kept(pr, name, max_age, read).await
     }
 
+    /// The part `name` of `pr`, as [`Self::part`], but never older than
+    /// `cap`.
+    async fn capped<T: Serialize + DeserializeOwned>(
+        &self,
+        pr: &PrRef,
+        name: &str,
+        cap: Duration,
+        read: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        let max_age = self.max_age.map(|age| age.min(cap));
+        self.kept(pr, name, max_age, read).await
+    }
+
     async fn kept<T: Serialize + DeserializeOwned>(
         &self,
         pr: &PrRef,
@@ -170,8 +194,9 @@ impl<F: Forge> Kept<F> {
     }
 
     /// Forgets the parts that `pull`, just read, makes useless: all but its
-    /// state once it is closed or merged, and those of an earlier head
-    /// `before` that only matter for the head.
+    /// state once it is closed or merged; once it has another head than
+    /// `before`, those that only matter for that head, and what the push may
+    /// have changed.
     fn tidy(&self, pr: &PrRef, pull: &Pull, before: Option<&str>) {
         let names = self.store.names(pr);
         if pull.open {
@@ -179,15 +204,15 @@ impl<F: Forge> Kept<F> {
                 return;
             };
             let suffix = format!("-{before}");
-            let head_bound = |name: &&String| {
-                ["behind-", "changes-", "approvals-"]
+            let outdated = |name: &&String| {
+                let head_bound = ["behind-", "changes-", "approvals-"]
                     .iter()
-                    .any(|part| name.starts_with(part))
-                    && name.ends_with(&suffix)
+                    .any(|part| name.starts_with(part));
+                head_bound && name.ends_with(&suffix) || PUSHED.contains(&name.as_str())
             };
             names
                 .iter()
-                .filter(head_bound)
+                .filter(outdated)
                 .for_each(|name| self.forget(pr, name));
         } else {
             if let Ok(mut closed) = self.closed.lock()
@@ -227,7 +252,9 @@ impl<F: Forge> Forge for Kept<F> {
             .store
             .saved::<Pull>(pr, PULL, LASTING)
             .map(|pull| pull.head);
-        let pull = self.part(pr, PULL, self.inner.pull(pr)).await?;
+        let pull = self
+            .capped(pr, PULL, STATE_AGE, self.inner.pull(pr))
+            .await?;
         self.tidy(pr, &pull, before.as_deref());
         Ok(pull)
     }
@@ -355,7 +382,9 @@ impl<F: Forge> Forge for Kept<F> {
     }
 
     async fn file_at(&self, pr: &PrRef, path: &str, git_ref: &str) -> Result<Option<String>> {
-        self.inner.file_at(pr, path, git_ref).await
+        let name = format!("file-{}-{}", branch(git_ref), branch(path));
+        let read = self.inner.file_at(pr, path, git_ref);
+        self.capped(pr, &name, FILE_AGE, read).await
     }
 
     async fn label_added_by(&self, pr: &PrRef, label: &str) -> Result<Option<String>> {
@@ -552,6 +581,11 @@ mod tests {
             "approvals-old",
             "checks-old",
             "behind-main-new",
+            THREADS,
+            COMMENTS,
+            REVIEWS,
+            COMMIT_CHECKS,
+            EARLIER_HEADS,
         ];
         for name in parts {
             store.save(&pr, name, &0_u32).unwrap();
@@ -562,7 +596,7 @@ mod tests {
             serve("old", "open").mount(&server).await;
             forge.pull(&pr).await.unwrap();
         }
-        assert_eq!(store.names(&pr).len(), 6);
+        assert_eq!(store.names(&pr).len(), 11);
         serve("new", "open").mount(&server).await;
         forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), ["behind-main-new", "checks-old", PULL]);
@@ -576,6 +610,51 @@ mod tests {
         serve("new", "closed").mount(&server).await;
         forge.pull(&pr).await.unwrap();
         assert_eq!(store.names(&pr), [PULL]);
+    }
+
+    /// However old the parts may be, the state of a pull request is read
+    /// again after five minutes and a file of the repository after an hour,
+    /// also one that does not exist.
+    #[tokio::test]
+    async fn reads_the_state_and_files_again_at_any_max_age() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let dir = TempDir::new().unwrap();
+        let store = Store::new(dir.path());
+        let pr: PrRef = "octo/repo#7".parse().unwrap();
+        let github = GitHub::new(&server.uri(), "token".to_owned()).unwrap();
+        let forge = Kept::new(github, store.clone()).max_age(Some(LASTING));
+        let body = serde_json::json!({ "head": { "sha": "a" }, "base": { "ref": "main" } });
+        Mock::given(path("/repos/octo/repo/pulls/7"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+        // Makes the kept part look as if it was read `minutes` ago.
+        let age = |name: &str, minutes: i64| {
+            let file = dir.path().join(format!("github/octo__repo__7.{name}.json"));
+            let text = std::fs::read_to_string(&file).unwrap();
+            let mut part: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let at = Timestamp::now() - jiff::SignedDuration::from_mins(minutes);
+            part["at"] = at.to_string().into();
+            std::fs::write(&file, part.to_string()).unwrap();
+        };
+        let file = "file-main-.github%2Frlp.toml";
+        let read = async || {
+            forge.pull(&pr).await.unwrap();
+            let text = forge.file_at(&pr, ".github/rlp.toml", "main").await;
+            assert_eq!(text.unwrap(), None);
+            server.received_requests().await.unwrap().len()
+        };
+        assert_eq!(read().await, 2);
+        age(PULL, 4);
+        age(file, 59);
+        assert_eq!(read().await, 2);
+        age(PULL, 6);
+        assert_eq!(read().await, 3);
+        age(file, 61);
+        assert_eq!(read().await, 4);
     }
 
     #[test]

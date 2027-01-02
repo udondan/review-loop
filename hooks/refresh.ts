@@ -15,6 +15,11 @@ const LIMIT_MS = 60_000
 // MAX_AGE_S, so the parts it read last are old enough to be read anew.
 const STALE_MS = (MAX_AGE_S + 10) * 1_000
 
+// How long the band goes without asking whether the pull requests the pane
+// does not show are still open: a little over the five minutes after which rlp
+// reads the state of one anew, however old the rest may be.
+const STATE_MS = 310_000
+
 /** What a refresh is about to read. */
 export type Plan = {
   /** Whether it is about all pull requests the band shows, not some named. */
@@ -90,6 +95,22 @@ export function due(v: View, up: boolean): string[] {
   const current = paneShows(v)
 
   return [...v.named.filter(pr => pr === current || v.entries[pr]?.ready == null), ...endedReads(v, current, up)]
+}
+
+// The pull requests to look at whether they are still open, once `checked`, the
+// last time of that, is long ago: those the pane does not show, as the one it
+// shows is read more often. rlp asks GitHub only whether their state changed,
+// which costs nothing of the rate limit if it did not.
+export function unchecked(v: View, checked: number, now: number): string[] {
+  if (v.limited !== null || now - checked < STATE_MS) return []
+  const current = paneShows(v)
+
+  return active(v).filter(pr => pr !== current)
+}
+
+// Whether a refresh looks at all of them.
+export function checksAll({ active: open, reads, current }: Plan): boolean {
+  return open.every(pr => pr === current || reads.includes(pr))
 }
 
 /** What a refresh read; `checkout` is undefined when it did not look. */
