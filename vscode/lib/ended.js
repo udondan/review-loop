@@ -38,6 +38,11 @@ class Ended {
     this.keep()
   }
 
+  /** Shows one again that was removed. */
+  restore(pr) {
+    if (this.removed.delete(pr)) this.keep()
+  }
+
   keep() {
     void this.memory.update('ended', this.since)
     void this.memory.update('removed', [...this.removed])

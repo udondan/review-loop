@@ -40,6 +40,7 @@ pub const FILES: &[(&str, &str)] = files![
     "lib/overview.js",
     "lib/page.js",
     "lib/read.js",
+    "lib/requests.js",
     "lib/sample.js",
     "lib/state.js",
     "lib/status.js",

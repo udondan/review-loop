@@ -14,6 +14,12 @@
       "title": "Keep merged pull requests",
       "description": "How long merged and closed pull requests stay in the band and the pane: manual (until you remove them), a number of minutes, or 0 (not at all)",
       "default": "manual"
+    },
+    "pane": {
+      "type": "string",
+      "title": "Where pull requests open",
+      "description": "auto: in the extension for VS Code if it is active in the window of the session, else in the pane of Claude Code; claude: always in the pane",
+      "default": "auto"
     }
   }
 }

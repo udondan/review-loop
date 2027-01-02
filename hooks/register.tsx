@@ -14,6 +14,7 @@ import { drawBand, drawPane } from './draw'
 import type { Actions, BandActions } from './draw'
 import { stamped } from './stamp'
 import { switchArgs } from './switch'
+import { openIn, prefer } from './vscode'
 import { EMPTY, flipped, isComplete, isEnded, naming, paneShows, shown, without } from './view'
 import type { Read } from './view'
 
@@ -173,7 +174,12 @@ async function paneUp($: EngineInterface): Promise<boolean> {
   return (await $.ui.panes()).some(p => p.id === PANE && p.isShown)
 }
 
-async function openPane($: EngineInterface, pr: string | null): Promise<void> {
+// Opens the pane, or the extension for VS Code where the window has it.
+function openPane($: EngineInterface, pr: string | null): Promise<void> {
+  return openIn($, pr, () => openOwn($, pr))
+}
+
+async function openOwn($: EngineInterface, pr: string | null): Promise<void> {
   if (pr !== null) await update($, view, old => ({ ...old, selected: pr }))
   await $.ui.open({ id: PANE, title: TITLE })
   void (pr === null ? refresh($) : show($, pr))
@@ -259,6 +265,7 @@ function paneActions($: EngineInterface, opener: string[] | null): Actions {
 
 export const register: Register = (on, options) => {
   stay = keepOf(options.keepMerged)
+  prefer(options.pane)
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -289,7 +296,7 @@ export const register: Register = (on, options) => {
   on('command.run', { command: COMMAND }, async $ => {
     await openPane($, null)
 
-    return { text: 'Review loop pane opened.' }
+    return { text: 'Review loop opened.' }
   })
 
   // A call of rlp names a pull request the session works on, and may have

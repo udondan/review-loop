@@ -834,6 +834,12 @@ minutes, or `0` for not at all. Set it for the plugin in `/plugin`, or in your
 }
 ```
 
+In VS Code, the button `➜]` and `/rlp` open the
+[VS Code extension](#vs-code-extension) instead of the pane, where it is active
+in the window of the session. The lines above the prompt stay. If the
+extension doesn't react within a second, the pane opens. Set the option `pane`
+to `claude` to always open the pane.
+
 The plugin needs `rlp`,
 `gh` and `git` on the `PATH`. Install it with `rlp plugin install claude`
 (see [Installing the plugins](#installing-the-plugins)).
@@ -874,6 +880,10 @@ A merged or closed pull request stays while its session runs, or for a day
 after other work on it, until you remove it with its ✕. The setting
 `reviewLoop.keepMerged` takes a number of minutes instead, or `0` for not at
 all; `reviewLoop.rlpPath` names the `rlp` to run.
+
+The Claude Code plugin opens the extension instead of its own pane. To find
+it, the extension notes the ID of its process in `~/.cache/review-loop/vscode`
+while it runs, and the plugin writes there which pull request to show.
 
 The extension needs `rlp`, `gh` and `git` on the `PATH`. Install it with
 `rlp plugin install vscode`, which needs the command `code` on the `PATH`.
