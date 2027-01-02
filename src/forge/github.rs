@@ -177,9 +177,9 @@ impl GitHub {
         })
     }
 
-    /// Asks again for what GitHub could not answer for the moment (502, 503
-    /// or 504, or a failed connection), after each of `pauses`. Only reads: a write
-    /// may have happened all the same.
+    /// Asks again for what GitHub could not answer for the moment (500, 502,
+    /// 503 or 504, or a failed connection), after each of `pauses`. Only
+    /// reads: a write may have happened all the same.
     #[must_use]
     pub fn retrying(mut self, pauses: &'static [Duration]) -> Self {
         self.pauses = pauses;

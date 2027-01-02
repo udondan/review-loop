@@ -88,6 +88,10 @@ async fn reads_again_after_an_outage() {
         .mount(&server)
         .await;
     fails("GET", "/repos/octo/repo/issues/7/comments", 500)
+        .expect(3)
+        .mount(&server)
+        .await;
+    fails("GET", "/repos/octo/repo/pulls/7/reviews", 422)
         .expect(1)
         .mount(&server)
         .await;
@@ -102,6 +106,7 @@ async fn reads_again_after_an_outage() {
     query_fails("reviewThreads").expect(3).mount(&server).await;
     assert!(err(github.pull(&pr()).await).contains("502 Bad Gateway"));
     assert!(err(github.issue_comments(&pr()).await).contains("500 Internal"));
+    assert!(err(github.reviews(&pr()).await).contains("422 Unprocessable"));
     assert!(err(github.post_comment(&pr(), "hi").await).contains("503 Service"));
     assert!(err(github.resolve_thread("T1").await).contains("503 Service"));
     assert!(err(github.review_threads(&pr()).await).contains("503 Service"));
