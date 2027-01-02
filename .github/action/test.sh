@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests which pull requests gate.sh checks for an event and with which
-# arguments, with stand-ins for rlp and gh that print what they get.
+# arguments, with stand-ins for rlp and gh that print what they get. Then
+# tests how install.sh finds the release, with stand-ins for git, curl and
+# sleep that log their calls.
 
 set -euo pipefail
 
@@ -118,5 +120,67 @@ if [[ $out != *"::warning::rlp:codex:off switches off codex"* ]]; then
 else
 	echo "ok   a warning becomes an annotation"
 fi
+
+# install.sh lists the release tags up to three times. The stand-in for git
+# fails for the first FAILS calls; the one for curl finds every release, but
+# downloads nothing, so the run always ends there.
+mkdir "$dir/install"
+cat >"$dir/install/git" <<'EOF'
+#!/usr/bin/env bash
+echo git >>"$LOG"
+if [[ $(grep -c '^git$' "$LOG") -le $FAILS ]]; then
+	echo "fatal: The requested URL returned error: 403" >&2
+	exit 128
+fi
+printf 'aaa\trefs/tags/%s\n' v0 v0.9.0 v0.10.0 v1.0.0
+EOF
+cat >"$dir/install/curl" <<'EOF'
+#!/usr/bin/env bash
+[[ " $* " == *" --head "* ]] && exit
+echo "download ${*: -1}" >>"$LOG"
+exit 22
+EOF
+cat >"$dir/install/sleep" <<'EOF'
+#!/usr/bin/env bash
+echo "sleep $1" >>"$LOG"
+EOF
+chmod +x "$dir/install/"*
+
+# check_install <name> <failed calls> <expected calls> <whether an error is expected>
+check_install() {
+	local name=$1 fails=$2 expected=$3 want_error=$4
+	local output calls error=no
+	: >"$dir/calls"
+	if output=$(env PATH="$dir/install:$PATH" TMPDIR="$dir" LOG="$dir/calls" FAILS="$fails" VERSION=v0 \
+		ACTION_REPOSITORY=octo/repo RUNNER_OS=Linux RUNNER_ARCH=X64 bash "$here/install.sh" 2>&1); then
+		printf 'FAIL %s: the run succeeded\n' "$name"
+		failures=$((failures + 1))
+		return
+	fi
+	calls=$(<"$dir/calls")
+	[[ $output == *"::error::The release tags of octo/repo could not be listed."* ]] && error=yes
+	if [[ $calls != "$expected" || $error != "$want_error" ]]; then
+		printf 'FAIL %s\nexpected (error: %s):\n%s\nactual (error: %s):\n%s\noutput:\n%s\n' \
+			"$name" "$want_error" "$expected" "$error" "$calls" "$output"
+		failures=$((failures + 1))
+	else
+		echo "ok   $name"
+	fi
+}
+
+download="download https://github.com/octo/repo/releases/download/v0.10.0/rlp-0.10.0-x86_64-unknown-linux-musl.tar.gz"
+check_install "the release tags are listed" 0 "git
+$download" no
+check_install "the release tags are listed at the third try" 2 "git
+sleep 5
+git
+sleep 10
+git
+$download" no
+check_install "the release tags can't be listed" 3 "git
+sleep 5
+git
+sleep 10
+git" yes
 
 exit "$failures"
