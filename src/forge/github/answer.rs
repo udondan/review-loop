@@ -67,7 +67,10 @@ fn passing(sent: &reqwest::Result<Response>) -> bool {
     match sent {
         Ok(response) => matches!(
             response.status(),
-            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+            StatusCode::INTERNAL_SERVER_ERROR
+                | StatusCode::BAD_GATEWAY
+                | StatusCode::SERVICE_UNAVAILABLE
+                | StatusCode::GATEWAY_TIMEOUT
         ),
         // A try that ran into the time limit took long already.
         Err(error) => error.is_request() && !error.is_timeout(),

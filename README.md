@@ -268,8 +268,8 @@ line or an editor can show the pull request every few seconds while a
 pull request (a reply, a resolved thread, a comment, a label, a merge)
 drops the parts it changed. `merge` always asks GitHub.
 
-When GitHub can't answer a read for the moment (status 502, 503 or 504), or
-the connection to it fails before the answer comes, `rlp` asks up to five
+When GitHub can't answer a read for the moment (status 500, 502, 503 or 504),
+or the connection to it fails before the answer comes, `rlp` asks up to five
 more times, with growing pauses of about half a minute in all, before it
 fails. It sends a write, such as a reply or a merge, only once, since GitHub
 may have done it all the same.
