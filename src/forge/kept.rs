@@ -285,6 +285,11 @@ impl<F: Forge> Forge for Kept<F> {
         self.inner.commits(pr).await
     }
 
+    async fn contains(&self, pr: &PrRef, commit: &str, sha: &str) -> Result<bool> {
+        // Read anew, like the commits.
+        self.inner.contains(pr, commit, sha).await
+    }
+
     async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {
         self.part(pr, EARLIER_HEADS, self.inner.earlier_heads(pr))
             .await
