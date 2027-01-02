@@ -297,16 +297,34 @@ async fn takes_a_fix_from_the_base_branch() {
     let out = setup.run(&["fixed", PR, "1", "--sha", "ba5e"]).await;
     assert_eq!(out.unwrap(), "FIXED 1 src/lib.rs:4 ba5e\n");
 
-    // A comment on the conversation names no commit to compare with.
+    // A comment on the conversation names no commit to compare with, so the
+    // time tells.
+    for (sha, date) in [
+        ("01d", "2026-12-11T11:00:00Z"),
+        ("ba5e", "2026-12-11T13:00:00Z"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/octo/repo/commits/{sha}")))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "commit": { "committer": { "date": date } } })),
+            )
+            .mount(&server)
+            .await;
+    }
+    assert_eq!(
+        err(setup.run(&["fixed", PR, "3", "--sha", "01d"]).await),
+        "commit 01d is older than the finding"
+    );
     Mock::given(method("POST"))
         .and(path("/repos/octo/repo/issues/7/comments"))
-        .and(body_string_contains("Fixed in 01d."))
+        .and(body_string_contains("Fixed in ba5e."))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 98 })))
         .expect(1)
         .mount(&server)
         .await;
     setup
-        .run(&["fixed", PR, "3", "--sha", "01d"])
+        .run(&["fixed", PR, "3", "--sha", "ba5e"])
         .await
         .unwrap();
 }

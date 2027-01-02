@@ -94,8 +94,9 @@ pub(super) async fn answer<F: Forge>(
 const POLL: Duration = Duration::from_secs(1);
 
 /// Whether `sha` came into the pull request with its base branch, as when a
-/// release branch is built anew on top of a fix. Fails if the commit that
-/// `finding` was raised on has it already: then it can't be the fix.
+/// release branch is built anew on top of a fix. Fails if it can't be the
+/// fix: the commit that `finding` was raised on has it already or, where the
+/// finding names none, it is older than the finding.
 async fn in_base<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, sha: &str) -> Result<bool> {
     // The forge would take the name of a branch too.
     if sha.is_empty() || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -105,10 +106,18 @@ async fn in_base<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, sha: &str) -> Re
     if !ctx.forge.contains(ctx.pr, &head, sha).await? {
         return Ok(false);
     }
-    if let Some(raised) = finding.comment().commit.as_deref()
-        && ctx.forge.contains(ctx.pr, raised, sha).await?
-    {
-        bail!("commit {sha} comes before {raised}, on which the finding was raised");
+    let comment = finding.comment();
+    match comment.commit.as_deref() {
+        Some(raised) => {
+            if ctx.forge.contains(ctx.pr, raised, sha).await? {
+                bail!("commit {sha} comes before {raised}, on which the finding was raised");
+            }
+        }
+        None => {
+            if ctx.forge.commit_time(ctx.pr, sha).await? < comment.created_at {
+                bail!("commit {sha} is older than the finding");
+            }
+        }
     }
     Ok(true)
 }
