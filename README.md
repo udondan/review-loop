@@ -756,7 +756,11 @@ marketplace on GitHub to the folder of `rlp`.
 ### Claude Code plugin
 
 The plugin brings the skill, a line above the prompt for each open pull
-request the session works on, and a pane, "Review loop". A line shows the
+request the session works on, and a pane, "Review loop".
+
+![Three pull requests above the prompt of Claude Code, each with its checks, its merge state and its bots](https://raw.githubusercontent.com/udondan/review-loop/main/docs/images/claude-band.png)
+
+A line shows the
 number of the pull request and its title, which gives way where the line is
 too narrow, then badges: the checks of the head, as counts of failed 🔴, running 🟡 and
 passed 🟢 ones; what keeps the pull request from a merge, by signs (💥 a
@@ -785,7 +789,11 @@ website, shows within minutes; anything else, such as a check that is done,
 shows once you choose the pull request or a command of `rlp` reads it. When the rate limit is used up, the lines keep their state,
 and one below them says when the band reads again.
 
-The button `➜]` at the end of a line, or `/rlp`, opens the pane. Next to it,
+The button `➜]` at the end of a line, or `/rlp`, opens the pane:
+
+![The pane: the pull requests, and below them the findings of the one chosen, each with its bot, its place and how it was handled](https://raw.githubusercontent.com/udondan/review-loop/main/docs/images/claude-pane.png)
+
+Next to the button,
 a merged or closed pull request has a gray ✕, which removes it from the band
 and the pane. The pane lists the
 pull requests, each a button with its number and title that shows it in the
@@ -902,6 +910,8 @@ the window: the pull requests of the folders of all its workspaces. There is
 nothing to install beside `rlp`, `gh` and `git`. Run it in a terminal of cmux,
 or press the button `➜]` or type `/rlp` in Claude Code there. Once it is open,
 both bring its tab to the front.
+
+![A window of cmux: Claude Code on the left, and the overview of its pull requests in the Dock on the right](https://raw.githubusercontent.com/udondan/review-loop/main/docs/images/cmux.png)
 
 A click on a file opens it in cmux, one on a worktree its workspace or a new
 one, and one on a session of Claude Code its terminal. Pages open in your
