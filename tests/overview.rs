@@ -658,7 +658,10 @@ async fn runs_the_commands_in_the_process() {
                 let store = setup.store();
                 let mut host = Host::new(|input, mut out| async move {
                     let cli = Cli::parse_from(["rlp", "--config", config.to_str().unwrap()]);
-                    let args = OverviewArgs { memory: None };
+                    let args = OverviewArgs {
+                        memory: None,
+                        cmux: None,
+                    };
                     serve(&args, (&cli, &env), &store, BufReader::new(input), &mut out).await
                 });
                 host.say(&json!({ "do": "window", "folders": [app] })).await;

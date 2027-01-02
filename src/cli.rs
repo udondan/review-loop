@@ -255,6 +255,15 @@ pub enum Command {
     /// Serve the commands as tools of an MCP server on stdin and stdout, for
     /// agents that use MCP instead of the shell.
     Mcp,
+    /// Open the overview in the Dock of the window of cmux this runs in: the
+    /// pull requests of all its workspaces and of the agent sessions in them,
+    /// with their checks, findings and bots.
+    Open {
+        /// The pull request to show: owner/repo#123, github:owner/repo#123 or
+        /// its URL. Default: the one shown last. Fails if it is none of the
+        /// window.
+        pr: Option<PrRef>,
+    },
     /// Serve the overview of a window to the editor or terminal that shows
     /// it: lines of JSON on stdin and stdout, of no use by hand. They may
     /// change with every version.
@@ -366,6 +375,8 @@ pub struct Env {
     pub request_token: Option<String>,
     /// The session of a coding agent that runs rlp, if one does.
     pub session: Option<Session>,
+    /// The workspace of cmux rlp runs in, if it does.
+    pub cmux: Option<String>,
     /// The directory rlp writes the plugins for the agents to.
     pub data_dir: Option<PathBuf>,
     /// The `PATH` to find the CLIs of the agents in.
@@ -390,6 +401,7 @@ impl std::fmt::Debug for Env {
             .field("token", &self.token.as_ref().map(|_| "***"))
             .field("request_token", &self.request_token.as_ref().map(|_| "***"))
             .field("session", &self.session)
+            .field("cmux", &self.cmux)
             .field("data_dir", &self.data_dir)
             .field("path", &self.path)
             .field("agent_timeout", &self.agent_timeout)
@@ -414,6 +426,7 @@ impl Env {
             token: ["GH_TOKEN", "GITHUB_TOKEN"].into_iter().find_map(variable),
             request_token: variable("RLP_REQUEST_TOKEN"),
             session: recent::session(variable),
+            cmux: variable("CMUX_WORKSPACE_ID"),
         })
     }
 }
@@ -1150,6 +1163,7 @@ mod tests {
             token: None,
             request_token: None,
             session: None,
+            cmux: None,
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,
@@ -1171,6 +1185,7 @@ mod tests {
             token: token.map(str::to_owned),
             request_token: None,
             session: None,
+            cmux: None,
             data_dir: None,
             path: OsString::new(),
             agent_timeout: AGENT_TIMEOUT,

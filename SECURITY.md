@@ -17,6 +17,10 @@ not in a public issue.
   opens only `https` pages and files inside the worktree of a finding, and
   doesn't run in a workspace you don't trust. It keeps what it shows in files
   that on Linux and macOS only your user can read.
+- `rlp open` serves the same page to cmux from your machine. The server takes
+  connections from this machine only, answers only to who knows the random key
+  in the address of the page, and refuses requests that other web pages send.
+  The key is in a file that on Linux and macOS only your user can read.
 - Comments of review bots and the output of a language model are untrusted
   input. They are matched and recorded, never executed. The text `rlp` posts
   comes from your reply templates and your own reasons, never from the model.

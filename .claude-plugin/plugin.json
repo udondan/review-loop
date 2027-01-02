@@ -18,7 +18,7 @@
     "pane": {
       "type": "string",
       "title": "Where pull requests open",
-      "description": "auto: in the extension for VS Code if it is active in the window of the session, else in the pane of Claude Code; claude: always in the pane",
+      "description": "auto: in the extension for VS Code if it is active in the window of the session, or in the Dock of cmux if the session runs there, else in the pane of Claude Code; claude: always in the pane",
       "default": "auto"
     }
   }

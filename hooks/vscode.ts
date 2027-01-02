@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-// Opens a pull request in the extension for VS Code of the window the session
-// runs in, where one is active there. Each window's extension notes the ID
+// Opens a pull request in the overview of the window the session runs in: in
+// the extension for VS Code, where one is active there, or in cmux. Each window's extension notes the ID
 // of its process in a folder, and takes what a file beside that note asks for.
 
 /** The folder, below the home directory; the extension has the same one. */
@@ -41,7 +41,7 @@ async function windowOf($: EngineInterface): Promise<string | null> {
   return null
 }
 
-// Whether the extension opens where it can, instead of the pane.
+// Whether the overview opens where it can, instead of the pane.
 let wanted = true
 
 /** Takes the option `pane`: `claude` for always the pane. */
@@ -64,10 +64,23 @@ async function ask($: EngineInterface, pr: string | null): Promise<boolean> {
   return false
 }
 
+// How long the overview may take to start in cmux and to find the pull request.
+const OPEN_MS = 20_000
+
+// In a terminal of cmux, rlp shows it in the Dock of the window.
+async function askCmux($: EngineInterface, pr: string | null): Promise<boolean> {
+  if (!wanted || !(await $.session.surfaces()).includes('terminal')) return false
+  if (!(await $.env.get('CMUX_WORKSPACE_ID'))) return false
+  const ran = await $.process.run(['rlp', 'open', ...(pr === null ? [] : [pr])], { timeoutMs: OPEN_MS })
+
+  return ran.exitCode === 0
+}
+
 /**
- * Shows `pr`, or what it showed last, in the extension of this window, or
- * opens the `pane` where the extension doesn't take it.
+ * Shows `pr`, or what it showed last, in the overview of this window, or
+ * opens the `pane` where there is none or it can't show it.
  */
 export async function openIn($: EngineInterface, pr: string | null, pane: () => Promise<void>): Promise<void> {
-  if (!(await ask($, pr).catch(() => false))) await pane()
+  if (await ask($, pr).catch(() => false)) return
+  if (!(await askCmux($, pr).catch(() => false))) await pane()
 }

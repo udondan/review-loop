@@ -10,6 +10,7 @@ use directories::BaseDirs;
 use tokio::io::{AsyncBufRead, BufReader};
 
 use super::{Cli, Env, NotReady};
+use crate::cmux;
 use crate::overview::{self, Options, Output, Rlp, Tools};
 use crate::store::Store;
 
@@ -20,6 +21,10 @@ pub struct OverviewArgs {
     /// start. Without one, that is forgotten.
     #[arg(long, value_name = "FILE")]
     pub memory: Option<PathBuf>,
+    /// Serve the page to the Dock of this window of cmux instead, as `rlp
+    /// open` starts it.
+    #[arg(long, value_name = "WINDOW", conflicts_with = "memory")]
+    pub cmux: Option<String>,
 }
 
 /// Runs the commands of the overview in this process, each as if it were
@@ -54,6 +59,20 @@ fn rlp(config: Option<PathBuf>, env: Env) -> Rlp {
     })
 }
 
+/// What the overview needs, as `cli` and `env` have it.
+fn options(memory: Option<PathBuf>, (cli, env): (&Cli, &Env), store: &Store) -> Options {
+    Options {
+        tools: Tools {
+            path: env.path.clone(),
+            store: store.clone(),
+            claude: BaseDirs::new().map(|dirs| dirs.home_dir().join(".claude")),
+            rlp: rlp(cli.config.clone(), env.clone()),
+        },
+        cache: store.overview(),
+        memory,
+    }
+}
+
 /// Runs the overview of the lines of `input`.
 pub async fn serve(
     args: &OverviewArgs,
@@ -62,16 +81,7 @@ pub async fn serve(
     input: impl AsyncBufRead + Unpin,
     out: &mut (dyn Write + Send),
 ) -> Result<()> {
-    let options = Options {
-        tools: Tools {
-            path: env.path.clone(),
-            store: store.clone(),
-            claude: BaseDirs::new().map(|dirs| dirs.home_dir().join(".claude")),
-            rlp: rlp(cli.config.clone(), env.clone()),
-        },
-        cache: store.overview(),
-        memory: args.memory.clone(),
-    };
+    let options = options(args.memory.clone(), (cli, env), store);
     overview::run(options, input, out).await
 }
 
@@ -81,6 +91,10 @@ pub(super) async fn execute(
     store: &Store,
     out: &mut (dyn Write + Send),
 ) -> Result<()> {
+    if let Some(window) = &args.cmux {
+        let options = options(None, (cli, env), store);
+        return cmux::serve::serve(window, options, store, cmux::serve::LOOK).await;
+    }
     let input = BufReader::new(tokio::io::stdin());
     serve(args, (cli, env), store, input, out).await
 }
