@@ -2,6 +2,9 @@
 
 mod common;
 
+use std::io::{Read, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use common::{serve_editors, threads_page};
@@ -137,6 +140,52 @@ async fn reads_again_after_a_connection_error() {
     let github = github.retrying(&PAUSES);
     let (_server, user) = tokio::join!(late, github.current_user());
     user.unwrap();
+}
+
+/// A GitHub that closes the first `closed` connections once it read the
+/// request, without an answer, and then answers; with the number of
+/// connections made so far.
+fn closing_server(closed: usize) -> (String, Arc<AtomicUsize>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let made = Arc::new(AtomicUsize::new(0));
+    let count = made.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0; 4096]).unwrap();
+            if count.fetch_add(1, Ordering::SeqCst) >= closed {
+                let body = r#"{"login":"me","id":1}"#;
+                let length = body.len();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+                )
+                .unwrap();
+            }
+        }
+    });
+    (url, made)
+}
+
+/// A read is tried again when GitHub closes the connection before it
+/// answers; a write is not, since it may have happened all the same.
+#[tokio::test]
+async fn reads_again_after_a_broken_connection() {
+    const PAUSES: [Duration; 2] = [Duration::ZERO; 2];
+    let (url, made) = closing_server(1);
+    let github = GitHub::new(&url, "secret".into()).unwrap();
+    assert_eq!(github.retrying(&PAUSES).current_user().await.unwrap(), "me");
+    assert_eq!(made.load(Ordering::SeqCst), 2);
+
+    let (url, made) = closing_server(1);
+    let github = GitHub::new(&url, "secret".into()).unwrap();
+    let error = err(github.retrying(&PAUSES).post_comment(&pr(), "hi").await);
+    assert!(
+        error.starts_with("can't reach GitHub to comment on"),
+        "{error}"
+    );
+    assert_eq!(made.load(Ordering::SeqCst), 1);
 }
 
 fn err<T>(result: anyhow::Result<T>) -> String {
