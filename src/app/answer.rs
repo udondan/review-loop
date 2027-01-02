@@ -93,8 +93,29 @@ pub(super) async fn answer<F: Forge>(
 /// pushed one.
 const POLL: Duration = Duration::from_secs(1);
 
-/// Fails unless `sha` is a commit of the pull request that does not come
-/// before the commit `finding` was raised on, if that is still one of it.
+/// Whether `sha` came into the pull request with its base branch, as when a
+/// release branch is built anew on top of a fix. Fails if the commit that
+/// `finding` was raised on has it already: then it can't be the fix.
+async fn in_base<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, sha: &str) -> Result<bool> {
+    // The forge would take the name of a branch too.
+    if sha.is_empty() || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(false);
+    }
+    let head = ctx.forge.pull(ctx.pr).await?.head;
+    if !ctx.forge.contains(ctx.pr, &head, sha).await? {
+        return Ok(false);
+    }
+    if let Some(raised) = finding.comment().commit.as_deref()
+        && ctx.forge.contains(ctx.pr, raised, sha).await?
+    {
+        bail!("commit {sha} comes before {raised}, on which the finding was raised");
+    }
+    Ok(true)
+}
+
+/// Fails unless `sha` is a commit of the pull request, or of its base branch
+/// and in its head, that does not come before the commit `finding` was
+/// raised on, if that is still known.
 /// Waits `fixed.wait_secs` for it: GitHub adds a pushed commit with a delay.
 async fn check_fix<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, sha: &str) -> Result<()> {
     let wait = Duration::from_secs(ctx.config.fixed.wait_secs);
@@ -108,6 +129,9 @@ async fn check_fix<F: Forge>(ctx: &Ctx<'_, F>, finding: &Finding, sha: &str) -> 
         let commits = ctx.forge.commits(ctx.pr).await?;
         if let Some(fix) = in_pr(&commits, sha) {
             break (commits, fix);
+        }
+        if in_base(ctx, finding, sha).await? {
+            return Ok(());
         }
         let left = wait.saturating_sub(start.elapsed());
         if sha.is_empty() || wait.is_zero() {

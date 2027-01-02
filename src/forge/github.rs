@@ -676,7 +676,7 @@ struct Comparison {
     files: Vec<ComparedFile>,
 }
 
-/// How far a commit is behind a branch.
+/// How far a commit is behind a branch or another commit.
 #[derive(Deserialize)]
 struct Distance {
     behind_by: u64,
@@ -1148,6 +1148,23 @@ impl Forge for GitHub {
         let what = format!("read the commits of {pr}");
         let commits: Vec<Listed> = self.pages(&path, &what).await?;
         Ok(commits.into_iter().map(|c| c.sha).collect())
+    }
+
+    async fn contains(&self, pr: &PrRef, commit: &str, sha: &str) -> Result<bool> {
+        let what = format!("compare {commit} with {sha}");
+        let url = format!(
+            "{}/repos/{}/{}/compare/{}...{}?per_page=1",
+            self.api_url,
+            pr.owner(),
+            pr.repo(),
+            segment(sha),
+            segment(commit)
+        );
+        // No such commit, or no history in common.
+        let missing = [StatusCode::NOT_FOUND, StatusCode::UNPROCESSABLE_ENTITY];
+        let body = self.get(&url, JSON, &missing, &what).await?;
+        let distance: Option<Distance> = body.map(|b| parsed(&b, &what)).transpose()?;
+        Ok(distance.is_some_and(|d| d.behind_by == 0))
     }
 
     async fn earlier_heads(&self, pr: &PrRef) -> Result<Vec<String>> {
