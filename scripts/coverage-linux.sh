@@ -4,6 +4,15 @@
 # target/lcov.info.
 set -eu
 
+# The runs of all worktrees share the volumes, and cargo gives the test
+# binaries of each the same names: two at once would run each other's tests.
+# The lock is free again when the container ends.
+exec 9>/usr/local/cargo/review-loop-coverage.lock
+if ! flock --nonblock 9; then
+	echo "another coverage run is under way; waiting for it" >&2
+	flock 9
+fi
+
 rustup update stable >/dev/null 2>&1
 rustup default stable >/dev/null
 rustup component add llvm-tools-preview >/dev/null 2>&1
