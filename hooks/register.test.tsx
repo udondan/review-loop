@@ -1598,20 +1598,27 @@ function aged(runs: string[][]): string[] {
 
 const ANY = '315360000'
 
-test('many pull requests nobody touches are not read from GitHub again', async ($, on) => {
+test('many pull requests nobody touches are only looked at every five minutes', async ($, on) => {
   const runs: string[][] = []
   const clock = engine(on, runs)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   for (let n = 1; n <= 20; n++) await $.tool.call({ tool: 'Bash', command: `rlp status owner/repo#${n}` })
   await settle()
   runs.length = 0
-  // Only the one the pane would show grows old; nothing else is asked.
-  for (let n = 0; n < 4; n++) {
+  // Only the one the pane would show grows old at first.
+  for (let n = 0; n < 2; n++) {
     await clock.advance(135_000)
     await settle()
   }
   expect(new Set(aged(runs))).toEqual(new Set(['owner/repo#20 120']))
-  expect(aged(runs).length).toBeLessThanOrEqual(4)
+  // Of the others, rlp takes what it keeps, but for the state.
+  for (let n = 0; n < 2; n++) {
+    await clock.advance(135_000)
+    await settle()
+  }
+  const others = aged(runs).filter(run => !run.startsWith('owner/repo#20 '))
+  expect(others.sort()).toEqual(Array.from({ length: 19 }, (_, n) => `owner/repo#${n + 1} ${ANY}`).sort())
+  expect(aged(runs).length - others.length).toBeLessThanOrEqual(4)
   expect(runs.some(run => run[0] === 'gh')).toBe(false)
 
   // A refresh of all takes what rlp keeps of the others, however old.
@@ -1621,6 +1628,32 @@ test('many pull requests nobody touches are not read from GitHub again', async (
   expect(aged(runs)).toContain('owner/repo#20 120')
   expect(aged(runs)).toContain(`owner/repo#1 ${ANY}`)
   expect(aged(runs)).not.toContain('owner/repo#1 120')
+})
+
+test('a pull request merged without rlp shows so within minutes', async ($, on) => {
+  const runs: string[][] = []
+  const closed = new Set<string>()
+  const clock = engine(on, runs, 0, { closed })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#61' })
+  await $.tool.call({ tool: 'Bash', command: 'rlp status owner/repo#62' })
+  await settle()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const merged = { type: 'Text', text: /merged/ } as const
+  expect(await band.find(merged)).toBeUndefined()
+
+  // On the website: no command of rlp tells of it.
+  closed.add('owner/repo#61')
+  await clock.advance(315_000)
+  await settle()
+  expect(await band.find(merged)).toBeDefined()
+
+  // It ended, so it is not looked at again.
+  runs.length = 0
+  await clock.advance(315_000)
+  await settle()
+  expect(aged(runs).some(run => run.startsWith('owner/repo#61 '))).toBe(false)
+  await band.unmount()
 })
 
 test('a stamp has only its own pull request read', async ($, on) => {

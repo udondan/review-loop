@@ -239,7 +239,10 @@ Every `rlp` command keeps each part of a pull request it reads from GitHub
 in the store, with the time it read it: the pull request's state, its review
 threads, comments, reviews and the checks of a commit. `ready`, `status` and
 `bots <pr>` take `--max-age <seconds>`: a part read at most that long ago
-comes from the store, only older parts are read anew. What a commit
+comes from the store, only older parts are read anew. The state of the pull
+request (open or closed, its head, its labels) is never older than five
+minutes, and the configuration in the repository never older than an hour,
+however large the number. What a commit
 changes against a commit of the base never ages, so earlier commits are
 compared with it only once. Readiness and what
 depends on the active bots are worked out from the parts every time, so
@@ -754,10 +757,11 @@ running `rlp watch`, kept something new of a pull request, its line
 refreshes from what that command read, without asking GitHub again. Only the
 pull request the pane shows is also read from GitHub (`rlp ready --max-age 120`),
 after a call of `rlp` that names it and once it is 130 seconds old. The others
-show what `rlp` keeps of them, so many open pull requests don't use up
-GitHub's rate limit. A change made without `rlp`, such as a merge on the
-website, therefore shows in their lines once you choose them or a command of
-`rlp` reads them. When the rate limit is used up, the lines keep their state,
+show what `rlp` keeps of them, and every five minutes the band asks whether
+their state changed, which GitHub doesn't count against the rate limit if it
+did not. So a merge, a closing or a push without `rlp`, such as on the
+website, shows within minutes; anything else, such as a check that is done,
+shows once you choose the pull request or a command of `rlp` reads it. When the rate limit is used up, the lines keep their state,
 and one below them says when the band reads again.
 
 The button `➜]` at the end of a line, or `/rlp`, opens the pane. Next to it,
