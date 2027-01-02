@@ -43,6 +43,14 @@ async fn run(path: &OsString, program: &str, args: &[&str], input: &str) -> Resu
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// The worktree a folder is in, or the folder itself: a terminal may have gone
+/// to one below it, and a worktree may lie in another one.
+fn checkout_of(folder: &Path) -> PathBuf {
+    let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+    let root = folder.ancestors().find(|dir| dir.join(".git").exists());
+    root.unwrap_or(&folder).to_owned()
+}
+
 /// The text at `path` in `value`.
 fn text(value: &Value, path: &str) -> Result<String> {
     let found = value.pointer(path).and_then(Value::as_str);
@@ -152,7 +160,8 @@ impl Cmux {
     /// Shows the workspace in `folder`, or a new one.
     pub async fn open_folder(&self, folder: &Path) -> Result<()> {
         let all = self.workspaces().await?;
-        if let Some((workspace, _)) = all.iter().find(|(_, at)| at == folder) {
+        let is_it = |(_, at): &&(String, PathBuf)| at == folder || checkout_of(at) == folder;
+        if let Some((workspace, _)) = all.iter().find(is_it) {
             return self.select(workspace).await;
         }
         let folder = folder.to_string_lossy();

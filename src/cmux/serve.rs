@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::fs;
 use std::io::Write;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -23,7 +24,7 @@ use crate::store::{Store, replace};
 /// How often it looks for the workspaces of the window, and for the page.
 pub const LOOK: Duration = Duration::from_secs(10);
 
-/// How many looks in a row may find no window or no page before it ends.
+/// How many looks in a row may find no page before it ends.
 const MISSES: u32 = 3;
 
 /// What the page, the overview and cmux share.
@@ -85,31 +86,38 @@ impl Hub {
         }
     }
 
-    /// Follows the window: its folders, and whether it still has the page.
-    async fn follow(&self, every: Duration) {
-        let (mut known, mut misses) = (None, 0);
+    /// Whether the window has the page. One that shows it is open for sure,
+    /// and `rlp open` waits for a search before it opens the page.
+    async fn is_open(&self) -> bool {
         let part = format!("/{}/", self.key);
+        self.pages.receiver_count() > 0
+            || !self.finds.borrow().is_empty()
+            || self
+                .cmux
+                .tabs(&part)
+                .await
+                .is_ok_and(|tabs| !tabs.is_empty())
+    }
+
+    /// Tells the overview the folders of the window.
+    fn tell(&self, folders: &[PathBuf]) {
+        self.say(&json!({ "do": "window", "folders": folders }));
+    }
+
+    /// Follows the window, whose folders are `known`, until it has the page
+    /// no more.
+    async fn follow(&self, mut known: Vec<PathBuf>, every: Duration) {
+        let mut misses = 0;
         loop {
-            let folders = self.cmux.folders().await;
-            let is_open = self.pages.receiver_count() > 0
-                || self
-                    .cmux
-                    .tabs(&part)
-                    .await
-                    .is_ok_and(|tabs| !tabs.is_empty());
-            misses = if folders.is_ok() && is_open {
-                0
-            } else {
-                misses + 1
-            };
+            misses = if self.is_open().await { 0 } else { misses + 1 };
             if misses >= MISSES {
                 return;
             }
-            if let Ok(folders) = folders
-                && known.as_ref() != Some(&folders)
-            {
-                self.say(&json!({ "do": "window", "folders": folders }));
-                known = Some(folders);
+            // Where cmux doesn't tell them, those known stay.
+            let folders = self.cmux.folders().await;
+            if let Some(folders) = folders.ok().filter(|folders| *folders != known) {
+                self.tell(&folders);
+                known = folders;
             }
             if self.pages.receiver_count() == 0 {
                 self.say(&json!({ "do": "look", "looking": false }));
@@ -197,6 +205,9 @@ pub async fn serve(window: &str, options: Options, store: &Store, every: Duratio
         port,
         version: VERSION.to_owned(),
     };
+    // Before anyone can ask for a pull request of the window.
+    let folders = hub.cmux.folders().await?;
+    hub.tell(&folders);
     replace(&files.of(window, "server"), &note)?;
     let (tell, told) = mpsc::unbounded_channel();
     let mut lines = Lines {
@@ -210,7 +221,7 @@ pub async fn serve(window: &str, options: Options, store: &Store, every: Duratio
                 _ = forward(said, input) => Ok(()),
                 () = listen(told, &hub) => Ok(()),
                 () = http::accept(listener, hub.clone()) => Ok(()),
-                () = hub.follow(every) => Ok(()),
+                () = hub.follow(folders, every) => Ok(()),
                 () = hub.quit.notified() => Ok(()),
             }
         })

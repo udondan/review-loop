@@ -457,6 +457,11 @@ async fn shows_the_terminal_of_a_session() {
         let focus = "focus-panel --panel T-1 --workspace S-1";
         assert_eq!(press("session", 1).await, [select, focus]);
         assert_eq!(press("tree", 0).await, [select]);
+        // Also where its terminal went to a folder below.
+        let below = fake.app.join("src");
+        fs::create_dir(&below).unwrap();
+        fake.workspaces(&[("S-1", &below)]);
+        assert_eq!(press("tree", 0).await, [select]);
         // One in another terminal: the workspace in its folder.
         fake.put("env", "claude TERM=x\n");
         assert_eq!(press("session", 1).await, [select]);
@@ -481,8 +486,12 @@ async fn runs_on_while_the_window_has_the_tab() {
         // Its page is not in memory, but a click on the tab brings it back.
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(page.get("").await.status(), StatusCode::OK);
-        // The window closes.
+        // What cmux doesn't tell for a moment ends nothing.
         fs::remove_file(fake.bin().join("workspace")).unwrap();
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert_eq!(page.get("").await.status(), StatusCode::OK);
+        // The window closes, with its tabs.
+        fs::remove_file(fake.bin().join("tree")).unwrap();
     }))
     .await;
 }
